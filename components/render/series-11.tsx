@@ -616,6 +616,8 @@ function IvyExperienceItem({
           fontFamily: F_MERRI,
           fontSize: fs,
           fontWeight: 300,
+          WebkitTextStroke: `${(0.285 * fontScale).toFixed(2)}pt ${IVY_COLORS.ink}`,
+          paintOrder: "stroke fill",
           lineHeight: lh,
           color: IVY_COLORS.ink,
         }}
@@ -711,6 +713,11 @@ function IvyEducationSection({
 }) {
   const lh = pt(14.46, fontScale);
   const fs = pt(9.96, fontScale);
+  const boldStroke: React.CSSProperties = {
+    fontWeight: 300,
+    WebkitTextStroke: `${(0.285 * fontScale).toFixed(2)}pt ${IVY_COLORS.ink}`,
+    paintOrder: "stroke fill",
+  };
 
   const hasExplicitEdu = Array.isArray(content?.education);
   const rawEdu: any[] = hasExplicitEdu
@@ -784,10 +791,10 @@ function IvyEducationSection({
                 editable={editable}
                 placeholder="DEGREE TITLE"
                 onCommit={(v) => updateEduAt(idx, { degree: v })}
-                style={{ fontWeight: 300 }}
+                style={boldStroke}
               />
               {(rightPart || editable) && (
-                <span style={{ fontWeight: 300 }}>{" / "}</span>
+                <span style={boldStroke}>{" / "}</span>
               )}
               {(rightPart || editable) && (
                 <InlineEd
@@ -806,7 +813,7 @@ function IvyEducationSection({
               editable={editable}
               placeholder="Date"
               onCommit={(v) => updateEduAt(idx, { date: v, period: v })}
-              style={{ fontWeight: 300, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{ ...boldStroke, whiteSpace: "nowrap", flexShrink: 0 }}
             />
           </div>
         );
@@ -852,9 +859,9 @@ function IvyEducationSection({
                       : { ...cert, name: v, title: v }
                   )
                 }
-                style={{ fontWeight: 300 }}
+                style={boldStroke}
               />
-              {leftLight && <span style={{ fontWeight: 300 }}>{" / "}</span>}
+              {leftLight && <span style={boldStroke}>{" / "}</span>}
               {leftLight && (
                 <InlineEd
                   inline
@@ -879,7 +886,7 @@ function IvyEducationSection({
               value={dateVal}
               editable={editable && !isStr}
               onCommit={(v) => updateCertAt(idx, { ...cert, date: v })}
-              style={{ fontWeight: 300, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{ ...boldStroke, whiteSpace: "nowrap", flexShrink: 0 }}
             />
           </div>
         );
@@ -1077,6 +1084,8 @@ export function Series11Exact({
                     fontFamily: F_MERRI,
                     fontSize: fs,
                     fontWeight: 300,
+                    WebkitTextStroke: `${(0.285 * fontScale).toFixed(2)}pt ${IVY_COLORS.ink}`,
+                    paintOrder: "stroke fill",
                     lineHeight: lh,
                     color: IVY_COLORS.ink,
                   }}
@@ -1473,6 +1482,8 @@ export function Series11CoverLetter({
           fontFamily: F_SCRIPT,
           fontSize: pt(21.96, fontScale),
           fontWeight: 400,
+          WebkitTextStroke: `${(0.63 * fontScale).toFixed(2)}pt ${IVY_COLORS.ink}`,
+          paintOrder: "stroke fill",
           lineHeight: pt(27.5, fontScale),
           color: IVY_COLORS.ink,
         }}
@@ -1608,6 +1619,8 @@ export function Series11References({
               onCommit={(v) => updateRefAt(idx, { name: v })}
               style={{
                 fontWeight: 300,
+                WebkitTextStroke: `${(0.285 * fontScale).toFixed(2)}pt ${IVY_COLORS.ink}`,
+                paintOrder: "stroke fill",
                 letterSpacing: pt(1.04, fontScale),
                 textTransform: "uppercase",
               }}

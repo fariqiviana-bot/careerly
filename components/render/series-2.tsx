@@ -1417,21 +1417,22 @@ export function Series2Exact({
             <S2Heading lines={["SKILLS"]} fontScale={fontScale} />
 
             {/* PROFESSIONAL (bullet flush left at x=32.04pt, label at x=50.04pt -> +18pt) */}
-            <div
+            <ul
+              className="tpl-bullet-list"
               style={{
-                display: "flex",
-                alignItems: "baseline",
+                paddingLeft: "11.5pt",
                 marginTop: pt(isLetter ? 9.1 : 8.4, fontScale),
                 fontFamily: F_RUBIK,
                 fontSize: fs,
                 fontWeight: 700,
                 lineHeight: lh,
                 color: S2_COLORS.ink,
-              }}
+                "--bl-marker-size": `${(10.2 * fontScale).toFixed(2)}pt`,
+                "--bl-marker-color": S2_COLORS.ink,
+              } as React.CSSProperties}
             >
-              <span style={{ display: "inline-block", width: "18pt", flexShrink: 0, fontWeight: 400 }}>{"\u2022"}</span>
-              <span>PROFESSIONAL</span>
-            </div>
+              <li style={{ paddingLeft: "6.5pt" }}>PROFESSIONAL</li>
+            </ul>
             <div style={{ marginTop: pt(compactSkillGap, fontScale) }}>
               {proSkills.map((sk, idx) => (
                 <InlineEd
@@ -1457,21 +1458,22 @@ export function Series2Exact({
             {/* TECHNICAL (only rendered if present) */}
             {techSkills.length > 0 && (
               <>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "baseline",
-                    marginTop: pt(isLetter && denseLeft ? 7.0 : proSkills.length > 8 ? 14.0 : 25.65, fontScale),
+                <ul
+              className="tpl-bullet-list"
+              style={{
+                paddingLeft: "11.5pt",
+                marginTop: pt(isLetter && denseLeft ? 7.0 : proSkills.length > 8 ? 14.0 : 25.65, fontScale),
                     fontFamily: F_RUBIK,
                     fontSize: fs,
                     fontWeight: 700,
                     lineHeight: lh,
                     color: S2_COLORS.ink,
-                  }}
-                >
-                  <span style={{ display: "inline-block", width: "18pt", flexShrink: 0, fontWeight: 400 }}>{"\u2022"}</span>
-                  <span>TECHNICAL</span>
-                </div>
+                "--bl-marker-size": `${(10.2 * fontScale).toFixed(2)}pt`,
+                "--bl-marker-color": S2_COLORS.ink,
+              } as React.CSSProperties}
+            >
+              <li style={{ paddingLeft: "6.5pt" }}>TECHNICAL</li>
+            </ul>
                 <div style={{ marginTop: pt(compactSkillGap, fontScale) }}>
                   {techSkills.map((sk, idx) => (
                     <InlineEd

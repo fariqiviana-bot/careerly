@@ -90,6 +90,18 @@ const LOCKED_SERIES: LockedSeriesGate[] = [
     mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
     sampleLeakTokens: ["blake truman", "enter your job title here", "company name / location", "project oversight"],
   },
+  {
+    sid: "12",
+    name: "Series 12 (Single Column)",
+    refDir: path.join("tests", "e2e", "visual-refs", "s12"),
+    minIou2: 94.0,
+    minIou1: 79.0,
+    maxRed: 12.5,
+    maxBlue: 18.0,
+    jobs: TEN_PAGE_JOBS,
+    mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
+    sampleLeakTokens: ["jonah romano", "enter your job title here", "company name / location", "initiative management", "certification name"],
+  },
 ];
 
 async function computeInkMatch(

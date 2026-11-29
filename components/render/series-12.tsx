@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
 import { EditableBulletList, BulletStylesOnce } from "./bullet-list";
@@ -70,14 +70,12 @@ const S12_FONT_CSS = `
   background-color: #FFFFFF;
   box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  text-rendering: auto;
 }
 .s12-page * {
   box-sizing: border-box;
-}
-.s12-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
 }
 .s12-ed {
   border-radius: 2px;
@@ -107,7 +105,7 @@ const S12_FONT_CSS = `
 }
 `;
 
-// Exact Word/PDF colors for Series 12 (Hard Rule 0)
+// Exact Word/PDF colors for Series 12
 const S12_COLORS = {
   ink: "#000000",
   profession: "#44546A",
@@ -122,7 +120,7 @@ const F_WORK = '"S12WorkSans", "Work Sans", Arial, sans-serif';
 const F_BASK = '"S12LibreBaskerville", "Libre Baskerville", Georgia, serif';
 const F_SCRIPT = '"S12Parisienne", "Parisienne", cursive';
 
-// Exact Word 1-Page & 2-Page content from public/templates/12/*.docx
+// Exact Word/PDF 1-Page & 2-Page content from Series 12 PDFs
 const S12_SUMMARY_TEXT =
   "Lead with standout accomplishments using quantifiable metrics to highlight measurable impact and demonstrate contributions to organizational success. Present them in paragraph or bullet form to quickly convey your value, avoiding objectives and focusing on business results.";
 
@@ -369,31 +367,32 @@ function InlineEd({
   );
 }
 
-// PDF double line: y=104.59 and y=107.44..107.89 => 3.5pt total box with crisp 1px top/bottom borders (#D0CECE)
+// PDF double line: y=104.59 and y=107.59, stroke 0.5pt (#D0CECE)
 function S12DoubleRule() {
   return (
     <div
       style={{
         width: "100%",
-        height: "3.6pt",
-        borderTop: `1px solid ${S12_COLORS.rule}`,
-        borderBottom: `1px solid ${S12_COLORS.rule}`,
+        height: "3.5pt",
+        borderTop: `0.5pt solid ${S12_COLORS.rule}`,
+        borderBottom: `0.5pt solid ${S12_COLORS.rule}`,
         boxSizing: "border-box",
       }}
     />
   );
 }
 
-// PDF shaded section bar: y=147.26..168.86 (height = 21.60pt), fill #F2F8EE, Libre Baskerville Bold 11.04pt ls=2.95pt
-// Text inside starts at barTop + 3.93pt; next body line starts at barBottom + 10.90pt
+// PDF shaded section bar: height = 21.60pt, fill #F2F8EE, Libre Baskerville Bold 11.04pt ls=2.95pt
 function S12SectionBar({
   title,
   fontScale = 1,
   marginBottomPt = 10.9,
+  wordSpacingPt,
 }: {
   title: string;
   fontScale?: number;
   marginBottomPt?: number;
+  wordSpacingPt?: number;
 }) {
   const ls = pt(2.95, fontScale);
   return (
@@ -406,6 +405,7 @@ function S12SectionBar({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
+        paddingTop: pt(1.2, fontScale),
         marginBottom: pt(marginBottomPt, fontScale),
       }}
     >
@@ -416,7 +416,7 @@ function S12SectionBar({
           fontWeight: 700,
           lineHeight: 1,
           letterSpacing: ls,
-          paddingLeft: ls,
+          wordSpacing: wordSpacingPt !== undefined ? pt(wordSpacingPt, fontScale) : undefined,
           color: S12_COLORS.ink,
           textTransform: "uppercase",
           whiteSpace: "nowrap",
@@ -429,9 +429,8 @@ function S12SectionBar({
 }
 
 // Exact PDF Header geometry (identical across all 8 Series 12 PDFs):
-// Name y=36.0 (Lato 27.96pt ls=7.15pt) -> Profession y=79.04 (Manrope 9.96pt #44546A ls=2.0pt)
-// -> Double rule y=104.59..107.74 -> Contact y=114.72 (Work Sans 9.96pt, NO bottom double rule)
-// Total header bottom (end of contact line) = 114.72 + 13.50 = 128.22pt
+// Name y=36.0 (Lato 27.96pt ls=7.12pt) -> Profession y=79.04 (Manrope 9.96pt #44546A ls=2.0pt)
+// -> Double rule y=104.59..107.74 -> Contact y=114.72 (Work Sans 9.96pt)
 function S12MainHeader({
   content,
   fontScale = 1,
@@ -443,16 +442,18 @@ function S12MainHeader({
   editable?: boolean;
   onPatch?: (patch: Partial<ResumeContent>) => void;
 }) {
-  const fullName =
+  const fullName = (
     content?.fullName ||
     content?.name ||
     content?.personal?.fullName ||
-    "JONAH ROMANO";
-  const profession =
+    "JONAH ROMANO"
+  ).toUpperCase();
+  const profession = (
     content?.profession ||
     content?.title ||
     content?.personal?.title ||
-    "YOUR PROFESSION";
+    "YOUR PROFESSION"
+  ).toUpperCase();
 
   const phone = content?.phone ?? content?.personal?.phone ?? "(555) 555-5555";
   const email = content?.email ?? content?.personal?.email ?? "youremail@mail.com";
@@ -471,46 +472,47 @@ function S12MainHeader({
   ];
   const contactItems = rawContactItems.filter((x) => editable || Boolean(x.val));
 
-  const nameLs = pt(7.15, fontScale);
-  const profLs = pt(2.0, fontScale);
+  const nameRatio = fullName.length > 20 ? Math.max(0.55, Math.min(1, 18 / fullName.length)) : 1;
+  const nameFs = fullName.length > 20 ? +(27.96 * nameRatio).toFixed(2) : 27.96;
+  const nameLsVal = fullName.length > 20 ? +(Math.max(1.2, 7.12 * nameRatio * nameRatio)).toFixed(2) : 7.12;
+  const nameLs = pt(nameLsVal, fontScale);
+  const profLs = pt(profession.length > 42 ? 1.0 : 2.0, fontScale);
 
   return (
     <header style={{ width: "100%" }}>
       <InlineEd
-        value={fullName.toUpperCase()}
+        value={fullName}
         editable={editable}
         placeholder="JONAH ROMANO"
         onCommit={(v) => onPatch?.({ fullName: v })}
         style={{
           textAlign: "center",
           fontFamily: F_LATO,
-          fontSize: pt(27.96, fontScale),
+          fontSize: pt(nameFs, fontScale),
           fontWeight: 400,
           lineHeight: pt(34.0, fontScale),
           letterSpacing: nameLs,
-          paddingLeft: nameLs,
           color: S12_COLORS.ink,
           textTransform: "uppercase",
-          marginBottom: pt(9.0, fontScale),
+          marginBottom: pt(10.3, fontScale),
         }}
       />
 
       <InlineEd
-        value={profession.toUpperCase()}
+        value={profession}
         editable={editable}
         placeholder="YOUR PROFESSION"
         onCommit={(v) => onPatch?.({ profession: v })}
         style={{
           textAlign: "center",
           fontFamily: F_MANROPE,
-          fontSize: pt(9.96, fontScale),
+          fontSize: pt(profession.length > 42 ? 9.0 : 9.96, fontScale),
           fontWeight: 400,
           lineHeight: pt(12.2, fontScale),
           letterSpacing: profLs,
-          paddingLeft: profLs,
           color: S12_COLORS.profession,
           textTransform: "uppercase",
-          marginBottom: pt(13.3, fontScale),
+          marginBottom: pt(12.0, fontScale),
         }}
       />
 
@@ -524,13 +526,13 @@ function S12MainHeader({
           fontWeight: 400,
           lineHeight: pt(13.5, fontScale),
           color: S12_COLORS.ink,
-          marginTop: pt(6.6, fontScale),
+          marginTop: pt(6.0, fontScale),
         }}
       >
         {contactItems.map((item, idx) => (
           <React.Fragment key={item.key}>
             {idx > 0 && (
-              <span style={{ paddingLeft: "5.5pt", paddingRight: "5.5pt" }}>|</span>
+              <span style={{ paddingLeft: "6.4pt", paddingRight: "6.4pt" }}>|</span>
             )}
             <InlineEd
               inline
@@ -669,6 +671,7 @@ function S12ExperienceItem({
             fontFamily: F_WORK,
             fontSize: fs,
             fontWeight: 400,
+            letterSpacing: pt(0.018, fontScale),
             lineHeight: lh,
             color: S12_COLORS.ink,
           }}
@@ -676,6 +679,7 @@ function S12ExperienceItem({
       )}
 
       {(bullets.length > 0 || editable) && (
+        <div style={{ letterSpacing: pt(0.018, fontScale) }}>
         <EditableBulletList
           bullets={bullets}
           editable={editable}
@@ -685,9 +689,13 @@ function S12ExperienceItem({
           lineHeight={lh}
           fontWeight={400}
           color={S12_COLORS.ink}
-          marginTop={pt(8.1, fontScale)}
-          markerSizePt={10.8 * fontScale}
+          marginTop={pt(8.6, fontScale)}
+          markerSizePt={9.96 * fontScale}
+          ulPaddingLeftPt={29.5}
+          liPaddingLeftPt={6.5}
+          itemGapPt={0.72 * fontScale}
         />
+        </div>
       )}
     </div>
   );
@@ -707,8 +715,10 @@ function S12EducationSection({
   const lh = pt(13.5, fontScale);
   const fs = pt(9.96, fontScale);
 
-  const rawEdu: any[] = Array.isArray(content?.education) ? content.education : [];
-  const rawCerts: any[] = Array.isArray(content?.certifications) ? content.certifications : [];
+  const hasExplicitEdu = Array.isArray(content?.education);
+  const hasExplicitCerts = Array.isArray(content?.certifications);
+  const rawEdu: any[] = hasExplicitEdu ? content.education : [];
+  const rawCerts: any[] = hasExplicitCerts ? content.certifications : [];
 
   // Word template has exactly 1 degree row + 1 certification row by default
   const isDefaultStoreDup =
@@ -721,14 +731,16 @@ function S12EducationSection({
 
   const displayEdu = isDefaultStoreDup
     ? [rawEdu[0]]
-    : rawEdu.length > 0
+    : hasExplicitEdu
     ? rawEdu
     : [{ id: "s12-edu-1", degree: "DEGREE TITLE", school: "University Name", location: "Location", date: "Date" }];
 
   const displayCerts = isDefaultStoreDup
     ? [rawCerts[0]]
-    : rawCerts.length > 0
+    : hasExplicitCerts
     ? rawCerts
+    : hasExplicitEdu
+    ? []
     : [{ id: "s12-cert-1", name: "CERTIFICATION NAME", issuer: "Organization", date: "Date" }];
 
   const updateEduAt = (idx: number, patchItem: any) => {
@@ -747,6 +759,7 @@ function S12EducationSection({
         title="EDUCATION & CERTIFICATION"
         fontScale={fontScale}
         marginBottomPt={10.9}
+        wordSpacingPt={-6.0}
       />
 
       {displayEdu.map((ed, idx) => {
@@ -920,8 +933,9 @@ export function Series12Exact({
   };
 
   const is2P = totalPages >= 2;
-  const rawExp: any[] = Array.isArray(c.experience) ? c.experience : [];
-  const isUneditedSample = isSamplePlaceholderExp(rawExp);
+  const hasExplicitExp = Array.isArray(c.experience);
+  const rawExp: any[] = hasExplicitExp ? c.experience : [];
+  const isUneditedSample = !hasExplicitExp || isSamplePlaceholderExp(rawExp);
 
   const effectiveExp = isUneditedSample
     ? is2P
@@ -943,6 +957,10 @@ export function Series12Exact({
   const expertiseList: string[] =
     Array.isArray(c.areasOfExpertise) && c.areasOfExpertise.length > 0
       ? c.areasOfExpertise
+      : Array.isArray(c.professionalSkills) && c.professionalSkills.length > 0
+      ? c.professionalSkills
+      : Array.isArray(c.skills) && c.skills.length > 0
+      ? c.skills
       : S12_EXPERTISE_DEFAULT;
 
   const rawProSkills: string[] = Array.isArray(c.professionalSkills) ? c.professionalSkills : [];
@@ -966,13 +984,12 @@ export function Series12Exact({
           { id: "s12-crs-3", title: "COURSE / WORKSHOP / CLASS", institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION", date: "Date" },
         ];
 
-  // PAGE 2 (Exact PDF metrics from resume-2p-a4.pdf & resume-2p-letter.pdf)
-  // Name y=36.0 (Lato 18pt ls=4.6pt) -> Double rule y=62.5..65.6 (A4) / 63.7..66.7 (Letter) -> Job3 y=74.3 / 75.6
+  // PAGE 2 (Exact PDF metrics from Resume-2Page-A4.pdf & Resume-2Page-Letter.pdf)
   if (pageIndex >= 1) {
     const page2Exp = effectiveExp.slice(2);
     const fullName =
       c.fullName || c.name || c.personal?.fullName || "JONAH ROMANO";
-    const p2NameLs = pt(4.6, fontScale);
+    const p2NameLs = pt(4.55, fontScale);
 
     return (
       <div
@@ -985,6 +1002,7 @@ export function Series12Exact({
         }}
       >
         <style dangerouslySetInnerHTML={{ __html: S12_FONT_CSS }} />
+        <BulletStylesOnce />
 
         <InlineEd
           value={fullName.toUpperCase()}
@@ -996,23 +1014,23 @@ export function Series12Exact({
             fontFamily: F_LATO,
             fontSize: pt(18, fontScale),
             fontWeight: 400,
-            lineHeight: pt(21.5, fontScale),
+            lineHeight: pt(21.3, fontScale),
             letterSpacing: p2NameLs,
             color: S12_COLORS.ink,
             textTransform: "uppercase",
-            marginBottom: pt(isLetter ? 6.2 : 5.0, fontScale),
+            marginBottom: pt(isLetter ? 6.6 : 5.3, fontScale),
           }}
         />
         <S12DoubleRule />
 
         {isVisible("experience") && page2Exp.length > 0 && (
-          <section style={{ marginTop: pt(8.5, fontScale) }}>
+          <section style={{ marginTop: pt(8.3, fontScale) }}>
             {page2Exp.map((exp, idx) => (
               <S12ExperienceItem
                 key={exp.id || `p2-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === page2Exp.length - 1 ? 12.2 : 18.9}
+                marginBottomPt={idx === page2Exp.length - 1 ? 12.2 : 19.05}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx + 2, nextExp)}
               />
@@ -1103,19 +1121,20 @@ export function Series12Exact({
           </section>
         )}
 
-        {/* SKILLS section on Page 2 (exact Word 2-Page layout: PROFESSIONAL & TECHNICAL bullet headings) */}
+        {/* SKILLS section on Page 2 (exact Word 2-Page layout: bullet at x=39.36pt, label at x=57.36pt, body at x=43.08pt) */}
         {isVisible("skills") && (
           <section style={{ marginTop: pt(12.2, fontScale) }}>
-            <BulletStylesOnce />
             <S12SectionBar title="SKILLS" fontScale={fontScale} marginBottomPt={10.9} />
 
             {/* PROFESSIONAL */}
             <div>
-              <ul className="tpl-bullet-list" style={{ paddingLeft: "12pt", fontFamily: F_WORK, fontSize: fs, fontWeight: 400, lineHeight: lh, color: S12_COLORS.ink, "--bl-marker-size": `${(10.8 * fontScale).toFixed(2)}pt`, "--bl-marker-color": S12_COLORS.ink } as React.CSSProperties}><li style={{ paddingLeft: "1.5pt" }}>PROFESSIONAL</li></ul>
+              <ul className="tpl-bullet-list" style={{ paddingLeft: "14.86pt", fontFamily: F_WORK, fontSize: fs, fontWeight: 400, lineHeight: lh, color: S12_COLORS.ink, "--bl-marker-size": `${(9.96 * fontScale).toFixed(2)}pt`, "--bl-marker-color": S12_COLORS.ink } as React.CSSProperties}><li style={{ paddingLeft: "6.5pt" }}>PROFESSIONAL</li></ul>
               <InlineEd
                 value={
                   !isLetter && proSkillsList.length === 6
                     ? `${proSkillsList.slice(0, 4).join(" - ")}\n${proSkillsList[4]} \u2013 ${proSkillsList[5]}`
+                    : isLetter && proSkillsList.length === 6
+                    ? `${proSkillsList.slice(0, 5).join(" - ")}\n${proSkillsList[5]}`
                     : proSkillsList.join(" - ")
                 }
                 editable={editable}
@@ -1128,7 +1147,8 @@ export function Series12Exact({
                   patch({ professionalSkills: next });
                 }}
                 style={{
-                  paddingLeft: "13.5pt",
+                  paddingLeft: "7.08pt",
+                  letterSpacing: pt(0.018, fontScale),
                   fontFamily: F_WORK,
                   fontSize: fs,
                   fontWeight: 400,
@@ -1139,8 +1159,8 @@ export function Series12Exact({
             </div>
 
             {/* TECHNICAL */}
-            <div style={{ marginTop: pt(8.1, fontScale) }}>
-              <ul className="tpl-bullet-list" style={{ paddingLeft: "12pt", fontFamily: F_WORK, fontSize: fs, fontWeight: 400, lineHeight: lh, color: S12_COLORS.ink, "--bl-marker-size": `${(10.8 * fontScale).toFixed(2)}pt`, "--bl-marker-color": S12_COLORS.ink } as React.CSSProperties}><li style={{ paddingLeft: "1.5pt" }}>TECHNICAL</li></ul>
+            <div style={{ marginTop: pt(8.8, fontScale) }}>
+              <ul className="tpl-bullet-list" style={{ paddingLeft: "14.86pt", fontFamily: F_WORK, fontSize: fs, fontWeight: 400, lineHeight: lh, color: S12_COLORS.ink, "--bl-marker-size": `${(9.96 * fontScale).toFixed(2)}pt`, "--bl-marker-color": S12_COLORS.ink } as React.CSSProperties}><li style={{ paddingLeft: "6.5pt" }}>TECHNICAL</li></ul>
               <InlineEd
                 value={techSkillsList.join(" - ")}
                 editable={editable}
@@ -1153,7 +1173,9 @@ export function Series12Exact({
                   patch({ technicalSkills: next });
                 }}
                 style={{
-                  paddingLeft: "13.5pt",
+                  paddingLeft: "7.08pt",
+                  maxWidth: isLetter ? undefined : "495pt",
+                  letterSpacing: pt(0.018, fontScale),
                   fontFamily: F_WORK,
                   fontSize: fs,
                   fontWeight: 400,
@@ -1188,6 +1210,7 @@ export function Series12Exact({
       }}
     >
       <style dangerouslySetInnerHTML={{ __html: S12_FONT_CSS }} />
+      <BulletStylesOnce />
 
       <S12MainHeader
         content={c}
@@ -1198,7 +1221,7 @@ export function Series12Exact({
 
       {/* PROFESSIONAL SUMMARY & Areas of Expertise */}
       {isVisible("summary") && (
-        <section style={{ marginTop: pt(19.0, fontScale) }}>
+        <section style={{ marginTop: pt(19.65, fontScale) }}>
           <S12SectionBar
             title="PROFESSIONAL SUMMARY"
             fontScale={fontScale}
@@ -1214,6 +1237,7 @@ export function Series12Exact({
               fontFamily: F_WORK,
               fontSize: fs,
               fontWeight: 400,
+              letterSpacing: pt(0.018, fontScale),
               lineHeight: lh,
               color: S12_COLORS.ink,
             }}
@@ -1271,7 +1295,7 @@ export function Series12Exact({
               key={exp.id || `p1-exp-${idx}`}
               exp={exp}
               fontScale={fontScale}
-              marginBottomPt={idx === page1Exp.length - 1 ? (is2P ? 0 : 12.2) : 18.9}
+              marginBottomPt={idx === page1Exp.length - 1 ? (is2P ? 0 : 12.2) : 18.8}
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx, nextExp)}
             />
@@ -1294,10 +1318,7 @@ export function Series12Exact({
   );
 }
 
-// Exact PDF metrics from cover-a4.pdf & cover-letter.pdf:
-// Contact bottom y=128.22 -> Date y=155.40 (+27.18pt) -> Recipient y=182.28 (+13.5pt gap)
-// -> Dear y=249.72 (+27.0pt gap) -> Paragraphs (+13.5pt gap) -> Quote (+8.1pt gap)
-// -> ClosingNote (+13.5pt) -> Sincerely (+13.5pt) -> Parisienne 20.04pt Signature (+13.5pt) -> Name (+31.42pt from sig top)
+// Exact PDF metrics from Cover-Letter-A4.pdf & Cover-Letter-Letter.pdf
 export function Series12CoverLetter({
   content,
   style,
@@ -1355,6 +1376,7 @@ export function Series12CoverLetter({
     fontFamily: F_WORK,
     fontSize: fs,
     fontWeight: 400,
+    letterSpacing: pt(0.018, fontScale),
     lineHeight: lh,
     color: S12_COLORS.ink,
     margin: 0,
@@ -1386,7 +1408,7 @@ export function Series12CoverLetter({
         style={{
           ...bodyStyle,
           textAlign: "right",
-          marginTop: pt(27.18, fontScale),
+          marginTop: pt(27.0, fontScale),
         }}
       />
 
@@ -1443,7 +1465,7 @@ export function Series12CoverLetter({
           editable={editable}
           multiline
           onCommit={(v) => patchCL({ quote: v })}
-          style={{ ...bodyStyle, marginTop: pt(8.1, fontScale) }}
+          style={{ ...bodyStyle, marginTop: pt(6.7, fontScale) }}
         />
       )}
 
@@ -1468,13 +1490,14 @@ export function Series12CoverLetter({
         value={signatureText}
         editable={editable}
         onCommit={(v) => patchCL({ signatureText: v })}
-        className="s12-signature"
         style={{
           marginTop: pt(13.5, fontScale),
           fontFamily: F_SCRIPT,
           fontSize: pt(20.04, fontScale),
-          fontWeight: 700,
-          lineHeight: pt(27.4, fontScale),
+          fontWeight: 400,
+          WebkitTextStroke: `${(0.57 * fontScale).toFixed(2)}pt ${S12_COLORS.ink}`,
+          paintOrder: "stroke fill",
+          lineHeight: pt(27.3, fontScale),
           color: S12_COLORS.ink,
         }}
       />
@@ -1483,15 +1506,13 @@ export function Series12CoverLetter({
         value={signatureText}
         editable={editable}
         onCommit={(v) => patchCL({ signatureText: v })}
-        style={{ ...bodyStyle, marginTop: pt(4.0, fontScale) }}
+        style={{ ...bodyStyle, marginTop: pt(4.1, fontScale) }}
       />
     </div>
   );
 }
 
-// Exact PDF metrics from references-a4.pdf & references-letter.pdf:
-// Contact bottom y=128.22 -> REFERENCES bar y=147.26..168.86 (+19.04pt) -> Ref1 y=179.76 (+10.9pt)
-// 5 lines x 13.5pt per reference, gap between blocks = 27.0pt (2 blank lines)
+// Exact PDF metrics from References-A4.pdf & References-Letter.pdf
 export function Series12References({
   content,
   style,
@@ -1547,7 +1568,7 @@ export function Series12References({
         onPatch={patchRoot}
       />
 
-      <div style={{ marginTop: pt(19.0, fontScale) }}>
+      <div style={{ marginTop: pt(19.7, fontScale) }}>
         <S12SectionBar title="REFERENCES" fontScale={fontScale} marginBottomPt={10.9} />
       </div>
 
@@ -1577,8 +1598,7 @@ export function Series12References({
               onCommit={(v) => updateRefAt(idx, { name: v })}
               style={{
                 fontWeight: 700,
-                letterSpacing: pt(1.0, fontScale),
-                paddingLeft: pt(1.0, fontScale),
+                wordSpacing: pt(5.5, fontScale),
                 textTransform: "uppercase",
               }}
             />

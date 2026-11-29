@@ -1622,6 +1622,8 @@ export function Series4CoverLetter({
             fontFamily: F_SCRIPT,
             fontSize: pt(20.04, fontScale),
             fontWeight: 400,
+            WebkitTextStroke: `${(0.57 * fontScale).toFixed(2)}pt ${S4_COLORS.ink}`,
+            paintOrder: "stroke fill",
             lineHeight: pt(25.1, fontScale),
             color: S4_COLORS.ink,
           }}
