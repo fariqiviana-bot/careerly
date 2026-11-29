@@ -1,7 +1,7 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { EditableBulletList } from "./bullet-list";
+import { EditableBulletList, BulletStylesOnce } from "./bullet-list";
 import type {
   ResumeContent,
   DocumentStyleSettings,
@@ -62,10 +62,6 @@ const S4_FONT_CSS = `
 .s4-page * {
   box-sizing: border-box;
 }
-.s4-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
-}
 .s4-ed {
   border-radius: 2px;
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
@@ -94,7 +90,7 @@ const S4_FONT_CSS = `
 }
 `;
 
-// Exact Word/PDF colors for Series 4 (Hard Rule 0)
+// Exact Word/PDF colors for Series 4
 const S4_COLORS = {
   ink: "#000000",
   firstName: "#8496B0",
@@ -110,7 +106,52 @@ const F_SOURCE = '"S4SourceSans3", "Source Sans 3", Arial, sans-serif';
 const F_MERRI = '"S4Merriweather", "Merriweather", Georgia, serif';
 const F_SCRIPT = '"S4GreatVibes", "Great Vibes", cursive';
 
-// Exact 2-Page Page 2 experience defaults (2 jobs) from resume-2p-a4.docx
+// Exact Page 1 experience defaults (3 jobs) from authoritative Series 4 PDFs
+const S4_P1_EXPERIENCE = [
+  {
+    id: "dc_e1",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Present",
+    summaryParagraph:
+      "A valuable resume shows you as a results-driven professional whose strengths match employer needs and deliver measurable impact.",
+    bullets: [
+      "Pinpoint your 3 to 5 most relevant skills that distinguish you in your field.",
+      "Use precise, industry-specific terminology to make your expertise clear.",
+      "Demonstrate both technical competencies and interpersonal abilities essential to success.",
+      "Connect your skills to authentic workplace demands and context.",
+      "Incorporate relevant keywords from job postings to optimize your resume for hiring platforms.",
+    ],
+  },
+  {
+    id: "dc_e2",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Quantify your achievements to clearly show your professional value.",
+    bullets: [
+      "Spotlight measurable accomplishments, using data and outcomes to support your claims.",
+      "Describe projects or initiatives where your involvement was pivotal to success, detailing your role and impact on outcomes.",
+      "Select achievements that are tailored to the position you desire, showing your fit and value.",
+    ],
+  },
+  {
+    id: "dc_e3",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Tailor your resume to show how you can help the team succeed, positioning yourself as an essential asset.",
+    bullets: [
+      "Match your strengths and achievements to the job requirements.",
+      "Emphasize how your expertise drives organizational success, prioritizing employer needs over generic objectives.",
+      "Write clearly and confidently, choosing active, value-adding language.",
+    ],
+  },
+];
+
+// Exact 2-Page Page 2 experience defaults (2 jobs) from Resume-2Page PDFs
 const S4_2P_P2_EXPERIENCE = [
   {
     id: "s4-2p-exp-4",
@@ -137,6 +178,80 @@ const S4_2P_P2_EXPERIENCE = [
       "Include examples of projects where your leadership or collaboration led to specific, quantifiable achievements in metrics such as revenue, quality, or productivity.",
       "Emphasize professional evolution through new responsibilities, certifications, or skill development that reflect adaptability and initiative.",
       "Use confident, active language to convey accountability, drive, and the ability to inspire trust among colleagues and decision-makers.",
+    ],
+  },
+];
+
+// Exact 3-Page Page 2 (3 jobs) + Page 3 (2 jobs) defaults from Resume-3Page PDFs
+const S4_3P_EXTRA_EXPERIENCE = [
+  {
+    id: "dc_e4",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "To ensure your resume stands out to recruiters and hiring managers, focus on communicating your professional story with authenticity and impact. Your goal is to make your background relevant and memorable.",
+    bullets: [
+      "Begin each resume section with a strong, action-focused headline that highlights your accomplishments.",
+      "Emphasize distinctive career experiences, specialized projects, or unique accomplishments that set you apart from other applicants.",
+      "Incorporate well-crafted, concise summaries that effectively communicate your professional goals, values, and career trajectory.",
+      "Provide context for your achievements to showcase depth and range.",
+      "Include relevant certifications or training to demonstrate ongoing professional development.",
+    ],
+  },
+  {
+    id: "dc_e5",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Show prospective employers you\u2019re invested in both your work and the workplace. Your ability to collaborate, adapt, and contribute to company culture matters.",
+    bullets: [
+      "Mention teamwork and collaboration on successful projects.",
+      "Highlight your adaptability and eagerness to learn new technologies or processes, demonstrating your readiness to embrace change and grow with evolving business needs.",
+      "Include concise references to your leadership experiences, mentoring activities, and cross-functional contributions to showcase your ability to inspire others and collaborate effectively across teams.",
+    ],
+  },
+  {
+    id: "dc_e6",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Demonstrate professionalism by ensuring your resume communicates clearly and looks polished. Presentation can influence perception as much as content.",
+    bullets: [
+      "Maintain a clean, consistent formatting style with clear headings and organized sections to ensure your resume is visually appealing and easy for employers to read.",
+      "Review your resume thoroughly to identify and correct any spelling, grammar, or punctuation errors, ensuring your document is polished and professional.",
+      "Carefully avoid excessive jargon in your resume, instead choosing clear and accessible language that is specifically tailored to resonate with the requirements of the role and the industry.",
+      "Use white space and clear headings to organize your resume and make key information easy to find.",
+    ],
+  },
+  {
+    id: "dc_e7",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Polish the final details of your resume to create a professional impression and make your application stand out.",
+    bullets: [
+      "Choose uniform and appropriate font styles and sizes across all sections to ensure a polished, consistent, and visually pleasing appearance.",
+      "Make sure all text and sections are neatly aligned and evenly spaced to give your resume a balanced, organized, and professional layout.",
+      "Use well-structured bullet points throughout your resume to break up information, making each accomplishment or responsibility clear and easy to digest for the reader.",
+      "Add clickable links to your LinkedIn, portfolio, or website to give employers quick access to your work or credentials.",
+      "Display your contact information\u2014such as phone number, email, and LinkedIn\u2014clearly at the top of your resume, ensuring it is current and easy for employers to find.",
+    ],
+  },
+  {
+    id: "dc_e8",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Showcase qualities that align you with the company\u2019s culture to illustrate your potential as a team member.",
+    bullets: [
+      "Elaborate on your communication abilities and relationship-building skills, providing examples of successful collaborations or stakeholder interactions.",
+      "Demonstrate a sense of accountability by describing occasions where you proactively identified challenges or solved problems to support team or company goals.",
+      "Show enthusiasm for the role and highlight how your values and experience align with the organization\u2019s mission.",
     ],
   },
 ];
@@ -282,7 +397,7 @@ function S4HLine({ x0Pt, x1Pt, yPt }: { x0Pt: number; x1Pt: number; yPt: number 
         top: `${yPt.toFixed(2)}pt`,
         width: `${(x1Pt - x0Pt).toFixed(2)}pt`,
         height: 0,
-        borderTop: `0.75pt solid ${S4_COLORS.rule}`,
+        borderTop: `0.5pt solid ${S4_COLORS.rule}`,
         zIndex: 1,
       }}
     />
@@ -293,10 +408,12 @@ function S4Heading({
   lines,
   align = "left",
   fontScale = 1,
+  lineHeightPt = 21.25,
 }: {
   lines: string[];
   align?: "left" | "right" | "center";
   fontScale?: number;
+  lineHeightPt?: number;
 }) {
   return (
     <div
@@ -304,7 +421,7 @@ function S4Heading({
         fontFamily: F_SOURCE,
         fontSize: pt(14.52, fontScale),
         fontWeight: 400,
-        lineHeight: pt(21.2, fontScale),
+        lineHeight: pt(lineHeightPt, fontScale),
         letterSpacing: pt(2.9, fontScale),
         paddingLeft: align === "center" ? pt(2.9, fontScale) : undefined,
         color: S4_COLORS.ink,
@@ -376,9 +493,13 @@ function S4Header({
   const contactItems = rawContactItems.filter((x) => editable || Boolean(x.val));
 
   const rightEdge = isLetter ? 582.0 : 565.5;
-  const vRuleX = isLetter ? 194.25 : 194.1;
+  const vRuleX = isLetter ? 194.25 : 193.95;
   const vRuleTop = showContactBar ? 148.5 : 122.25;
   const vRuleEnd = isLetter ? 776.55 : 825.5;
+
+  const nameRatio = fullName.length > 18 ? Math.max(0.46, Math.min(1, 17 / fullName.length)) : 1;
+  const nameFs = fullName.length > 18 ? +(27.96 * nameRatio).toFixed(2) : 27.96;
+  const nameLs = fullName.length > 18 ? +(Math.max(0.8, 7.0 * nameRatio * nameRatio)).toFixed(2) : 7.0;
 
   return (
     <>
@@ -404,11 +525,11 @@ function S4Header({
           width: `${(rightEdge - 30).toFixed(2)}pt`,
           textAlign: "center",
           fontFamily: F_RUBIK,
-          fontSize: pt(fullName.length > 18 ? +(27.96 * Math.max(0.46, Math.min(1, 17 / fullName.length))).toFixed(2) : 27.96, fontScale),
+          fontSize: pt(nameFs, fontScale),
           fontWeight: 400,
-          lineHeight: pt(34.0, fontScale),
-          letterSpacing: pt(fullName.length > 18 ? +(Math.max(0.8, 7.0 * Math.pow(Math.max(0.46, Math.min(1, 17 / fullName.length)), 2))).toFixed(2) : 7.0, fontScale),
-          paddingLeft: pt(fullName.length > 18 ? +(Math.max(0.8, 7.0 * Math.pow(Math.max(0.46, Math.min(1, 17 / fullName.length)), 2))).toFixed(2) : 7.0, fontScale),
+          lineHeight: pt(33.2, fontScale),
+          letterSpacing: pt(nameLs, fontScale),
+          paddingLeft: pt(nameLs, fontScale),
           textTransform: "uppercase",
           whiteSpace: fullName.length > 44 ? "normal" : "nowrap",
         }}
@@ -439,7 +560,7 @@ function S4Header({
         style={{
           position: "absolute",
           left: "30pt",
-          top: "82.69pt",
+          top: "83.44pt",
           width: `${(rightEdge - 30).toFixed(2)}pt`,
           textAlign: "center",
         }}
@@ -453,7 +574,7 @@ function S4Header({
             fontFamily: F_NUNITO,
             fontSize: pt(profession.length > 42 ? 9.5 : 12.0, fontScale),
             fontWeight: 500,
-            lineHeight: pt(profession.length > 42 ? 12.5 : 16.0, fontScale),
+            lineHeight: pt(profession.length > 42 ? 12.5 : 16.3, fontScale),
             letterSpacing: pt(profession.length > 42 ? 1.1 : 3.0, fontScale),
             paddingLeft: pt(profession.length > 42 ? 1.1 : 3.0, fontScale),
             color: S4_COLORS.profession,
@@ -479,14 +600,14 @@ function S4Header({
               fontFamily: F_MERRI,
               fontSize: pt(9.0, fontScale),
               fontWeight: 400,
-              lineHeight: pt(13.0, fontScale),
+              lineHeight: pt(12.4, fontScale),
               color: S4_COLORS.ink,
             }}
           >
             {contactItems.map((item, idx) => (
               <React.Fragment key={item.key}>
                 {idx > 0 && (
-                  <span style={{ color: S4_COLORS.rule, paddingLeft: "7pt", paddingRight: "7pt" }}>
+                  <span style={{ color: S4_COLORS.rule, paddingLeft: "7.5pt", paddingRight: "7.5pt" }}>
                     |
                   </span>
                 )}
@@ -514,7 +635,7 @@ function S4Header({
             top: `${vRuleTop}pt`,
             width: 0,
             height: `${(vRuleEnd - vRuleTop).toFixed(2)}pt`,
-            borderLeft: `0.75pt solid ${S4_COLORS.rule}`,
+            borderLeft: `0.5pt solid ${S4_COLORS.rule}`,
           }}
         />
       )}
@@ -548,12 +669,20 @@ function S4ExperienceItem({
   exp,
   fontScale,
   marginBottomPt,
+  bodyMaxW,
+  bulletTopPt = 9.75,
+  bulletGapPt = 1.15,
+  markerSizePt = 9.96,
   editable = false,
   onUpdateExp,
 }: {
   exp: any;
   fontScale: number;
   marginBottomPt: number;
+  bodyMaxW?: number;
+  bulletTopPt?: number;
+  bulletGapPt?: number;
+  markerSizePt?: number;
   editable?: boolean;
   onUpdateExp?: (nextExp: any) => void;
 }) {
@@ -616,46 +745,51 @@ function S4ExperienceItem({
         }}
       />
 
-      {overview && (
-        <InlineEd
-          value={overview}
-          editable={editable}
-          multiline
-          placeholder="Role overview..."
-          onCommit={(v) =>
-            onUpdateExp?.({
-              ...exp,
-              summaryParagraph: v,
-              overview: v,
-              description: v,
-              showOverview: Boolean(v.trim()),
-            })
-          }
-          style={{
-            marginTop: pt(8.5, fontScale),
-            fontFamily: F_MERRI,
-            fontSize: fs,
-            fontWeight: 400,
-            lineHeight: lh,
-            color: S4_COLORS.ink,
-          }}
-        />
-      )}
+      <div style={bodyMaxW ? { maxWidth: `${bodyMaxW}pt` } : undefined}>
+        {overview && (
+          <InlineEd
+            value={overview}
+            editable={editable}
+            multiline
+            placeholder="Role overview..."
+            onCommit={(v) =>
+              onUpdateExp?.({
+                ...exp,
+                summaryParagraph: v,
+                overview: v,
+                description: v,
+                showOverview: Boolean(v.trim()),
+              })
+            }
+            style={{
+              marginTop: pt(8.58, fontScale),
+              fontFamily: F_MERRI,
+              fontSize: fs,
+              fontWeight: 400,
+              lineHeight: lh,
+              color: S4_COLORS.ink,
+            }}
+          />
+        )}
 
-      {(bullets.length > 0 || editable) && (
-        <EditableBulletList
-          bullets={bullets}
-          editable={editable}
-          onChange={(next) => onUpdateExp?.({ ...exp, bullets: next })}
-          fontFamily={F_MERRI}
-          fontSize={fs}
-          lineHeight={lh}
-          fontWeight={400}
-          color={S4_COLORS.ink}
-          marginTop={pt(8.5, fontScale)}
-          markerSizePt={9.8 * fontScale}
-        />
-      )}
+        {(bullets.length > 0 || editable) && (
+          <EditableBulletList
+            bullets={bullets}
+            editable={editable}
+            onChange={(next) => onUpdateExp?.({ ...exp, bullets: next })}
+            fontFamily={F_MERRI}
+            fontSize={fs}
+            lineHeight={lh}
+            fontWeight={400}
+            color={S4_COLORS.ink}
+            marginTop={pt(bulletTopPt, fontScale)}
+            markerSizePt={markerSizePt * fontScale}
+            ulPaddingLeftPt={29.5}
+            liPaddingLeftPt={6.5}
+            itemGapPt={bulletGapPt * fontScale}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -677,7 +811,7 @@ function S4CoursesBlock({
   return (
     <div>
       {courses.map((crs, idx) => (
-        <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(8.6, fontScale) }}>
+        <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(8.66, fontScale) }}>
           <div
             style={{
               display: "flex",
@@ -732,6 +866,17 @@ function S4CoursesBlock({
   );
 }
 
+function s4EstimateExpLines(exps: any[]): number {
+  return exps.reduce((sum, e) => {
+    const bs = Array.isArray(e?.bullets) ? e.bullets : [];
+    const bulletLines = bs.reduce((acc: number, b: any) => {
+      const len = String(b || "").trim().length;
+      return acc + Math.max(1, Math.ceil(len / 62)) + 0.32;
+    }, 0);
+    return sum + 2.8 + bulletLines;
+  }, 0);
+}
+
 export function Series4Exact({
   content,
   style,
@@ -752,10 +897,12 @@ export function Series4Exact({
   const c: any = content || {};
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
-  const leftW = 144.8;
-  const rightX = 216.05;
-  const rightEdge = isLetter ? 581.5 : 564.2;
+  const leftW = isLetter ? 144.6 : 144.9;
+  const leftBodyPadR = isLetter ? "2.8pt" : "2.7pt";
+  const rightX = isLetter ? 216.77 : 216.05;
+  const rightEdge = isLetter ? 581.34 : 564.04;
   const rightTextW = rightEdge - rightX;
+  const resumeBodyMaxW = isLetter ? 359.0 : 347.5;
   const lh = pt(13.02, fontScale);
   const fs = pt(9.0, fontScale);
 
@@ -773,14 +920,24 @@ export function Series4Exact({
   const is3P = totalPages >= 3;
   const is2P = totalPages === 2;
 
-  const rawExp: any[] = Array.isArray(c.experience) ? c.experience : [];
+  const hasExplicitExp = Array.isArray(c.experience);
+  const rawExp: any[] = hasExplicitExp ? c.experience : [];
   const isDefault3PJob4 =
     rawExp.length >= 5 &&
     (rawExp[3]?.summaryParagraph || "").startsWith("To ensure your resume stands out to recruiters");
-  const effectiveExp =
-    is2P && isDefault3PJob4
-      ? [...rawExp.slice(0, 3), ...S4_2P_P2_EXPERIENCE]
-      : rawExp;
+
+  let effectiveExp: any[];
+  if (!hasExplicitExp) {
+    effectiveExp = is3P
+      ? [...S4_P1_EXPERIENCE, ...S4_3P_EXTRA_EXPERIENCE]
+      : is2P
+      ? [...S4_P1_EXPERIENCE, ...S4_2P_P2_EXPERIENCE]
+      : S4_P1_EXPERIENCE;
+  } else if (is2P && isDefault3PJob4) {
+    effectiveExp = [...rawExp.slice(0, 3), ...S4_2P_P2_EXPERIENCE];
+  } else {
+    effectiveExp = rawExp;
+  }
 
   const updateExperienceAt = (globalIdx: number, nextItem: any) => {
     const nextList = effectiveExp.map((item, i) => (i === globalIdx ? nextItem : item));
@@ -797,13 +954,19 @@ export function Series4Exact({
           { id: "cr4", title: "COURSE / WORKSHOP / CLASS", institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION", date: "DATE" },
         ];
 
+  const p1LineBudget = isLetter ? 36 : 41;
+  const p1ThreeLines = s4EstimateExpLines(effectiveExp.slice(0, 3));
+  const hasNextPage = totalPages >= 2;
+  const p1Count = hasNextPage && effectiveExp.length >= 3 && p1ThreeLines > p1LineBudget ? 2 : 3;
+  const p2End = p1Count + (is3P ? 3 : 2);
+
   // =========================================================================
   // PAGE 3 (3P: Right-aligned References left | Jobs 7-8 & Prof Dev right)
   // =========================================================================
   if (pageIndex >= 2) {
     const devRuleY = isLetter ? 591.45 : 640.5;
     const devHeadY = isLetter ? 602.75 : 651.83;
-    const p3Exp = effectiveExp.slice(6, 8);
+    const p3Exp = effectiveExp.slice(p2End, p2End + 2);
 
     const refsList: any[] =
       Array.isArray(c.references) && c.references.length > 0
@@ -818,14 +981,15 @@ export function Series4Exact({
     return (
       <div className="s4-page" style={{ width: "100%", height: "100%", fontFamily: F_MERRI }}>
         <style dangerouslySetInnerHTML={{ __html: S4_FONT_CSS }} />
+        <BulletStylesOnce />
         <S4Header content={c} isLetter={isLetter} showContactBar={false} fontScale={fontScale} editable={editable} onPatch={patch} />
 
-        <S4HLine x0Pt={213.3} x1Pt={isLetter ? 582.0 : 565.5} yPt={devRuleY} />
+        <S4HLine x0Pt={isLetter ? 213.0 : 213.3} x1Pt={isLetter ? 582.0 : 565.5} yPt={devRuleY} />
 
         {/* LEFT (RIGHT-ALIGNED): REFERENCES */}
         <div style={{ position: "absolute", left: "30pt", top: "126.15pt", width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["REFERENCES"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.2, fontScale), display: "flex", flexDirection: "column", gap: pt(26.0, fontScale) }}>
+          <S4Heading lines={["REFERENCES"]} align="right" fontScale={fontScale} lineHeightPt={20.7} />
+          <div style={{ marginTop: pt(isLetter ? 6.6 : 7.3, fontScale), display: "flex", flexDirection: "column", gap: pt(26.0, fontScale), paddingRight: leftBodyPadR }}>
             {refsList.map((ref, idx) => (
               <div key={ref.id || idx} style={{ fontFamily: F_MERRI, fontSize: fs, lineHeight: lh, color: S4_COLORS.ink, textAlign: "right" }}>
                 <InlineEd
@@ -876,16 +1040,20 @@ export function Series4Exact({
 
         {/* RIGHT TOP: EXPERIENCE CONTINUED */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: "126.15pt", width: `${rightTextW}pt` }}>
-          <S4Heading lines={["EXPERIENCE CONTINUED"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.0, fontScale) }}>
+          <S4Heading lines={["EXPERIENCE CONTINUED"]} fontScale={fontScale} lineHeightPt={20.7} />
+          <div style={{ marginTop: pt(isLetter ? 6.6 : 7.3, fontScale) }}>
             {p3Exp.map((exp, idx) => (
               <S4ExperienceItem
                 key={exp.id || `p3-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === p3Exp.length - 1 ? 0 : 17.5}
+                marginBottomPt={idx === p3Exp.length - 1 ? 0 : 17.34}
+                bodyMaxW={isLetter ? 364.0 : resumeBodyMaxW}
+                bulletTopPt={8.9}
+                bulletGapPt={0.28}
+                markerSizePt={9.0}
                 editable={editable}
-                onUpdateExp={(nextExp) => updateExperienceAt(idx + 6, nextExp)}
+                onUpdateExp={(nextExp) => updateExperienceAt(idx + p2End, nextExp)}
               />
             ))}
           </div>
@@ -893,8 +1061,8 @@ export function Series4Exact({
 
         {/* RIGHT BOTTOM: PROFESSIONAL DEVELOPMENT */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: `${devHeadY}pt`, width: `${rightTextW}pt` }}>
-          <S4Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.5, fontScale) }}>
+          <S4Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} lineHeightPt={20.7} />
+          <div style={{ marginTop: pt(isLetter ? 8.1 : 9.6, fontScale) }}>
             <S4CoursesBlock
               courses={coursesList}
               fontScale={fontScale}
@@ -918,7 +1086,7 @@ export function Series4Exact({
     const commHeadY = isLetter ? 576.83 : 607.07;
     const devRuleY = isLetter ? 590.69 : 640.48;
     const devHeadY = isLetter ? 602.51 : 651.71;
-    const p2Exp = is3P ? effectiveExp.slice(3, 6) : effectiveExp.slice(3, 5);
+    const p2Exp = effectiveExp.slice(p1Count, p2End);
 
     const techSkills: string[] =
       Array.isArray(c.technicalSkills) && c.technicalSkills.length > 0
@@ -954,16 +1122,17 @@ export function Series4Exact({
     return (
       <div className="s4-page" style={{ width: "100%", height: "100%", fontFamily: F_MERRI }}>
         <style dangerouslySetInnerHTML={{ __html: S4_FONT_CSS }} />
+        <BulletStylesOnce />
         <S4Header content={c} isLetter={isLetter} showContactBar={false} fontScale={fontScale} editable={editable} onPatch={patch} />
 
-        <S4HLine x0Pt={30.0} x1Pt={175.0} yPt={achRuleY} />
-        <S4HLine x0Pt={30.0} x1Pt={175.0} yPt={commRuleY} />
-        {!is3P && <S4HLine x0Pt={213.3} x1Pt={isLetter ? 582.9 : 565.5} yPt={devRuleY} />}
+        <S4HLine x0Pt={30.0} x1Pt={isLetter ? 175.55 : 174.75} yPt={achRuleY} />
+        <S4HLine x0Pt={30.0} x1Pt={isLetter ? 175.55 : 174.75} yPt={commRuleY} />
+        {!is3P && <S4HLine x0Pt={isLetter ? 213.9 : 213.3} x1Pt={isLetter ? 582.9 : 565.5} yPt={devRuleY} />}
 
         {/* LEFT TOP (RIGHT-ALIGNED): TECHNICAL SKILLS */}
         <div style={{ position: "absolute", left: "30pt", top: "126.15pt", width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["TECHNICAL", "SKILLS"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.1, fontScale) }}>
+          <S4Heading lines={["TECHNICAL", "SKILLS"]} align="right" fontScale={fontScale} lineHeightPt={21.12} />
+          <div style={{ marginTop: pt(7.6, fontScale), paddingRight: leftBodyPadR }}>
             {techSkills.map((sk, idx) => (
               <InlineEd
                 key={idx}
@@ -978,7 +1147,7 @@ export function Series4Exact({
                   fontSize: fs,
                   fontWeight: 400,
                   lineHeight: lh,
-                  marginTop: idx === 0 ? "0pt" : pt(11.9, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(11.95, fontScale),
                   color: S4_COLORS.ink,
                   textAlign: "right",
                 }}
@@ -989,13 +1158,13 @@ export function Series4Exact({
 
         {/* LEFT MIDDLE (RIGHT-ALIGNED): ACHIEVEMENTS & AWARDS */}
         <div style={{ position: "absolute", left: "30pt", top: `${achHeadY}pt`, width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["ACHIEVEMENTS", "& AWARDS"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(6.5, fontScale) }}>
+          <S4Heading lines={["ACHIEVEMENTS", "& AWARDS"]} align="right" fontScale={fontScale} lineHeightPt={21.3} />
+          <div style={{ marginTop: pt(isLetter ? 4.4 : 6.0, fontScale), paddingRight: leftBodyPadR }}>
             {awardsList.map((aw, idx) => (
               <div
                 key={aw.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.6, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.62, fontScale),
                   fontFamily: F_MERRI,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1035,13 +1204,13 @@ export function Series4Exact({
 
         {/* LEFT BOTTOM (RIGHT-ALIGNED): COMMUNITY INVOLVEMENT */}
         <div style={{ position: "absolute", left: "30pt", top: `${commHeadY}pt`, width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["COMMUNITY", "INVOLVEMENT"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(6.8, fontScale) }}>
+          <S4Heading lines={["COMMUNITY", "INVOLVEMENT"]} align="right" fontScale={fontScale} lineHeightPt={21.36} />
+          <div style={{ marginTop: pt(6.3, fontScale), paddingRight: leftBodyPadR }}>
             {volunteerList.map((vol, idx) => (
               <div
                 key={vol.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.6, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.62, fontScale),
                   fontFamily: F_MERRI,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1081,16 +1250,20 @@ export function Series4Exact({
 
         {/* RIGHT TOP: EXPERIENCE CONTINUED */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: "126.15pt", width: `${rightTextW}pt` }}>
-          <S4Heading lines={["EXPERIENCE CONTINUED"]} fontScale={fontScale} />
+          <S4Heading lines={["EXPERIENCE CONTINUED"]} fontScale={fontScale} lineHeightPt={20.7} />
           <div style={{ marginTop: pt(6.6, fontScale) }}>
             {p2Exp.map((exp, idx) => (
               <S4ExperienceItem
                 key={exp.id || `p2-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === p2Exp.length - 1 ? 0 : 17.5}
+                marginBottomPt={idx === p2Exp.length - 1 ? 0 : 17.34}
+                bodyMaxW={resumeBodyMaxW}
+                bulletTopPt={8.82}
+                bulletGapPt={0.28}
+                markerSizePt={9.0}
                 editable={editable}
-                onUpdateExp={(nextExp) => updateExperienceAt(idx + 3, nextExp)}
+                onUpdateExp={(nextExp) => updateExperienceAt(idx + p1Count, nextExp)}
               />
             ))}
           </div>
@@ -1099,8 +1272,8 @@ export function Series4Exact({
         {/* RIGHT BOTTOM (2P only): PROFESSIONAL DEVELOPMENT */}
         {!is3P && (
           <div style={{ position: "absolute", left: `${rightX}pt`, top: `${devHeadY}pt`, width: `${rightTextW}pt` }}>
-            <S4Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} />
-            <div style={{ marginTop: pt(8.5, fontScale) }}>
+            <S4Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} lineHeightPt={20.7} />
+            <div style={{ marginTop: pt(isLetter ? 8.3 : 9.5, fontScale) }}>
               <S4CoursesBlock
                 courses={coursesList}
                 fontScale={fontScale}
@@ -1123,7 +1296,11 @@ export function Series4Exact({
   const eduHeadY = isLetter ? 459.8 : 489.32;
   const certRuleY = isLetter ? 599.84 : 630.61;
   const certHeadY = isLetter ? 611.15 : 641.99;
-  const page1Exp = effectiveExp.slice(0, 3);
+  const page1Exp = effectiveExp.slice(0, p1Count);
+  const p1ActualLines = s4EstimateExpLines(page1Exp);
+  const p1CompactRatio = p1ActualLines > p1LineBudget ? Math.max(0.76, Math.min(1, p1LineBudget / p1ActualLines)) : 1;
+  const p1ExpFontScale = +(fontScale * p1CompactRatio).toFixed(4);
+  const p1ExpGapPt = p1CompactRatio < 1 ? +(17.34 * p1CompactRatio * 0.58).toFixed(2) : 17.34;
 
   const summaryText =
     (c.summary || "").trim() ||
@@ -1154,29 +1331,31 @@ export function Series4Exact({
           { id: "ed2", degree: "DEGREE TITLE", school: "University Name, Location", date: "Graduation Year" },
         ];
 
-  const certsList: any[] =
-    Array.isArray(c.certifications) && c.certifications.length > 0
-      ? c.certifications.slice(0, 2)
-      : [
-          { id: "c1", name: "License Name", issuer: "Authority/Organization", date: "Date" },
-          { id: "c2", name: "Certification Name", issuer: "Issuing Organization", date: "Date" },
-        ];
+  const hasExplicitCerts = Array.isArray(c.certifications);
+  const certsList: any[] = hasExplicitCerts
+    ? c.certifications.slice(0, 2)
+    : [
+        { id: "c1", name: "License Name", issuer: "Authority/Organization", date: "Date" },
+        { id: "c2", name: "Certification Name", issuer: "Issuing Organization", date: "Date" },
+      ];
+  const showCertsBlock = isVisible("certifications") && (certsList.length > 0 || editable);
 
   return (
     <div className="s4-page" style={{ width: "100%", height: "100%", fontFamily: F_MERRI }}>
       <style dangerouslySetInnerHTML={{ __html: S4_FONT_CSS }} />
+      <BulletStylesOnce />
       <S4Header content={c} isLetter={isLetter} showContactBar={true} fontScale={fontScale} editable={editable} onPatch={patch} />
 
       {/* Section divider rules */}
-      <S4HLine x0Pt={213.0} x1Pt={isLetter ? 582.0 : 565.5} yPt={expRuleY} />
-      <S4HLine x0Pt={30.0} x1Pt={175.0} yPt={eduRuleY} />
-      <S4HLine x0Pt={30.0} x1Pt={175.0} yPt={certRuleY} />
+      <S4HLine x0Pt={isLetter ? 213.0 : 213.3} x1Pt={isLetter ? 582.0 : 565.5} yPt={expRuleY} />
+      <S4HLine x0Pt={30.0} x1Pt={isLetter ? 175.5 : 174.75} yPt={eduRuleY} />
+      {showCertsBlock && <S4HLine x0Pt={30.0} x1Pt={isLetter ? 175.55 : 174.75} yPt={certRuleY} />}
 
       {/* LEFT TOP (RIGHT-ALIGNED): SKILLS */}
       {isVisible("skills") && (
         <div style={{ position: "absolute", left: "30pt", top: "152.19pt", width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["SKILLS"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(5.2, fontScale) }}>
+          <S4Heading lines={["SKILLS"]} align="right" fontScale={fontScale} lineHeightPt={20.7} />
+          <div style={{ marginTop: pt(5.3, fontScale), paddingRight: leftBodyPadR }}>
             {skillsList.map((sk, idx) => (
               <InlineEd
                 key={idx}
@@ -1191,7 +1370,7 @@ export function Series4Exact({
                   fontSize: fs,
                   fontWeight: 400,
                   lineHeight: lh,
-                  marginTop: idx === 0 ? "0pt" : pt(11.9, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(11.96, fontScale),
                   color: S4_COLORS.ink,
                   textAlign: "right",
                 }}
@@ -1204,13 +1383,13 @@ export function Series4Exact({
       {/* LEFT MIDDLE (RIGHT-ALIGNED): EDUCATION */}
       {isVisible("education") && (
         <div style={{ position: "absolute", left: "30pt", top: `${eduHeadY}pt`, width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["EDUCATION"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(5.4, fontScale) }}>
+          <S4Heading lines={["EDUCATION"]} align="right" fontScale={fontScale} lineHeightPt={20.7} />
+          <div style={{ marginTop: pt(5.6, fontScale), paddingRight: leftBodyPadR }}>
             {eduList.map((ed, idx) => (
               <div
                 key={ed.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.6, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.58, fontScale),
                   fontFamily: F_MERRI,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1250,10 +1429,10 @@ export function Series4Exact({
       )}
 
       {/* LEFT BOTTOM (RIGHT-ALIGNED): CERTIFICATION & LICENSE */}
-      {isVisible("certifications") && (
+      {showCertsBlock && (
         <div style={{ position: "absolute", left: "30pt", top: `${certHeadY}pt`, width: `${leftW}pt`, textAlign: "right" }}>
-          <S4Heading lines={["CERTIFICATION", "& LICENSE"]} align="right" fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.5, fontScale) }}>
+          <S4Heading lines={["CERTIFICATION", "& LICENSE"]} align="right" fontScale={fontScale} lineHeightPt={21.36} />
+          <div style={{ marginTop: pt(8.5, fontScale), paddingRight: leftBodyPadR }}>
             {certsList.map((cert, idx) => {
               const isStr = typeof cert === "string";
               const nameVal = isStr ? cert : cert.name || cert.title || "Certification Name";
@@ -1269,7 +1448,7 @@ export function Series4Exact({
                 <div
                   key={cert?.id || idx}
                   style={{
-                    marginTop: idx === 0 ? "0pt" : pt(8.6, fontScale),
+                    marginTop: idx === 0 ? "0pt" : pt(8.62, fontScale),
                     fontFamily: F_MERRI,
                     fontSize: fs,
                     lineHeight: lh,
@@ -1289,8 +1468,8 @@ export function Series4Exact({
 
       {/* RIGHT TOP: SUMMARY */}
       {isVisible("summary") && (
-        <div style={{ position: "absolute", left: `${rightX}pt`, top: "152.19pt", width: `${rightTextW}pt` }}>
-          <S4Heading lines={["SUMMARY"]} fontScale={fontScale} />
+        <div style={{ position: "absolute", left: `${isLetter ? 216.77 : 216.41}pt`, top: "152.19pt", width: `${rightTextW}pt` }}>
+          <S4Heading lines={["SUMMARY"]} fontScale={fontScale} lineHeightPt={20.7} />
           <InlineEd
             value={summaryText}
             editable={editable}
@@ -1298,7 +1477,8 @@ export function Series4Exact({
             placeholder="Professional summary..."
             onCommit={(v) => patch({ summary: v })}
             style={{
-              marginTop: pt(5.2, fontScale),
+              marginTop: pt(5.3, fontScale),
+              maxWidth: `${resumeBodyMaxW}pt`,
               fontFamily: F_MERRI,
               fontSize: fs,
               fontWeight: 400,
@@ -1312,14 +1492,18 @@ export function Series4Exact({
       {/* RIGHT BOTTOM: EXPERIENCE */}
       {isVisible("experience") && (
         <div style={{ position: "absolute", left: `${rightX}pt`, top: `${expHeadY}pt`, width: `${rightTextW}pt` }}>
-          <S4Heading lines={["EXPERIENCE"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(5.6, fontScale) }}>
+          <S4Heading lines={["EXPERIENCE"]} fontScale={fontScale} lineHeightPt={20.7} />
+          <div style={{ marginTop: pt(isLetter ? 4.6 : 5.7, fontScale) }}>
             {page1Exp.map((exp, idx) => (
               <S4ExperienceItem
                 key={exp.id || `p1-exp-${idx}`}
                 exp={exp}
-                fontScale={fontScale}
-                marginBottomPt={idx === page1Exp.length - 1 ? 0 : 17.5}
+                fontScale={p1ExpFontScale}
+                marginBottomPt={idx === page1Exp.length - 1 ? 0 : p1ExpGapPt}
+                bodyMaxW={resumeBodyMaxW}
+                bulletTopPt={9.75}
+                bulletGapPt={1.15}
+                markerSizePt={9.96}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx, nextExp)}
               />
@@ -1349,9 +1533,11 @@ export function Series4CoverLetter({
   const cl: any = c.coverLetter || {};
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
-  const rightEdge = isLetter ? 582.0 : 564.94;
-  const bodyW = rightEdge - 33.0;
-  const lh = pt(12.2, fontScale);
+  const leftX = isLetter ? 32.76 : 33.0;
+  const dateRightEdge = isLetter ? 578.97 : 561.93;
+  const bodyW = dateRightEdge - leftX;
+  const coverProseW = isLetter ? 548.5 : 530.5;
+  const lh = pt(11.32, fontScale);
   const fs = pt(9.0, fontScale);
 
   const patchRoot = (partial: Partial<ResumeContent>) => onContentChange?.({ ...c, ...partial });
@@ -1398,48 +1584,49 @@ export function Series4CoverLetter({
         onPatch={patchRoot}
       />
 
-      <div style={{ position: "absolute", left: "33pt", top: "150.5pt", width: `${bodyW}pt` }}>
+      <div style={{ position: "absolute", left: `${leftX}pt`, top: isLetter ? "152.2pt" : "152.44pt", width: `${bodyW}pt` }}>
         <InlineEd value={dateText} editable={editable} onCommit={(v) => patchCL({ date: v })} style={{ ...bodyStyle, textAlign: "right" }} />
 
-        <div style={{ marginTop: pt(11.3, fontScale) }}>
-          <InlineEd value={recipientName} editable={editable} onCommit={(v) => patchCL({ recipientName: v })} style={bodyStyle} />
-          <InlineEd value={companyName} editable={editable} onCommit={(v) => patchCL({ companyName: v })} style={bodyStyle} />
-          <InlineEd value={companyAddress} editable={editable} onCommit={(v) => patchCL({ companyAddress: v })} style={bodyStyle} />
+        <div style={{ width: `${coverProseW}pt` }}>
+          <div style={{ marginTop: pt(11.32, fontScale) }}>
+            <InlineEd value={recipientName} editable={editable} onCommit={(v) => patchCL({ recipientName: v })} style={bodyStyle} />
+            <InlineEd value={companyName} editable={editable} onCommit={(v) => patchCL({ companyName: v })} style={bodyStyle} />
+            <InlineEd value={companyAddress} editable={editable} onCommit={(v) => patchCL({ companyAddress: v })} style={bodyStyle} />
+          </div>
+
+          <InlineEd value={greeting} editable={editable} onCommit={(v) => patchCL({ greeting: v, salutation: v })} style={{ ...bodyStyle, marginTop: pt(22.64, fontScale) }} />
+
+          {paragraphs.map((p, idx) => (
+            <InlineEd
+              key={idx}
+              value={p}
+              editable={editable}
+              multiline
+              onCommit={(v) => {
+                const next = paragraphs.map((it, i) => (i === idx ? v : it));
+                patchCL({ s4Paragraphs: next, openingParagraph: next[0], bodyParagraph: next[1], closingParagraph: next[next.length - 1] });
+              }}
+              style={{ ...bodyStyle, marginTop: pt(idx === 1 ? 0 : 11.32, fontScale) }}
+            />
+          ))}
+
+          <InlineEd value={signOff} editable={editable} onCommit={(v) => patchCL({ signOff: v })} style={{ ...bodyStyle, marginTop: pt(11.32, fontScale) }} />
         </div>
-
-        <InlineEd value={greeting} editable={editable} onCommit={(v) => patchCL({ greeting: v, salutation: v })} style={{ ...bodyStyle, marginTop: pt(22.6, fontScale) }} />
-
-        {paragraphs.map((p, idx) => (
-          <InlineEd
-            key={idx}
-            value={p}
-            editable={editable}
-            multiline
-            onCommit={(v) => {
-              const next = paragraphs.map((it, i) => (i === idx ? v : it));
-              patchCL({ s4Paragraphs: next, openingParagraph: next[0], bodyParagraph: next[1], closingParagraph: next[next.length - 1] });
-            }}
-            style={{ ...bodyStyle, marginTop: pt(idx === 1 ? 2.0 : 11.8, fontScale) }}
-          />
-        ))}
-
-        <InlineEd value={signOff} editable={editable} onCommit={(v) => patchCL({ signOff: v })} style={{ ...bodyStyle, marginTop: pt(11.3, fontScale) }} />
 
         <InlineEd
           value={signatureText}
           editable={editable}
           onCommit={(v) => patchCL({ signatureText: v })}
-          className="s4-signature"
           style={{
-            marginTop: pt(12.2, fontScale),
+            marginTop: pt(11.2, fontScale),
             fontFamily: F_SCRIPT,
             fontSize: pt(20.04, fontScale),
-            fontWeight: 700,
-            lineHeight: pt(22.0, fontScale),
+            fontWeight: 400,
+            lineHeight: pt(25.1, fontScale),
             color: S4_COLORS.ink,
           }}
         />
-        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(2.0, fontScale) }} />
+        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(0.05, fontScale) }} />
       </div>
     </div>
   );
@@ -1497,8 +1684,8 @@ export function Series4References({
       />
 
       <div style={{ position: "absolute", left: "30pt", top: "152.19pt", width: `${(rightEdge - 30).toFixed(2)}pt`, textAlign: "center" }}>
-        <S4Heading lines={["REFERENCES"]} align="center" fontScale={fontScale} />
-        <div style={{ marginTop: pt(6.5, fontScale), display: "flex", flexDirection: "column", alignItems: "center", gap: pt(26.0, fontScale) }}>
+        <S4Heading lines={["REFERENCES"]} align="center" fontScale={fontScale} lineHeightPt={20.7} />
+        <div style={{ marginTop: pt(isLetter ? 5.6 : 5.2, fontScale), display: "flex", flexDirection: "column", alignItems: "center", gap: pt(26.0, fontScale) }}>
           {refs.map((ref, idx) => (
             <div key={ref.id || idx} style={{ fontFamily: F_MERRI, fontSize: fs, lineHeight: lh, color: S4_COLORS.ink, textAlign: "center" }}>
               <InlineEd
