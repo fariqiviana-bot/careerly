@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
 import { EditableBulletList, BulletStylesOnce } from "./bullet-list";
@@ -9,6 +9,13 @@ import type {
 } from "@/lib/store";
 
 const S2_FONT_CSS = `
+@font-face {
+  font-family: "S2Lumanosimo";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Lumanosimo-Regular.ttf") format("truetype");
+}
 @font-face {
   font-family: "S2LibreBaskerville";
   font-style: normal;
@@ -55,10 +62,6 @@ const S2_FONT_CSS = `
 .s2-page * {
   box-sizing: border-box;
 }
-.s2-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
-}
 .s2-ed {
   border-radius: 2px;
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
@@ -87,7 +90,7 @@ const S2_FONT_CSS = `
 }
 `;
 
-// Exact Word/PDF colors for Series 2 (Hard Rule 0)
+// Exact Word/PDF colors for Series 2
 const S2_COLORS = {
   ink: "#000000",
   topBar: "#002060",
@@ -101,9 +104,49 @@ const F_BASK = '"S2LibreBaskerville", "Libre Baskerville", Georgia, serif';
 const F_MANROPE = '"S2Manrope", "Manrope", Arial, sans-serif';
 const F_LATO = '"S2Lato", "Lato", Arial, sans-serif';
 const F_RUBIK = '"S2Rubik", "Rubik", Arial, sans-serif';
-const F_SCRIPT = '"Lumanosimo", cursive';
+const F_SCRIPT = '"S2Lumanosimo", "Lumanosimo", cursive';
 
-// Exact 2-Page Page 2 experience defaults (2 jobs) from resume-2p-a4.docx
+// Exact Page 1 experience defaults (3 jobs) from authoritative Series 2 PDFs
+const S2_P1_EXPERIENCE = [
+  {
+    id: "e1",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Present",
+    summaryParagraph:
+      "Start with a short overview of your role and main responsibilities. Then add 3\u20134 strong achievement bullets below.",
+    bullets: [
+      "Describe a key achievement using numbers (e.g. reduced costs by X%, improved speed by Y%, increased revenue).",
+      "Highlight leadership or project results. Include team size, timeline, and measurable outcome whenever possible.",
+      "Show how you improved a process or system. Quantify the impact (time saved, productivity gain, error reduction).",
+      "Mention collaboration with leadership or other departments and the positive result it created.",
+    ],
+  },
+  {
+    id: "e2",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    bullets: [
+      "Explain how you improved efficiency or quality. Add a clear metric if available.",
+      "Describe how you supported or developed others (mentoring, training, coaching) and the outcome.",
+      "Share a tool, system, or process you introduced and the benefit it delivered.",
+    ],
+  },
+  {
+    id: "e3",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    bullets: [
+      "Show your ability to handle multiple priorities while maintaining quality and meeting deadlines.",
+      "Describe a problem you identified and fixed. Include the improvement it created.",
+      "Highlight cross-functional collaboration and how it helped the team or company succeed.",
+    ],
+  },
+];
+
+// Exact 2-Page Page 2 experience defaults (2 jobs) from 02-Resume-2Page PDFs
 const S2_2P_P2_EXPERIENCE = [
   {
     id: "s2-2p-exp-4",
@@ -130,6 +173,80 @@ const S2_2P_P2_EXPERIENCE = [
       "Provide an example of an innovative idea or process improvement you implemented and the measurable impact it had.",
       "Note how you actively built new skills through courses, workshops, projects, or mentorship and applied them.",
       "Describe how you spotted and acted on new opportunities that improved performance or created growth.",
+    ],
+  },
+];
+
+// Exact 3-Page Page 2 (3 jobs) + Page 3 (2 jobs) defaults from 03-Resume-3Page PDFs
+const S2_3P_EXTRA_EXPERIENCE = [
+  {
+    id: "e4",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Open with a short statement about how you successfully handled change, multiple projects, or fast-paced environments while delivering consistent results.",
+    bullets: [
+      "Explain how you organized, prioritized, and tracked multiple projects or shifting priorities to keep everything on schedule.",
+      "Give a clear example of quickly learning or implementing a new tool, process, or technology and the positive impact it created.",
+      "Describe how you improved communication or collaboration between teams and the measurable benefit that resulted.",
+    ],
+  },
+  {
+    id: "e5",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Start with a brief statement about your approach to leading teams and developing people to achieve strong results.",
+    bullets: [
+      "Share a clear leadership result that includes team size, targets exceeded, and the quality level you maintained.",
+      "Explain how you mentored or supported the professional growth of colleagues and the outcome of that support.",
+      "Mention training sessions, workshops, or knowledge-sharing activities you designed or led and who benefited from them.",
+      "Describe how you identified and solved a team or process problem and successfully restored progress or momentum.",
+    ],
+  },
+  {
+    id: "e6",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Write a short introduction about your commitment to continuous learning and professional growth and how it benefits your work.",
+    bullets: [
+      "List relevant courses, certifications, or training programs and briefly explain how you applied what you learned.",
+      "Share a new method, tool, or practice you introduced that led to improved results or clearer goals.",
+      "Explain how you stayed current with industry trends and actively shared useful knowledge with your colleagues.",
+      "Mention professional groups, events, or networks you participated in and the practical value you brought back to your work.",
+    ],
+  },
+  {
+    id: "e7",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Open with how you contributed to strategy or long-term goals.",
+    bullets: [
+      "Describe your involvement in shaping vision, goals, or strategic plans.",
+      "Give an example of supporting or leading a significant change or transformation.",
+      "Highlight cross-functional projects or partnerships you drove and their impact.",
+      "Explain how you identified risks early and helped the organization manage them.",
+    ],
+  },
+  {
+    id: "e8",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Start with your approach to innovation and continuous improvement.",
+    bullets: [
+      "Describe a new product, process, or service you developed or launched and the result.",
+      "Share an example of solving a difficult problem with a creative or resourceful solution.",
+      "Explain how you found and captured opportunities for greater efficiency or growth.",
+      "Describe how you encouraged new ideas and innovation within your team.",
+      "Mention how you measured and tracked the long-term success of the changes you made.",
     ],
   },
 ];
@@ -279,15 +396,15 @@ function InlineEd({
   );
 }
 
-// Exact extracted Word vector SVG contact badges (19pt x 19pt)
+// Exact extracted Word contact badges (~19.2pt x 19.2pt)
 function S2ContactBadge({ kind }: { kind: "phone" | "email" | "linkedin" | "location" }) {
   return (
     <img
       src={`/templates/2/icon-${kind}.png`}
       alt={kind}
       style={{
-        width: "19.6pt",
-        height: "19.6pt",
+        width: "19.2pt",
+        height: "19.2pt",
         objectFit: "contain",
         display: "block",
         flexShrink: 0,
@@ -300,10 +417,12 @@ function S2Heading({
   lines,
   continued = false,
   fontScale = 1,
+  lineHeightPt = 18.7,
 }: {
   lines: string[];
   continued?: boolean;
   fontScale?: number;
+  lineHeightPt?: number;
 }) {
   return (
     <div
@@ -311,7 +430,7 @@ function S2Heading({
         fontFamily: F_LATO,
         fontSize: pt(12.96, fontScale),
         fontWeight: 400,
-        lineHeight: pt(18.7, fontScale),
+        lineHeight: pt(lineHeightPt, fontScale),
         letterSpacing: pt(2.5, fontScale),
         color: S2_COLORS.accent,
         textTransform: "uppercase",
@@ -327,9 +446,9 @@ function S2Heading({
                 fontSize: pt(9.96, fontScale),
                 fontStyle: "italic",
                 fontWeight: 400,
-                letterSpacing: pt(1.95, fontScale),
+                letterSpacing: pt(2.0, fontScale),
                 textTransform: "none",
-                marginLeft: pt(5, fontScale),
+                marginLeft: pt(10.0, fontScale),
               }}
             >
               Continued
@@ -368,9 +487,14 @@ function S2Header({
     "YOUR PROFESSION"
   ).toUpperCase();
 
-  const rightEdge = isLetter ? 582.0 : 564.2;
+  const hRuleLeft = isLetter ? 29.65 : 29.9;
+  const rightEdge = isLetter ? 582.35 : 564.2;
   const vRuleX = isLetter ? 195.75 : 194.1;
   const vRuleEnd = isLetter ? 777.0 : 827.25;
+
+  const nameRatio = fullName.length > 22 ? Math.max(0.52, Math.min(1, 21 / fullName.length)) : 1;
+  const nameFs = fullName.length > 22 ? +(26.04 * nameRatio).toFixed(2) : 26.04;
+  const nameLs = fullName.length > 22 ? +(Math.max(1.0, 6.5 * nameRatio * nameRatio)).toFixed(2) : 6.5;
 
   return (
     <>
@@ -391,9 +515,9 @@ function S2Header({
       <div
         style={{
           position: "absolute",
-          left: "29.9pt",
+          left: `${hRuleLeft}pt`,
           top: "33.06pt",
-          width: `${(rightEdge - 29.9).toFixed(2)}pt`,
+          width: `${(rightEdge - hRuleLeft).toFixed(2)}pt`,
           textAlign: "center",
         }}
       >
@@ -404,11 +528,10 @@ function S2Header({
           onCommit={(v) => onPatch?.({ fullName: v })}
           style={{
             fontFamily: F_BASK,
-            fontSize: pt(fullName.length > 22 ? +(26.04 * Math.max(0.52, Math.min(1, 21 / fullName.length))).toFixed(2) : 26.04, fontScale),
+            fontSize: pt(nameFs, fontScale),
             fontWeight: 400,
-            lineHeight: pt(33.0, fontScale),
-            letterSpacing: pt(fullName.length > 22 ? +(Math.max(1.0, 6.5 * Math.pow(Math.max(0.52, Math.min(1, 21 / fullName.length)), 2))).toFixed(2) : 6.5, fontScale),
-            paddingLeft: pt(fullName.length > 22 ? +(Math.max(1.0, 6.5 * Math.pow(Math.max(0.52, Math.min(1, 21 / fullName.length)), 2))).toFixed(2) : 6.5, fontScale),
+            lineHeight: pt(32.5, fontScale),
+            letterSpacing: pt(nameLs, fontScale),
             color: S2_COLORS.ink,
             textTransform: "uppercase",
             textAlign: "center",
@@ -421,9 +544,9 @@ function S2Header({
       <div
         style={{
           position: "absolute",
-          left: "29.9pt",
-          top: "81.31pt",
-          width: `${(rightEdge - 29.9).toFixed(2)}pt`,
+          left: `${hRuleLeft}pt`,
+          top: isLetter ? "81.43pt" : "81.31pt",
+          width: `${(rightEdge - hRuleLeft).toFixed(2)}pt`,
           textAlign: "center",
         }}
       >
@@ -436,9 +559,8 @@ function S2Header({
             fontFamily: F_MANROPE,
             fontSize: pt(profession.length > 42 ? 9.5 : 12.0, fontScale),
             fontWeight: 400,
-            lineHeight: pt(profession.length > 42 ? 12.5 : 16.0, fontScale),
-            letterSpacing: pt(profession.length > 42 ? 1.2 : 3.0, fontScale),
-            paddingLeft: pt(profession.length > 42 ? 1.2 : 3.0, fontScale),
+            lineHeight: pt(profession.length > 42 ? 12.5 : 16.4, fontScale),
+            letterSpacing: pt(profession.length > 42 ? 1.2 : 2.95, fontScale),
             color: S2_COLORS.profession,
             textTransform: "uppercase",
             textAlign: "center",
@@ -446,25 +568,25 @@ function S2Header({
         />
       </div>
 
-      {/* Horizontal divider (#DDE0F7, 1.25pt) */}
+      {/* Horizontal divider (#DDE0F7, 1.25pt, stroke centered at y=114.75pt) */}
       <div
         aria-hidden="true"
         style={{
           position: "absolute",
-          left: "29.9pt",
-          top: "114.75pt",
-          width: `${(rightEdge - 29.9).toFixed(2)}pt`,
+          left: `${hRuleLeft}pt`,
+          top: "114.13pt",
+          width: `${(rightEdge - hRuleLeft).toFixed(2)}pt`,
           height: 0,
           borderTop: `1.25pt solid ${S2_COLORS.rule}`,
         }}
       />
 
-      {/* Vertical column divider (#DDE0F7, 1.25pt) */}
+      {/* Vertical column divider (#DDE0F7, 1.25pt, stroke centered at vRuleX) */}
       <div
         aria-hidden="true"
         style={{
           position: "absolute",
-          left: `${vRuleX}pt`,
+          left: `${(vRuleX - 0.625).toFixed(3)}pt`,
           top: "122.25pt",
           width: 0,
           height: `${(vRuleEnd - 122.25).toFixed(2)}pt`,
@@ -477,12 +599,14 @@ function S2Header({
 
 function S2ContactBlock({
   content,
+  isLetter = false,
   fontScale = 1,
   editable = false,
   inFlow = false,
   onPatch,
 }: {
   content: any;
+  isLetter?: boolean;
   fontScale?: number;
   editable?: boolean;
   inFlow?: boolean;
@@ -497,16 +621,16 @@ function S2ContactBlock({
     key: "phone" | "email" | "linkedin" | "location";
     val: string;
     ph: string;
-    yPt: number;
   }> = [
-    { key: "phone", val: phone, ph: "(555) 555-5555", yPt: 122.8 },
-    { key: "email", val: email, ph: "youremail@mail.com", yPt: 149.4 },
-    { key: "linkedin", val: linkedin, ph: "Linkedin.com/name", yPt: 175.0 },
-    { key: "location", val: location, ph: "City, State/Province", yPt: 199.0 },
+    { key: "phone", val: phone, ph: "(555) 555-5555" },
+    { key: "email", val: email, ph: "youremail@mail.com" },
+    { key: "linkedin", val: linkedin, ph: "Linkedin.com/name" },
+    { key: "location", val: location, ph: "City, State/Province" },
   ];
 
   const lh = pt(13.62, fontScale);
   const fs = pt(9.96, fontScale);
+  const iconTextGap = isLetter ? "10.6pt" : "10.95pt";
 
   return (
     <div
@@ -516,7 +640,7 @@ function S2ContactBlock({
               width: "156pt",
               display: "flex",
               flexDirection: "column",
-              gap: "6.2pt",
+              gap: "6.56pt",
             }
           : {
               position: "absolute",
@@ -525,7 +649,7 @@ function S2ContactBlock({
               width: "156pt",
               display: "flex",
               flexDirection: "column",
-              gap: "6.2pt",
+              gap: "6.56pt",
             }
       }
     >
@@ -535,7 +659,7 @@ function S2ContactBlock({
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "10.5pt",
+            gap: iconTextGap,
           }}
         >
           <S2ContactBadge kind={row.key} />
@@ -587,12 +711,14 @@ function S2ExperienceItem({
   exp,
   fontScale,
   marginBottomPt,
+  bodyMaxW,
   editable = false,
   onUpdateExp,
 }: {
   exp: any;
   fontScale: number;
   marginBottomPt: number;
+  bodyMaxW?: number;
   editable?: boolean;
   onUpdateExp?: (nextExp: any) => void;
 }) {
@@ -606,7 +732,7 @@ function S2ExperienceItem({
     ""
   ).trim();
   const bullets = normalizeBullets(exp);
-  const lh = pt(13.62, fontScale);
+  const lh = pt(13.57, fontScale);
   const fs = pt(9.96, fontScale);
 
   return (
@@ -655,6 +781,7 @@ function S2ExperienceItem({
         }}
       />
 
+      <div style={bodyMaxW ? { maxWidth: `${bodyMaxW}pt` } : undefined}>
       {overview && (
         <InlineEd
           value={overview}
@@ -691,10 +818,14 @@ function S2ExperienceItem({
           lineHeight={lh}
           fontWeight={400}
           color={S2_COLORS.ink}
-          marginTop={pt(8.1, fontScale)}
+          marginTop={pt(8.85, fontScale)}
           markerSizePt={10.5 * fontScale}
+          ulPaddingLeftPt={29.5}
+          liPaddingLeftPt={6.5}
+          itemGapPt={0.76 * fontScale}
         />
       )}
+      </div>
     </div>
   );
 }
@@ -771,6 +902,17 @@ function S2CoursesBlock({
   );
 }
 
+function s2EstimateExpLines(exps: any[]): number {
+  return exps.reduce((sum, e) => {
+    const bs = Array.isArray(e?.bullets) ? e.bullets : [];
+    const bulletLines = bs.reduce((acc: number, b: any) => {
+      const len = String(b || "").trim().length;
+      return acc + Math.max(1, Math.ceil(len / 62)) + 0.32;
+    }, 0);
+    return sum + 2.8 + bulletLines;
+  }, 0);
+}
+
 export function Series2Exact({
   content,
   style,
@@ -794,6 +936,7 @@ export function Series2Exact({
   const rightX = isLetter ? 208.01 : 207.05;
   const rightEdge = isLetter ? 582.8 : 566.36;
   const rightTextW = rightEdge - rightX;
+  const resumeBodyMaxW = isLetter ? 369.0 : 355.0;
   const lh = pt(13.62, fontScale);
   const fs = pt(9.96, fontScale);
 
@@ -811,15 +954,25 @@ export function Series2Exact({
   const is3P = totalPages >= 3;
   const is2P = totalPages === 2;
 
-  const rawExp: any[] = Array.isArray(c.experience) ? c.experience : [];
-  // In 2-Page mode, if user hasn't customized Page 2 jobs, use exact 2P Word jobs
+  const hasExplicitExp = Array.isArray(c.experience);
+  const rawExp: any[] = hasExplicitExp ? c.experience : [];
+  // In 2-Page mode, if user hasn't customized Page 2 jobs, use exact 2P PDF jobs
   const isDefault3PJob4 =
     rawExp.length >= 5 &&
     (rawExp[3]?.summaryParagraph || "").includes("multiple projects, or fast-paced environments");
-  const effectiveExp =
-    is2P && isDefault3PJob4
-      ? [...rawExp.slice(0, 3), ...S2_2P_P2_EXPERIENCE]
-      : rawExp;
+
+  let effectiveExp: any[];
+  if (!hasExplicitExp) {
+    effectiveExp = is3P
+      ? [...S2_P1_EXPERIENCE, ...S2_3P_EXTRA_EXPERIENCE]
+      : is2P
+      ? [...S2_P1_EXPERIENCE, ...S2_2P_P2_EXPERIENCE]
+      : S2_P1_EXPERIENCE;
+  } else if (is2P && isDefault3PJob4) {
+    effectiveExp = [...rawExp.slice(0, 3), ...S2_2P_P2_EXPERIENCE];
+  } else {
+    effectiveExp = rawExp;
+  }
 
   const updateExperienceAt = (globalIdx: number, nextItem: any) => {
     const nextList = effectiveExp.map((item, i) => (i === globalIdx ? nextItem : item));
@@ -836,13 +989,21 @@ export function Series2Exact({
           { id: "cr4", title: "COURSE / WORKSHOP / CLASS", institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION", date: "DATE" },
         ];
 
+  // Page 1 capacity: reference 3 jobs = 31.60 estimated lines; only compact/spill above 36 (Letter) / 41 (A4)
+  const p1LineBudget = isLetter ? 36 : 41;
+  const p1ThreeLines = s2EstimateExpLines(effectiveExp.slice(0, 3));
+  const hasNextPage = totalPages >= 2;
+  const p1Count = hasNextPage && effectiveExp.length >= 3 && p1ThreeLines > p1LineBudget ? 2 : 3;
+  const p2End = p1Count + (is3P ? 3 : 2);
+
   // =========================================================================
   // PAGE 3 (3P: Memberships & References left | Jobs 7-8 & Prof Dev right)
   // =========================================================================
   if (pageIndex >= 2) {
     const refHeadY = isLetter ? 365.5 : 389.62;
     const devHeadY = isLetter ? 595.95 : 645.87;
-    const p3Exp = effectiveExp.slice(6, 8);
+    const p3Exp = effectiveExp.slice(p2End, p2End + 2);
+    const leftX = isLetter ? 32.04 : 32.28;
 
     const membershipsList: any[] =
       Array.isArray(c.memberships) && c.memberships.length > 0
@@ -866,17 +1027,18 @@ export function Series2Exact({
     return (
       <div className="s2-page" style={{ width: "100%", height: "100%", fontFamily: F_RUBIK }}>
         <style dangerouslySetInnerHTML={{ __html: S2_FONT_CSS }} />
+        <BulletStylesOnce />
         <S2Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patch} />
 
         {/* LEFT TOP: MEMBERSHIPS */}
-        <div style={{ position: "absolute", left: "32.16pt", top: "126.19pt", width: "152pt" }}>
+        <div style={{ position: "absolute", left: `${leftX}pt`, top: "126.19pt", width: "152pt" }}>
           <S2Heading lines={["MEMBERSHIPS"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.0, fontScale) }}>
+          <div style={{ marginTop: pt(isLetter ? 6.5 : 7.2, fontScale) }}>
             {membershipsList.map((m, idx) => (
               <div
                 key={m.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.1, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.16, fontScale),
                   fontFamily: F_RUBIK,
                   fontSize: fs,
                   lineHeight: lh,
@@ -922,14 +1084,14 @@ export function Series2Exact({
         </div>
 
         {/* LEFT BOTTOM: REFERENCES */}
-        <div style={{ position: "absolute", left: "32.16pt", top: `${refHeadY}pt`, width: "152pt" }}>
+        <div style={{ position: "absolute", left: `${leftX}pt`, top: `${refHeadY}pt`, width: "152pt" }}>
           <S2Heading lines={["REFERENCES"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(6.5, fontScale) }}>
+          <div style={{ marginTop: pt(isLetter ? 5.9 : 6.6, fontScale) }}>
             {refsList.map((ref, idx) => (
               <div
                 key={ref.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(27.2, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(27.3, fontScale),
                   fontFamily: F_RUBIK,
                   fontSize: fs,
                   lineHeight: lh,
@@ -985,15 +1147,16 @@ export function Series2Exact({
         {/* RIGHT TOP: PROFESSIONAL EXPERIENCE Continued */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: "126.19pt", width: `${rightTextW}pt` }}>
           <S2Heading lines={["PROFESSIONAL EXPERIENCE"]} continued fontScale={fontScale} />
-          <div style={{ marginTop: pt(6.6, fontScale) }}>
+          <div style={{ marginTop: pt(6.5, fontScale) }}>
             {p3Exp.map((exp, idx) => (
               <S2ExperienceItem
                 key={exp.id || `p3-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === p3Exp.length - 1 ? 0 : 28.0}
+                marginBottomPt={idx === p3Exp.length - 1 ? 0 : 24.54}
+                bodyMaxW={resumeBodyMaxW}
                 editable={editable}
-                onUpdateExp={(nextExp) => updateExperienceAt(idx + 6, nextExp)}
+                onUpdateExp={(nextExp) => updateExperienceAt(idx + p2End, nextExp)}
               />
             ))}
           </div>
@@ -1002,7 +1165,7 @@ export function Series2Exact({
         {/* RIGHT BOTTOM: PROFESSIONAL DEVELOPMENT */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: `${devHeadY}pt`, width: `${rightTextW}pt` }}>
           <S2Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.2, fontScale) }}>
+          <div style={{ marginTop: pt(isLetter ? 7.4 : 7.1, fontScale) }}>
             <S2CoursesBlock
               courses={coursesList}
               fontScale={fontScale}
@@ -1022,7 +1185,8 @@ export function Series2Exact({
   if (pageIndex === 1) {
     const volHeadY = isLetter ? 468.72 : 501.96;
     const devHeadY = isLetter ? 596.55 : 646.35;
-    const p2Exp = is3P ? effectiveExp.slice(3, 6) : effectiveExp.slice(3, 5);
+    const p2Exp = effectiveExp.slice(p1Count, p2End);
+    const leftX = isLetter ? 32.04 : 32.28;
 
     const awardsList: any[] =
       Array.isArray(c.awards) && c.awards.length > 0
@@ -1047,17 +1211,18 @@ export function Series2Exact({
     return (
       <div className="s2-page" style={{ width: "100%", height: "100%", fontFamily: F_RUBIK }}>
         <style dangerouslySetInnerHTML={{ __html: S2_FONT_CSS }} />
+        <BulletStylesOnce />
         <S2Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patch} />
 
         {/* LEFT TOP: ACHIEVEMENTS & AWARDS */}
-        <div style={{ position: "absolute", left: "32.16pt", top: "126.19pt", width: "152pt" }}>
-          <S2Heading lines={["ACHIEVEMENTS", "& AWARDS"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.2, fontScale) }}>
+        <div style={{ position: "absolute", left: `${leftX}pt`, top: "126.19pt", width: "152pt" }}>
+          <S2Heading lines={["ACHIEVEMENTS", "& AWARDS"]} fontScale={fontScale} lineHeightPt={18.72} />
+          <div style={{ marginTop: pt(8.28, fontScale) }}>
             {awardsList.map((aw, idx) => (
               <div
                 key={aw.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.2, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.22, fontScale),
                   fontFamily: F_RUBIK,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1095,14 +1260,14 @@ export function Series2Exact({
         </div>
 
         {/* LEFT BOTTOM: VOLUNTEER EXPERIENCE */}
-        <div style={{ position: "absolute", left: "32.16pt", top: `${volHeadY}pt`, width: "152pt" }}>
-          <S2Heading lines={["VOLUNTEER", "EXPERIENCE"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(5.5, fontScale) }}>
+        <div style={{ position: "absolute", left: `${leftX}pt`, top: `${volHeadY}pt`, width: "152pt" }}>
+          <S2Heading lines={["VOLUNTEER", "EXPERIENCE"]} fontScale={fontScale} lineHeightPt={is3P ? 15.6 : 16.26} />
+          <div style={{ marginTop: pt(is3P ? 9.25 : 7.9, fontScale) }}>
             {volunteerList.map((vol, idx) => (
               <div
                 key={vol.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.1, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.16, fontScale),
                   fontFamily: F_RUBIK,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1148,17 +1313,18 @@ export function Series2Exact({
         </div>
 
         {/* RIGHT TOP: PROFESSIONAL EXPERIENCE Continued */}
-        <div style={{ position: "absolute", left: `${rightX}pt`, top: "126.19pt", width: `${rightTextW}pt` }}>
+        <div style={{ position: "absolute", left: `${isLetter ? 208.6 : rightX}pt`, top: "126.19pt", width: `${rightTextW}pt` }}>
           <S2Heading lines={["PROFESSIONAL EXPERIENCE"]} continued fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.1, fontScale) }}>
+          <div style={{ marginTop: pt(isLetter ? 7.2 : 7.5, fontScale) }}>
             {p2Exp.map((exp, idx) => (
               <S2ExperienceItem
                 key={exp.id || `p2-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === p2Exp.length - 1 ? 0 : 28.0}
+                marginBottomPt={idx === p2Exp.length - 1 ? 0 : 24.54}
+                bodyMaxW={resumeBodyMaxW}
                 editable={editable}
-                onUpdateExp={(nextExp) => updateExperienceAt(idx + 3, nextExp)}
+                onUpdateExp={(nextExp) => updateExperienceAt(idx + p1Count, nextExp)}
               />
             ))}
           </div>
@@ -1168,7 +1334,7 @@ export function Series2Exact({
         {!is3P && (
           <div style={{ position: "absolute", left: `${rightX}pt`, top: `${devHeadY}pt`, width: `${rightTextW}pt` }}>
             <S2Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} />
-            <div style={{ marginTop: pt(7.2, fontScale) }}>
+            <div style={{ marginTop: pt(isLetter ? 6.75 : 7.1, fontScale) }}>
               <S2CoursesBlock
                 courses={coursesList}
                 fontScale={fontScale}
@@ -1187,7 +1353,11 @@ export function Series2Exact({
   // =========================================================================
   const skillsY = isLetter ? 261.1 : 259.54;
   const eduY = isLetter ? 564.72 : 586.44;
-  const page1Exp = effectiveExp.slice(0, 3);
+  const page1Exp = effectiveExp.slice(0, p1Count);
+  const p1ActualLines = s2EstimateExpLines(page1Exp);
+  const p1CompactRatio = p1ActualLines > p1LineBudget ? Math.max(0.76, Math.min(1, p1LineBudget / p1ActualLines)) : 1;
+  const p1ExpFontScale = +(fontScale * p1CompactRatio).toFixed(4);
+  const p1ExpGapPt = p1CompactRatio < 1 ? +(24.54 * p1CompactRatio * 0.58).toFixed(2) : 24.54;
 
   const summaryText =
     (c.summary || "").trim() ||
@@ -1216,9 +1386,10 @@ export function Series2Exact({
   const contactMinH = (skillsY - 122.8 - (isLetter && denseLeft ? 14 : 0)).toFixed(2);
   const skillsMinH = (eduY - skillsY - (isLetter && denseLeft ? 34 : 0)).toFixed(2);
   const summaryMinH = (skillsY - 126.19).toFixed(2);
-  const compactSkillGap = totalSkillCount > 14 ? (isLetter ? 0.6 : 1.8) : denseLeft ? 2.6 : 5.6;
+  const compactSkillGap = totalSkillCount > 14 ? (isLetter ? 0.6 : 1.8) : denseLeft ? 2.6 : 5.64;
   const skillLineH = totalSkillCount > 14 && isLetter ? pt(11.0, fontScale) : lh;
   const leftBlockPad = isLetter && denseLeft ? "7pt" : "14pt";
+  const leftSubPad = isLetter ? "0.74pt" : "0.86pt";
 
   return (
     <div className="s2-page" style={{ width: "100%", height: "100%", fontFamily: F_RUBIK, overflow: "hidden" }}>
@@ -1238,30 +1409,29 @@ export function Series2Exact({
         }}
       >
         <div style={{ minHeight: `${contactMinH}pt`, paddingBottom: leftBlockPad }}>
-          <S2ContactBlock content={c} fontScale={fontScale} editable={editable} inFlow onPatch={patch} />
+          <S2ContactBlock content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} inFlow onPatch={patch} />
         </div>
 
         {isVisible("skills") && (
-          <div style={{ paddingLeft: "0.86pt", minHeight: `${skillsMinH}pt`, paddingBottom: leftBlockPad }}>
+          <div style={{ paddingLeft: leftSubPad, minHeight: `${skillsMinH}pt`, paddingBottom: leftBlockPad }}>
             <S2Heading lines={["SKILLS"]} fontScale={fontScale} />
 
-            {/* PROFESSIONAL */}
-            <ul
-              className="tpl-bullet-list"
+            {/* PROFESSIONAL (bullet flush left at x=32.04pt, label at x=50.04pt -> +18pt) */}
+            <div
               style={{
-                marginTop: pt(8.2, fontScale),
-                paddingLeft: "12pt",
+                display: "flex",
+                alignItems: "baseline",
+                marginTop: pt(isLetter ? 9.1 : 8.4, fontScale),
                 fontFamily: F_RUBIK,
                 fontSize: fs,
                 fontWeight: 700,
                 lineHeight: lh,
                 color: S2_COLORS.ink,
-                "--bl-marker-size": `${(10.5 * fontScale).toFixed(2)}pt`,
-                "--bl-marker-color": S2_COLORS.ink,
-              } as React.CSSProperties}
+              }}
             >
-              <li style={{ paddingLeft: "1.5pt" }}>PROFESSIONAL</li>
-            </ul>
+              <span style={{ display: "inline-block", width: "18pt", flexShrink: 0, fontWeight: 400 }}>{"\u2022"}</span>
+              <span>PROFESSIONAL</span>
+            </div>
             <div style={{ marginTop: pt(compactSkillGap, fontScale) }}>
               {proSkills.map((sk, idx) => (
                 <InlineEd
@@ -1287,22 +1457,21 @@ export function Series2Exact({
             {/* TECHNICAL (only rendered if present) */}
             {techSkills.length > 0 && (
               <>
-                <ul
-                  className="tpl-bullet-list"
+                <div
                   style={{
-                    marginTop: pt(isLetter && denseLeft ? 7.0 : proSkills.length > 8 ? 14.0 : 25.0, fontScale),
-                    paddingLeft: "12pt",
+                    display: "flex",
+                    alignItems: "baseline",
+                    marginTop: pt(isLetter && denseLeft ? 7.0 : proSkills.length > 8 ? 14.0 : 25.65, fontScale),
                     fontFamily: F_RUBIK,
                     fontSize: fs,
                     fontWeight: 700,
                     lineHeight: lh,
                     color: S2_COLORS.ink,
-                    "--bl-marker-size": `${(10.5 * fontScale).toFixed(2)}pt`,
-                    "--bl-marker-color": S2_COLORS.ink,
-                  } as React.CSSProperties}
+                  }}
                 >
-                  <li style={{ paddingLeft: "1.5pt" }}>TECHNICAL</li>
-                </ul>
+                  <span style={{ display: "inline-block", width: "18pt", flexShrink: 0, fontWeight: 400 }}>{"\u2022"}</span>
+                  <span>TECHNICAL</span>
+                </div>
                 <div style={{ marginTop: pt(compactSkillGap, fontScale) }}>
                   {techSkills.map((sk, idx) => (
                     <InlineEd
@@ -1330,14 +1499,14 @@ export function Series2Exact({
         )}
 
         {isVisible("education") && (
-          <div style={{ paddingLeft: "0.86pt" }}>
-            <S2Heading lines={["EDUCATION &", "CERTIFICATIONS"]} fontScale={fontScale} />
-            <div style={{ marginTop: pt(7.0, fontScale) }}>
+          <div style={{ paddingLeft: leftSubPad }}>
+            <S2Heading lines={["EDUCATION &", "CERTIFICATIONS"]} fontScale={fontScale} lineHeightPt={19.11} />
+            <div style={{ marginTop: pt(6.45, fontScale) }}>
               {eduList.map((ed, idx) => (
                 <div
                   key={ed.id || idx}
                   style={{
-                    marginTop: idx === 0 ? "0pt" : pt(isLetter && denseLeft ? 4.5 : 8.2, fontScale),
+                    marginTop: idx === 0 ? "0pt" : pt(isLetter && denseLeft ? 4.5 : 8.22, fontScale),
                     fontFamily: F_RUBIK,
                     fontSize: fs,
                     lineHeight: lh,
@@ -1398,6 +1567,7 @@ export function Series2Exact({
               onCommit={(v) => patch({ summary: v })}
               style={{
                 marginTop: pt(6.6, fontScale),
+                maxWidth: `${resumeBodyMaxW}pt`,
                 fontFamily: F_RUBIK,
                 fontSize: fs,
                 fontWeight: 400,
@@ -1411,13 +1581,14 @@ export function Series2Exact({
         {isVisible("experience") && (
           <div>
             <S2Heading lines={["PROFESSIONAL EXPERIENCE"]} fontScale={fontScale} />
-            <div style={{ marginTop: pt(7.8, fontScale) }}>
+            <div style={{ marginTop: pt(isLetter ? 8.3 : 7.6, fontScale) }}>
               {page1Exp.map((exp, idx) => (
                 <S2ExperienceItem
                   key={exp.id || `p1-exp-${idx}`}
                   exp={exp}
-                  fontScale={fontScale}
-                  marginBottomPt={idx === page1Exp.length - 1 ? 0 : 24.0}
+                  fontScale={p1ExpFontScale}
+                  marginBottomPt={idx === page1Exp.length - 1 ? 0 : p1ExpGapPt}
+                  bodyMaxW={resumeBodyMaxW}
                   editable={editable}
                   onUpdateExp={(nextExp) => updateExperienceAt(idx, nextExp)}
                 />
@@ -1431,7 +1602,7 @@ export function Series2Exact({
 }
 
 // =========================================================================
-// COVER LETTER (Exact PDF metrics from cover-a4.pdf & cover-letter.pdf)
+// COVER LETTER (Exact PDF metrics from 04-Cover-Letter A4 & US Letter)
 // =========================================================================
 export function Series2CoverLetter({
   content,
@@ -1451,7 +1622,8 @@ export function Series2CoverLetter({
   const rightX = isLetter ? 207.77 : 207.05;
   const rightEdge = isLetter ? 582.88 : 566.68;
   const rightTextW = rightEdge - rightX;
-  const lh = pt(13.62, fontScale);
+  const coverBodyMaxW = isLetter ? 367.0 : 352.5;
+  const lh = pt(13.64, fontScale);
   const fs = pt(9.96, fontScale);
 
   const patchRoot = (partial: Partial<ResumeContent>) => onContentChange?.({ ...c, ...partial });
@@ -1498,25 +1670,27 @@ export function Series2CoverLetter({
   return (
     <div className="s2-page" style={{ width: "100%", height: "100%", fontFamily: F_RUBIK }}>
       <style dangerouslySetInnerHTML={{ __html: S2_FONT_CSS }} />
+      <BulletStylesOnce />
       <S2Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
-      <S2ContactBlock content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
+      <S2ContactBlock content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
 
       <div style={{ position: "absolute", left: `${rightX}pt`, top: "126.19pt", width: `${rightTextW}pt` }}>
         <InlineEd value={dateText} editable={editable} onCommit={(v) => patchCL({ date: v })} style={{ ...bodyStyle, textAlign: "right" }} />
         <InlineEd value={reSubject} editable={editable} onCommit={(v) => patchCL({ reSubject: v, subjectLine: v })} style={bodyStyle} />
 
-        <div style={{ marginTop: pt(13.62, fontScale) }}>
+        <div style={{ width: `${coverBodyMaxW}pt` }}>
+        <div style={{ marginTop: pt(13.64, fontScale) }}>
           <InlineEd value={recipientName} editable={editable} onCommit={(v) => patchCL({ recipientName: v })} style={bodyStyle} />
           <InlineEd value={companyName} editable={editable} onCommit={(v) => patchCL({ companyName: v })} style={bodyStyle} />
         </div>
 
-        <InlineEd value={greeting} editable={editable} onCommit={(v) => patchCL({ greeting: v, salutation: v })} style={{ ...bodyStyle, marginTop: pt(27.24, fontScale) }} />
+        <InlineEd value={greeting} editable={editable} onCommit={(v) => patchCL({ greeting: v, salutation: v })} style={{ ...bodyStyle, marginTop: pt(27.28, fontScale) }} />
 
-        <InlineEd value={intro1} editable={editable} multiline onCommit={(v) => patchCL({ s2Intro1: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
+        <InlineEd value={intro1} editable={editable} multiline onCommit={(v) => patchCL({ s2Intro1: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
         <InlineEd value={intro2} editable={editable} multiline onCommit={(v) => patchCL({ s2Intro2: v, bodyParagraph: v })} style={bodyStyle} />
-        <InlineEd value={p1} editable={editable} multiline onCommit={(v) => patchCL({ s2P1: v, openingParagraph: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
+        <InlineEd value={p1} editable={editable} multiline onCommit={(v) => patchCL({ s2P1: v, openingParagraph: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
 
-        <InlineEd value={bodyIntro} editable={editable} multiline onCommit={(v) => patchCL({ s2BodyIntro: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
+        <InlineEd value={bodyIntro} editable={editable} multiline onCommit={(v) => patchCL({ s2BodyIntro: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
         <InlineEd value={highlightsIntro} editable={editable} onCommit={(v) => patchCL({ highlightsIntro: v })} style={bodyStyle} />
 
         <EditableBulletList
@@ -1528,39 +1702,42 @@ export function Series2CoverLetter({
           lineHeight={lh}
           fontWeight={400}
           color={S2_COLORS.ink}
-          marginTop={pt(9.6, fontScale)}
+          marginTop={pt(10.28, fontScale)}
           markerSizePt={10.5 * fontScale}
+          ulPaddingLeftPt={29.5}
+          liPaddingLeftPt={6.5}
+          itemGapPt={0.78 * fontScale}
         />
 
-        <InlineEd value={close1} editable={editable} multiline onCommit={(v) => patchCL({ s2Close1: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
+        <InlineEd value={close1} editable={editable} multiline onCommit={(v) => patchCL({ s2Close1: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
         <InlineEd value={close2} editable={editable} multiline onCommit={(v) => patchCL({ s2Close2: v })} style={bodyStyle} />
-        <InlineEd value={close3} editable={editable} multiline onCommit={(v) => patchCL({ s2Close3: v, closingParagraph: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
-        <InlineEd value={close4} editable={editable} multiline onCommit={(v) => patchCL({ s2Close4: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
+        <InlineEd value={close3} editable={editable} multiline onCommit={(v) => patchCL({ s2Close3: v, closingParagraph: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
+        <InlineEd value={close4} editable={editable} multiline onCommit={(v) => patchCL({ s2Close4: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
 
-        <InlineEd value={signOff} editable={editable} onCommit={(v) => patchCL({ signOff: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
+        <InlineEd value={signOff} editable={editable} onCommit={(v) => patchCL({ signOff: v })} style={{ ...bodyStyle, marginTop: pt(13.64, fontScale) }} />
+        </div>
 
         <InlineEd
           value={signatureText}
           editable={editable}
           onCommit={(v) => patchCL({ signatureText: v })}
-          className="s2-signature"
           style={{
-            marginTop: pt(14.0, fontScale),
+            marginTop: pt(14.15, fontScale),
             fontFamily: F_SCRIPT,
             fontSize: pt(20.04, fontScale),
-            fontWeight: 700,
-            lineHeight: pt(26.0, fontScale),
+            fontWeight: 400,
+            lineHeight: pt(27.0, fontScale),
             color: S2_COLORS.ink,
           }}
         />
-        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(5.2, fontScale) }} />
+        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(4.24, fontScale) }} />
       </div>
     </div>
   );
 }
 
 // =========================================================================
-// REFERENCES (Exact PDF metrics from references-a4.pdf & references-letter.pdf)
+// REFERENCES (Exact PDF metrics from 05-References A4 & US Letter)
 // =========================================================================
 export function Series2References({
   content,
@@ -1576,7 +1753,7 @@ export function Series2References({
   const c: any = content || {};
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
-  const rightX = isLetter ? 208.01 : 207.05;
+  const rightX = isLetter ? 207.77 : 207.05;
   const rightEdge = isLetter ? 582.0 : 566.0;
   const lh = pt(13.62, fontScale);
   const fs = pt(9.96, fontScale);
@@ -1602,11 +1779,11 @@ export function Series2References({
     <div className="s2-page" style={{ width: "100%", height: "100%", fontFamily: F_RUBIK }}>
       <style dangerouslySetInnerHTML={{ __html: S2_FONT_CSS }} />
       <S2Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
-      <S2ContactBlock content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
+      <S2ContactBlock content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
 
       <div style={{ position: "absolute", left: `${rightX}pt`, top: "126.19pt", width: `${(rightEdge - rightX).toFixed(2)}pt` }}>
         <S2Heading lines={["REFERENCES"]} fontScale={fontScale} />
-        <div style={{ marginTop: pt(6.6, fontScale), display: "flex", flexDirection: "column", gap: pt(27.24, fontScale) }}>
+        <div style={{ marginTop: pt(6.5, fontScale), display: "flex", flexDirection: "column", gap: pt(27.3, fontScale) }}>
           {refs.map((ref, idx) => (
             <div key={ref.id || idx} style={{ fontFamily: F_RUBIK, fontSize: fs, lineHeight: lh, color: S2_COLORS.ink }}>
               <InlineEd

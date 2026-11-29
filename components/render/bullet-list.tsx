@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
 
@@ -246,8 +246,9 @@ export function EditableBulletList({
   color = "#000000",
   marginTop,
   markerSizePt = 10.6,
-  ulPaddingLeftPt = 13.5,
-  liPaddingLeftPt = 1.5,
+  ulPaddingLeftPt = 16,
+  liPaddingLeftPt = 4,
+  itemGapPt = 0,
   placeholder = "Type bullet point... (Enter for new bullet)",
 }: {
   bullets: string[];
@@ -262,6 +263,7 @@ export function EditableBulletList({
   markerSizePt?: number;
   ulPaddingLeftPt?: number;
   liPaddingLeftPt?: number;
+  itemGapPt?: number;
   placeholder?: string;
 }) {
   const [items, setItems] = useState<string[]>(bullets);
@@ -332,6 +334,7 @@ export function EditableBulletList({
               style={{
                 paddingLeft: `${liPaddingLeftPt}pt`,
                 margin: 0,
+                marginTop: idx === 0 || !itemGapPt ? 0 : `${itemGapPt.toFixed(2)}pt`,
               }}
             >
               <BulletTextCell

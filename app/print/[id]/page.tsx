@@ -14,69 +14,91 @@ import { Series22Exact, Series22CoverLetter, Series22References } from "@/compon
 import { Series24Exact, Series24CoverLetter, Series24References } from "@/components/render/series-24";
 
 function toResumeContent(c: any): ResumeContent {
+  const rawName = String(c?.name || c?.fullName || "").trim();
+  const isStarterOrEmpty =
+    !rawName ||
+    /^(jennifer davis|james smith|olivia anderson|blake truman|jonah romano|jackson caldwell|theo finch|florence nightingale|alex rivera|your name|jane doe)$/i.test(
+      rawName
+    );
+  const opt = (val: any) => (val ? String(val) : isStarterOrEmpty ? (undefined as any) : "");
+  const optArr = (arr: any) =>
+    Array.isArray(arr) && arr.length > 0 ? arr : isStarterOrEmpty ? (undefined as any) : [];
+
+  const rawExp = Array.isArray(c?.experience) ? c.experience : [];
+  const mappedExp = rawExp
+    .filter((e: any) => !e?.hidden)
+    .map((e: any) => ({
+      id: e.id,
+      title: e.role || e.title || "",
+      company: e.company || "",
+      location: e.location || "",
+      period: e.period || e.date || "",
+      summaryParagraph: e.showOverview ? e.overview : e.summaryParagraph,
+      bullets:
+        Array.isArray(e.bullets) && e.bullets.length > 0
+          ? e.bullets
+          : String(e.description || "")
+              .split(/\r?\n/)
+              .map((l) => l.replace(/^[\u2022\-*]\s*/, "").trim())
+              .filter(Boolean),
+    }));
+
+  const rawEdu = Array.isArray(c?.education) ? c.education : [];
+  const mappedEdu = rawEdu.map((ed: any) => ({
+    id: ed.id,
+    degree: ed.degree || "",
+    school: ed.school || "",
+    location: ed.location || "",
+    date: ed.period || ed.date || "",
+  }));
+
+  const rawProSkills = Array.isArray(c?.skills)
+    ? c.skills
+    : Array.isArray(c?.professionalSkills)
+    ? c.professionalSkills
+    : [];
+
   return {
-    fullName: c?.name || c?.fullName || "",
-    profession: c?.role || c?.profession || "",
-    phone: c?.phone || "",
-    email: c?.email || "",
-    linkedin: c?.linkedin || "",
-    location: c?.location || "",
-    summary: c?.summary || "",
-    areasOfExpertise: Array.isArray(c?.areasOfExpertise)
-      ? c.areasOfExpertise
-      : Array.isArray(c?.skills)
-      ? c.skills
-      : [],
-    professionalSkills: Array.isArray(c?.skills) ? c.skills : [],
-    technicalSkills: Array.isArray(c?.technicalSkills) ? c.technicalSkills : [],
-    experience: (c?.experience || [])
-      .filter((e: any) => !e?.hidden)
-      .map((e: any) => ({
-        id: e.id,
-        title: e.role || e.title || "",
-        company: e.company || "",
-        location: e.location || "",
-        period: e.period || e.date || "",
-        summaryParagraph: e.showOverview ? e.overview : undefined,
-        bullets:
-          Array.isArray(e.bullets) && e.bullets.length > 0
-            ? e.bullets
-            : String(e.description || "")
-                .split(/\r?\n/)
-                .map((l) => l.replace(/^[\u2022\-*]\s*/, "").trim())
-                .filter(Boolean),
-      })),
-    education: (c?.education || []).map((ed: any) => ({
-      id: ed.id,
-      degree: ed.degree || "",
-      school: ed.school || "",
-      location: ed.location || "",
-      date: ed.period || ed.date || "",
-    })),
-    certifications: Array.isArray(c?.certifications) ? c.certifications : [],
-    courses: Array.isArray(c?.courses) ? c.courses : [],
-    awards: Array.isArray(c?.awards) ? c.awards : [],
-    volunteering: Array.isArray(c?.volunteering) ? c.volunteering : [],
-    memberships: Array.isArray(c?.memberships) ? c.memberships : [],
-    interests: Array.isArray(c?.interests) ? c.interests : [],
+    fullName: rawName || (isStarterOrEmpty ? (undefined as any) : ""),
+    profession: opt(c?.role || c?.profession),
+    phone: opt(c?.phone),
+    email: opt(c?.email),
+    linkedin: opt(c?.linkedin),
+    location: opt(c?.location),
+    summary: opt(c?.summary),
+    areasOfExpertise: optArr(Array.isArray(c?.areasOfExpertise) && c.areasOfExpertise.length > 0 ? c.areasOfExpertise : rawProSkills),
+    professionalSkills: optArr(rawProSkills),
+    technicalSkills: optArr(c?.technicalSkills),
+    experience: mappedExp.length > 0 ? mappedExp : isStarterOrEmpty ? (undefined as any) : [],
+    education: mappedEdu.length > 0 ? mappedEdu : isStarterOrEmpty ? (undefined as any) : [],
+    certifications: optArr(c?.certifications),
+    courses: optArr(c?.courses),
+    awards: optArr(c?.awards),
+    volunteering: optArr(c?.volunteering),
+    memberships: optArr(c?.memberships),
+    interests: optArr(c?.interests),
     customSections: [],
     photoUrl: c?.photoUrl || c?.photo,
-    coverLetter: c?.coverLetter || {
-      date: "",
-      recipientName: "",
-      recipientTitle: "",
-      companyName: "",
-      companyAddress: "",
-      greeting: "",
-      openingParagraph: "",
-      bodyParagraph: "",
-      highlightsIntro: "",
-      bulletHighlights: [],
-      closingParagraph: "",
-      signOff: "",
-      signatureText: "",
-    },
-    references: Array.isArray(c?.references) ? c.references : [],
+    coverLetter:
+      c?.coverLetter ||
+      (isStarterOrEmpty
+        ? (undefined as any)
+        : {
+            date: "",
+            recipientName: "",
+            recipientTitle: "",
+            companyName: "",
+            companyAddress: "",
+            greeting: "",
+            openingParagraph: "",
+            bodyParagraph: "",
+            highlightsIntro: "",
+            bulletHighlights: [],
+            closingParagraph: "",
+            signOff: "",
+            signatureText: "",
+          }),
+    references: optArr(c?.references),
   };
 }
 

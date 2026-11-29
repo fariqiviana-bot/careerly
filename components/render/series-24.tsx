@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
 import { EditableBulletList } from "./bullet-list";
@@ -9,6 +9,13 @@ import type {
 } from "@/lib/store";
 
 const S24_FONT_CSS = `
+@font-face {
+  font-family: "S24KaushanScript";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/KaushanScript-Regular.ttf") format("truetype");
+}
 @font-face {
   font-family: "S24Rubik";
   font-style: normal;
@@ -21,7 +28,7 @@ const S24_FONT_CSS = `
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/WorkSans-Regular.ttf") format("truetype");
+  src: url("/fonts/WorkSans/WorkSans-400-normal.ttf") format("truetype");
 }
 @font-face {
   font-family: "S24OpenSans";
@@ -42,14 +49,14 @@ const S24_FONT_CSS = `
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/WorkSans-Regular.ttf") format("truetype");
+  src: url("/fonts/Inter/Inter-400-normal.ttf") format("truetype");
 }
 @font-face {
   font-family: "S24Inter";
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url("/fonts/WorkSans-Bold.ttf") format("truetype");
+  src: url("/fonts/Inter/Inter-700-normal.ttf") format("truetype");
 }
 @font-face {
   font-family: "S24LibreBaskerville";
@@ -115,7 +122,7 @@ const F_OPEN = '"S24OpenSans", "Open Sans", Arial, sans-serif';
 const F_ROBOTO = '"S24Roboto", "Roboto", Arial, sans-serif';
 const F_INTER = '"S24Inter", "Inter", Arial, sans-serif';
 const F_BASK = '"S24LibreBaskerville", "Libre Baskerville", Georgia, serif';
-const F_SCRIPT = '"Kaushan Script", cursive';
+const F_SCRIPT = '"S24KaushanScript", "Kaushan Script", cursive';
 
 const EMBLEM_SRC = "/templates/24/emblem-healthcare.png";
 
