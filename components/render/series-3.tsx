@@ -1,7 +1,7 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { EditableBulletList } from "./bullet-list";
+import { EditableBulletList, BulletStylesOnce } from "./bullet-list";
 import type {
   ResumeContent,
   DocumentStyleSettings,
@@ -9,6 +9,13 @@ import type {
 } from "@/lib/store";
 
 const S3_FONT_CSS = `
+@font-face {
+  font-family: "S3Pacifico";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Pacifico-Regular.ttf") format("truetype");
+}
 @font-face {
   font-family: "S3Playfair";
   font-style: normal;
@@ -83,7 +90,7 @@ const S3_FONT_CSS = `
 }
 `;
 
-// Exact Word/PDF colors for Series 3 (Hard Rule 0)
+// Exact Word/PDF colors for Series 3
 const S3_COLORS = {
   ink: "#000000",
   profession: "#44546A",
@@ -95,9 +102,53 @@ const F_PLAYFAIR = '"S3Playfair", "Playfair Display", Georgia, serif';
 const F_LATO = '"S3Lato", "Lato", Arial, sans-serif';
 const F_MONT = '"S3Montserrat", "Montserrat", Arial, sans-serif';
 const F_OPEN = '"S3OpenSans", "Open Sans", Arial, sans-serif';
-const F_SCRIPT = '"Pacifico", cursive';
+const F_SCRIPT = '"S3Pacifico", "Pacifico", cursive';
 
-// Exact 2-Page Page 2 experience defaults from resume-2p-a4.docx
+// Exact Page 1 experience defaults (3 jobs) from authoritative Series 3 PDFs
+const S3_P1_EXPERIENCE = [
+  {
+    id: "el_e1",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Present",
+    summaryParagraph:
+      "Your experience section should highlight not just what you did, but how your work created value. Keep each role focused, relevant, and results-driven.",
+    bullets: [
+      "Summarize your key responsibilities in 2\u20133 impactful sentences.",
+      "Emphasize achievements that align with the role you\u2019re applying for.",
+      "Use strong action verbs like led, improved, developed, or implemented.",
+      "Focus on outcomes rather than daily duties.",
+    ],
+  },
+  {
+    id: "el_e2",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Quantify your results whenever possible \u2014 numbers immediately build credibility and attract attention.",
+    bullets: [
+      "Use the XYZ formula: Accomplished [X] as measured by [Y], by doing [Z].",
+      "Example: \u201CBoosted sales by 20% through a new client engagement strategy.\u201D",
+      "Include metrics such as time saved, growth achieved, or efficiency improved.",
+    ],
+  },
+  {
+    id: "el_e3",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "A polished resume shows professionalism and care. Review your work carefully before submitting.",
+    bullets: [
+      "Proofread for grammar, spelling, and formatting consistency.",
+      "Double-check job titles, dates, and contact details.",
+      "Keep your layout clean, balanced, and easy to read.",
+    ],
+  },
+];
+
+// Exact 2-Page Page 2 experience defaults (2 jobs) from 02-Resume-2Page PDFs
 const S3_2P_P2_EXPERIENCE = [
   {
     id: "s3-2p-exp-4",
@@ -126,6 +177,80 @@ const S3_2P_P2_EXPERIENCE = [
       "Summarize foundational positions that built your expertise and professional character.",
       "Combine similar early-career roles for clarity, focusing on transferable skills like teamwork, communication, and reliability.",
       "Reinforce your career journey with a statement about your commitment to growth, excellence, and ongoing contribution.",
+    ],
+  },
+];
+
+// Exact 3-Page Page 2 (3 jobs) + Page 3 (2 jobs) defaults from 03-Resume-3Page PDFs
+const S3_3P_EXTRA_EXPERIENCE = [
+  {
+    id: "el_e4",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "As you expand your experience section, focus on showing career progression and versatility. Employers value consistency, adaptability, and continuous growth across roles.",
+    bullets: [
+      "Highlight promotions, increased responsibilities, or expanded scope of work.",
+      "Emphasize collaboration \u2014 mention cross-functional teamwork or mentoring others.",
+      "Showcase how each role built upon the last, reflecting professional development.",
+      "Use brief yet impactful statements to demonstrate initiative and reliability.",
+    ],
+  },
+  {
+    id: "el_e5",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Strong experience entries don\u2019t just describe what you did \u2014 they show how you made a difference. Focus on problem-solving and innovation.",
+    bullets: [
+      "Illustrate moments where you identified issues and implemented effective solutions.",
+      "Mention tools, systems, or methods you introduced that improved performance.",
+      "Demonstrate adaptability in dynamic or fast-paced environments.",
+      "Example: \u201CStreamlined reporting processes, cutting project turnaround time by 25%.\u201D",
+    ],
+  },
+  {
+    id: "el_e6",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "To maintain a professional flow, ensure your continued experience section feels cohesive with the rest of your resume. Attention to structure and clarity enhances overall readability.",
+    bullets: [
+      "Keep formatting and spacing consistent with previous sections.",
+      "Avoid redundancy \u2014 let each role contribute something new to your story.",
+      "If you have older roles, summarize them briefly while keeping focus on relevance.",
+      "End this section with roles that highlight both expertise and career growth, demonstrating how each step in your journey has prepared you for greater responsibilities and more impactful contributions.",
+    ],
+  },
+  {
+    id: "el_e7",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "As you conclude your experience section, focus on leadership, strategic impact, and long-term achievements. This final segment should reinforce your growth trajectory and showcase the depth of your expertise.",
+    bullets: [
+      "Emphasize leadership roles, decision-making, and mentorship experience.",
+      "Highlight contributions that influenced company direction, performance, or culture.",
+      "Include strategic initiatives that demonstrate innovation and measurable results.",
+      "Example: \u201CLed a cross-departmental initiative that improved client satisfaction by 40%.\u201D",
+    ],
+  },
+  {
+    id: "el_e8",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph:
+      "Older or early-career roles can be summarized more briefly while maintaining professionalism and relevance. They help illustrate continuity and the foundation of your current strengths.",
+    bullets: [
+      "Combine early positions if they share similar responsibilities or focus areas.",
+      "Use concise phrasing to maintain readability and visual flow.",
+      "Focus on transferable skills such as teamwork, communication, and adaptability.",
+      "Conclude this section with roles that demonstrate steady growth, proven reliability, and a sustained commitment to professional excellence.",
     ],
   },
 ];
@@ -271,7 +396,7 @@ function S3HLine({ x0Pt, x1Pt, yPt }: { x0Pt: number; x1Pt: number; yPt: number 
         top: `${yPt.toFixed(2)}pt`,
         width: `${(x1Pt - x0Pt).toFixed(2)}pt`,
         height: 0,
-        borderTop: `0.75pt solid ${S3_COLORS.rule}`,
+        borderTop: `0.5pt solid ${S3_COLORS.rule}`,
         zIndex: 1,
       }}
     />
@@ -291,7 +416,7 @@ function S3Heading({
         fontFamily: F_MONT,
         fontSize: pt(13.56, fontScale),
         fontWeight: 500,
-        lineHeight: pt(17.2, fontScale),
+        lineHeight: pt(17.16, fontScale),
         letterSpacing: pt(3.6, fontScale),
         color: S3_COLORS.ink,
         textTransform: "uppercase",
@@ -335,35 +460,41 @@ function S3Header({
   const vRuleX = isLetter ? 195.75 : 194.1;
   const vRuleEnd = isLetter ? 776.85 : 826.8;
 
+  const nameRatio = fullName.length > 18 ? Math.max(0.46, Math.min(1, 17 / fullName.length)) : 1;
+  const nameFs = fullName.length > 18 ? +(27.96 * nameRatio).toFixed(2) : 27.96;
+  const nameLs = fullName.length > 18 ? +(Math.max(0.8, 7.0 * nameRatio * nameRatio)).toFixed(2) : 7.0;
+
   return (
     <>
-      {/* Centered | JAMES SMITH | */}
+      {/* Centered | JAMES SMITH | (PDF left pipe x=159.62/167.78, name x=175.34/183.5, right pipe x=429.3/437.5) */}
       <div
         style={{
           position: "absolute",
           left: "30pt",
-          top: "29.51pt",
+          top: isLetter ? "31.13pt" : "31.01pt",
           width: `${(rightEdge - 30).toFixed(2)}pt`,
           textAlign: "center",
           fontFamily: F_PLAYFAIR,
-          fontSize: pt(fullName.length > 18 ? +(27.96 * Math.max(0.46, Math.min(1, 17 / fullName.length))).toFixed(2) : 27.96, fontScale),
+          fontSize: pt(nameFs, fontScale),
           fontWeight: 400,
           lineHeight: pt(35.0, fontScale),
-          letterSpacing: pt(fullName.length > 18 ? +(Math.max(0.8, 7.0 * Math.pow(Math.max(0.46, Math.min(1, 17 / fullName.length)), 2))).toFixed(2) : 7.0, fontScale),
           textTransform: "uppercase",
           whiteSpace: fullName.length > 44 ? "normal" : "nowrap",
         }}
       >
-        <span style={{ color: S3_COLORS.rule }}>|</span>
+        <span style={{ color: S3_COLORS.rule, letterSpacing: 0, marginRight: pt(9.5, fontScale) }}>|</span>
         <InlineEd
           inline
           value={fullName}
           editable={editable}
           placeholder="JAMES SMITH"
           onCommit={(v) => onPatch?.({ fullName: v })}
-          style={{ color: S3_COLORS.ink, paddingLeft: pt(4.0, fontScale), paddingRight: pt(4.0, fontScale) }}
+          style={{
+            color: S3_COLORS.ink,
+            letterSpacing: pt(nameLs, fontScale),
+          }}
         />
-        <span style={{ color: S3_COLORS.rule, letterSpacing: 0 }}>|</span>
+        <span style={{ color: S3_COLORS.rule, letterSpacing: 0, marginLeft: pt(0.15, fontScale) }}>|</span>
       </div>
 
       {/* Centered Profession */}
@@ -371,7 +502,7 @@ function S3Header({
         style={{
           position: "absolute",
           left: "30pt",
-          top: "78.78pt",
+          top: isLetter ? "78.66pt" : "78.78pt",
           width: `${(rightEdge - 30).toFixed(2)}pt`,
           textAlign: "center",
         }}
@@ -385,9 +516,8 @@ function S3Header({
             fontFamily: F_LATO,
             fontSize: pt(profession.length > 42 ? 9.5 : 12.0, fontScale),
             fontWeight: 400,
-            lineHeight: pt(profession.length > 42 ? 12.5 : 15.0, fontScale),
+            lineHeight: pt(profession.length > 42 ? 12.5 : 14.5, fontScale),
             letterSpacing: pt(profession.length > 42 ? 1.0 : 2.3, fontScale),
-            paddingLeft: pt(profession.length > 42 ? 1.0 : 2.3, fontScale),
             color: S3_COLORS.profession,
             textTransform: "uppercase",
             textAlign: "center",
@@ -407,19 +537,19 @@ function S3Header({
           top: "120.9pt",
           width: 0,
           height: `${(vRuleEnd - 120.9).toFixed(2)}pt`,
-          borderLeft: `0.75pt solid ${S3_COLORS.rule}`,
+          borderLeft: `0.5pt solid ${S3_COLORS.rule}`,
         }}
       />
     </>
   );
 }
 
-// Exact tight-cropped PDF contact icons (#A6A6A6) at exact PDF dimensions
-const S3_ICON_SIZES: Record<"phone" | "email" | "linkedin" | "location", { w: string; h: string }> = {
-  phone: { w: "9.6pt", h: "14.4pt" },
-  email: { w: "13.6pt", h: "8.8pt" },
-  linkedin: { w: "13.5pt", h: "13.5pt" },
-  location: { w: "10.2pt", h: "13.6pt" },
+// Exact tight-cropped PDF contact icons (#A6A6A6) at exact PDF dimensions & optical offsets
+const S3_ICON_SPEC: Record<"phone" | "email" | "linkedin" | "location", { w: string; h: string; dx: string; dy: string }> = {
+  phone:    { w: "9.6pt",  h: "14.4pt", dx: "1.4pt", dy: "-1.2pt" },
+  email:    { w: "13.6pt", h: "8.8pt",  dx: "0.2pt", dy: "0.4pt" },
+  linkedin: { w: "13.5pt", h: "13.5pt", dx: "0.2pt", dy: "-1.0pt" },
+  location: { w: "10.2pt", h: "13.6pt", dx: "1.6pt", dy: "1.2pt" },
 };
 
 function S3ContactSidebar({
@@ -435,7 +565,8 @@ function S3ContactSidebar({
   editable?: boolean;
   onPatch?: (patch: Partial<ResumeContent>) => void;
 }) {
-  const leftX = isLetter ? 34.4 : 33.0;
+  const leftX = isLetter ? 34.8 : 33.0;
+  const iconColW = isLetter ? "25.8pt" : "27.6pt";
   const phone = content?.phone ?? content?.personal?.phone ?? "(555) 555-5555";
   const email = content?.email ?? content?.personal?.email ?? "youremail@mail.com";
   const linkedin = content?.linkedin ?? content?.personal?.linkedin ?? "Linkedin.com/name";
@@ -463,7 +594,7 @@ function S3ContactSidebar({
       </div>
 
       {rows.map((row) => {
-        const sz = S3_ICON_SIZES[row.key];
+        const ic = S3_ICON_SPEC[row.key];
         return (
           <div
             key={row.key}
@@ -478,7 +609,7 @@ function S3ContactSidebar({
           >
             <div
               style={{
-                width: "27.4pt",
+                width: iconColW,
                 flexShrink: 0,
                 display: "flex",
                 alignItems: "center",
@@ -489,10 +620,11 @@ function S3ContactSidebar({
                 src={`/templates/3/icon-${row.key}.png`}
                 alt={row.key}
                 style={{
-                  width: sz.w,
-                  height: sz.h,
+                  width: ic.w,
+                  height: ic.h,
                   objectFit: "contain",
                   display: "block",
+                  transform: `translate(${ic.dx}, ${ic.dy})`,
                 }}
               />
             </div>
@@ -544,12 +676,14 @@ function S3ExperienceItem({
   exp,
   fontScale,
   marginBottomPt,
+  bodyMaxW,
   editable = false,
   onUpdateExp,
 }: {
   exp: any;
   fontScale: number;
   marginBottomPt: number;
+  bodyMaxW?: number;
   editable?: boolean;
   onUpdateExp?: (nextExp: any) => void;
 }) {
@@ -612,46 +746,50 @@ function S3ExperienceItem({
         }}
       />
 
-      {overview && (
-        <InlineEd
-          value={overview}
-          editable={editable}
-          multiline
-          placeholder="Role overview..."
-          onCommit={(v) =>
-            onUpdateExp?.({
-              ...exp,
-              summaryParagraph: v,
-              overview: v,
-              description: v,
-              showOverview: Boolean(v.trim()),
-            })
-          }
-          style={{
-            marginTop: pt(8.1, fontScale),
-            fontFamily: F_OPEN,
-            fontSize: fs,
-            fontWeight: 400,
-            lineHeight: lh,
-            color: S3_COLORS.ink,
-          }}
-        />
-      )}
+      <div style={bodyMaxW ? { maxWidth: `${bodyMaxW}pt` } : undefined}>
+        {overview && (
+          <InlineEd
+            value={overview}
+            editable={editable}
+            multiline
+            placeholder="Role overview..."
+            onCommit={(v) =>
+              onUpdateExp?.({
+                ...exp,
+                summaryParagraph: v,
+                overview: v,
+                description: v,
+                showOverview: Boolean(v.trim()),
+              })
+            }
+            style={{
+              marginTop: pt(8.16, fontScale),
+              fontFamily: F_OPEN,
+              fontSize: fs,
+              fontWeight: 400,
+              lineHeight: lh,
+              color: S3_COLORS.ink,
+            }}
+          />
+        )}
 
-      {(bullets.length > 0 || editable) && (
-        <EditableBulletList
-          bullets={bullets}
-          editable={editable}
-          onChange={(next) => onUpdateExp?.({ ...exp, bullets: next })}
-          fontFamily={F_OPEN}
-          fontSize={fs}
-          lineHeight={lh}
-          fontWeight={400}
-          color={S3_COLORS.ink}
-          marginTop={pt(8.1, fontScale)}
-          markerSizePt={10.5 * fontScale}
-        />
-      )}
+        {(bullets.length > 0 || editable) && (
+          <EditableBulletList
+            bullets={bullets}
+            editable={editable}
+            onChange={(next) => onUpdateExp?.({ ...exp, bullets: next })}
+            fontFamily={F_OPEN}
+            fontSize={fs}
+            lineHeight={lh}
+            fontWeight={400}
+            color={S3_COLORS.ink}
+            marginTop={pt(8.2, fontScale)}
+            markerSizePt={10.5 * fontScale}
+            ulPaddingLeftPt={29.5}
+            liPaddingLeftPt={6.5}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -673,7 +811,7 @@ function S3CoursesBlock({
   return (
     <div>
       {courses.map((crs, idx) => (
-        <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(8.2, fontScale) }}>
+        <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(8.16, fontScale) }}>
           <InlineEd
             value={crs.title || crs.name || "COURSE / WORKSHOP / CLASS"}
             editable={editable}
@@ -756,10 +894,11 @@ export function Series3Exact({
   const c: any = content || {};
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
-  const leftX = isLetter ? 34.4 : 33.0;
-  const rightX = 216.65;
-  const rightEdge = isLetter ? 580.0 : 564.8;
+  const leftX = isLetter ? 34.44 : 33.0;
+  const rightX = isLetter ? 216.77 : 216.65;
+  const rightEdge = isLetter ? 579.53 : 564.65;
   const rightTextW = rightEdge - rightX;
+  const resumeBodyMaxW = isLetter ? 360.5 : 347.0;
   const lh = pt(13.62, fontScale);
   const fs = pt(9.96, fontScale);
 
@@ -777,14 +916,24 @@ export function Series3Exact({
   const is3P = totalPages >= 3;
   const is2P = totalPages === 2;
 
-  const rawExp: any[] = Array.isArray(c.experience) ? c.experience : [];
+  const hasExplicitExp = Array.isArray(c.experience);
+  const rawExp: any[] = hasExplicitExp ? c.experience : [];
   const isDefault3PJob4 =
     rawExp.length >= 5 &&
     (rawExp[3]?.summaryParagraph || "").startsWith("As you expand your experience section");
-  const effectiveExp =
-    is2P && isDefault3PJob4
-      ? [...rawExp.slice(0, 3), ...S3_2P_P2_EXPERIENCE]
-      : rawExp;
+
+  let effectiveExp: any[];
+  if (!hasExplicitExp) {
+    effectiveExp = is3P
+      ? [...S3_P1_EXPERIENCE, ...S3_3P_EXTRA_EXPERIENCE]
+      : is2P
+      ? [...S3_P1_EXPERIENCE, ...S3_2P_P2_EXPERIENCE]
+      : S3_P1_EXPERIENCE;
+  } else if (is2P && isDefault3PJob4) {
+    effectiveExp = [...rawExp.slice(0, 3), ...S3_2P_P2_EXPERIENCE];
+  } else {
+    effectiveExp = rawExp;
+  }
 
   const updateExperienceAt = (globalIdx: number, nextItem: any) => {
     const nextList = effectiveExp.map((item, i) => (i === globalIdx ? nextItem : item));
@@ -800,14 +949,15 @@ export function Series3Exact({
           { id: "cr3", title: "COURSE / WORKSHOP / CLASS", institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION", date: "DATE" },
         ];
 
+  const p1LineBudget = isLetter ? 34 : 39;
+  const p1ThreeLines = s3EstimateExpLines(effectiveExp.slice(0, 3));
+  const hasNextPage = totalPages >= 2;
+  const p1Count = hasNextPage && effectiveExp.length >= 3 && p1ThreeLines > p1LineBudget ? 2 : 3;
+  const p2End = p1Count + (is3P ? 3 : 2);
+
   // =========================================================================
   // PAGE 3 (3P: References left | Jobs 7-8 & Prof Dev right)
   // =========================================================================
-  const p1LineBudget = isLetter ? 31 : 36;
-  const p1ThreeLines = s3EstimateExpLines(effectiveExp.slice(0, 3));
-  const hasNextPage = is3P || (style?.pageCount ?? 1) >= 2;
-  const p1Count = hasNextPage && effectiveExp.length >= 3 && p1ThreeLines > p1LineBudget ? 2 : 3;
-  const p2End = p1Count + (is3P ? 3 : 2);
   if (pageIndex >= 2) {
     const devRuleY = isLetter ? 579.45 : 616.8;
     const devHeadY = isLetter ? 592.61 : 629.81;
@@ -826,14 +976,15 @@ export function Series3Exact({
     return (
       <div className="s3-page" style={{ width: "100%", height: "100%", fontFamily: F_OPEN }}>
         <style dangerouslySetInnerHTML={{ __html: S3_FONT_CSS }} />
+        <BulletStylesOnce />
         <S3Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patch} />
 
-        <S3HLine x0Pt={215.0} x1Pt={isLetter ? 582.0 : 565.05} yPt={devRuleY} />
+        <S3HLine x0Pt={isLetter ? 216.0 : 214.5} x1Pt={isLetter ? 582.0 : 565.05} yPt={devRuleY} />
 
         {/* LEFT: REFERENCES */}
-        <div style={{ position: "absolute", left: `${leftX}pt`, top: "124.41pt", width: "152pt" }}>
+        <div style={{ position: "absolute", left: `${leftX}pt`, top: isLetter ? "124.77pt" : "124.41pt", width: "152pt" }}>
           <S3Heading lines={["REFERENCES"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.6, fontScale), display: "flex", flexDirection: "column", gap: pt(27.2, fontScale) }}>
+          <div style={{ marginTop: pt(7.5, fontScale), display: "flex", flexDirection: "column", gap: pt(27.24, fontScale) }}>
             {refsList.map((ref, idx) => (
               <div key={ref.id || idx} style={{ fontFamily: F_OPEN, fontSize: fs, lineHeight: lh, color: S3_COLORS.ink }}>
                 <InlineEd
@@ -883,7 +1034,7 @@ export function Series3Exact({
         </div>
 
         {/* RIGHT TOP: EXPERIENCE CONTINUED */}
-        <div style={{ position: "absolute", left: `${rightX}pt`, top: "124.41pt", width: `${rightTextW}pt` }}>
+        <div style={{ position: "absolute", left: `${rightX}pt`, top: isLetter ? "124.77pt" : "124.41pt", width: `${rightTextW}pt` }}>
           <S3Heading lines={["EXPERIENCE CONTINUED"]} fontScale={fontScale} />
           <div style={{ marginTop: pt(7.8, fontScale) }}>
             {p3Exp.map((exp, idx) => (
@@ -891,7 +1042,8 @@ export function Series3Exact({
                 key={exp.id || `p3-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === p3Exp.length - 1 ? 0 : 19.2}
+                marginBottomPt={idx === p3Exp.length - 1 ? 0 : isLetter ? 19.02 : 27.06}
+                bodyMaxW={resumeBodyMaxW}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx + p2End, nextExp)}
               />
@@ -902,7 +1054,7 @@ export function Series3Exact({
         {/* RIGHT BOTTOM: PROFESSIONAL DEVELOPMENT */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: `${devHeadY}pt`, width: `${rightTextW}pt` }}>
           <S3Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.5, fontScale) }}>
+          <div style={{ marginTop: pt(7.4, fontScale) }}>
             <S3CoursesBlock
               courses={coursesList}
               fontScale={fontScale}
@@ -924,6 +1076,7 @@ export function Series3Exact({
     const devRuleY = isLetter ? 580.22 : 616.96;
     const devHeadY = isLetter ? 592.97 : 629.81;
     const p2Exp = effectiveExp.slice(p1Count, p2End);
+    const p2LeftX = isLetter ? 34.8 : 33.0;
 
     const awardsList: any[] =
       Array.isArray(c.awards) && c.awards.length > 0
@@ -948,20 +1101,21 @@ export function Series3Exact({
     return (
       <div className="s3-page" style={{ width: "100%", height: "100%", fontFamily: F_OPEN }}>
         <style dangerouslySetInnerHTML={{ __html: S3_FONT_CSS }} />
+        <BulletStylesOnce />
         <S3Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patch} />
 
         <S3HLine x0Pt={30.0} x1Pt={isLetter ? 175.5 : 174.0} yPt={commRuleY} />
         {!is3P && <S3HLine x0Pt={216.0} x1Pt={isLetter ? 582.0 : 566.85} yPt={devRuleY} />}
 
         {/* LEFT TOP: ACHIEVEMENT */}
-        <div style={{ position: "absolute", left: `${leftX}pt`, top: "124.53pt", width: "145pt" }}>
+        <div style={{ position: "absolute", left: `${p2LeftX}pt`, top: isLetter ? "124.77pt" : "124.53pt", width: "145pt" }}>
           <S3Heading lines={["ACHIEVEMENT"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.4, fontScale) }}>
+          <div style={{ marginTop: pt(8.2, fontScale) }}>
             {awardsList.map((aw, idx) => (
               <div
                 key={aw.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.1, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.16, fontScale),
                   fontFamily: F_OPEN,
                   fontSize: fs,
                   lineHeight: lh,
@@ -999,14 +1153,14 @@ export function Series3Exact({
         </div>
 
         {/* LEFT BOTTOM: COMMUNITY INVOLVEMENT */}
-        <div style={{ position: "absolute", left: `${leftX}pt`, top: `${commHeadY}pt`, width: "145pt" }}>
+        <div style={{ position: "absolute", left: `${p2LeftX}pt`, top: `${commHeadY}pt`, width: "152pt" }}>
           <S3Heading lines={["COMMUNITY", "INVOLVEMENT"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.2, fontScale) }}>
+          <div style={{ marginTop: pt(8.3, fontScale) }}>
             {volunteerList.map((vol, idx) => (
               <div
                 key={vol.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.1, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.16, fontScale),
                   fontFamily: F_OPEN,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1046,13 +1200,14 @@ export function Series3Exact({
         {/* RIGHT TOP: EXPERIENCE CONTINUED */}
         <div style={{ position: "absolute", left: `${rightX}pt`, top: "124.89pt", width: `${rightTextW}pt` }}>
           <S3Heading lines={["EXPERIENCE CONTINUED"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(6.5, fontScale) }}>
+          <div style={{ marginTop: pt(isLetter ? 8.0 : 5.2, fontScale) }}>
             {p2Exp.map((exp, idx) => (
               <S3ExperienceItem
                 key={exp.id || `p2-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === p2Exp.length - 1 ? 0 : 19.2}
+                marginBottomPt={idx === p2Exp.length - 1 ? 0 : 19.1}
+                bodyMaxW={resumeBodyMaxW}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx + p1Count, nextExp)}
               />
@@ -1064,7 +1219,7 @@ export function Series3Exact({
         {!is3P && (
           <div style={{ position: "absolute", left: `${rightX}pt`, top: `${devHeadY}pt`, width: `${rightTextW}pt` }}>
             <S3Heading lines={["PROFESSIONAL DEVELOPMENT"]} fontScale={fontScale} />
-            <div style={{ marginTop: pt(7.5, fontScale) }}>
+            <div style={{ marginTop: pt(7.4, fontScale) }}>
               <S3CoursesBlock
                 courses={coursesList}
                 fontScale={fontScale}
@@ -1083,11 +1238,12 @@ export function Series3Exact({
   // =========================================================================
   const eduRuleY = isLetter ? 581.17 : 600.64;
   const eduHeadY = isLetter ? 592.73 : 613.01;
+  const skillsLeftX = isLetter ? 34.8 : 33.0;
   const page1Exp = effectiveExp.slice(0, p1Count);
   const p1ActualLines = s3EstimateExpLines(page1Exp);
   const p1CompactRatio = p1ActualLines > p1LineBudget ? Math.max(0.72, Math.min(1, p1LineBudget / p1ActualLines)) : 1;
   const p1ExpFontScale = +(fontScale * p1CompactRatio).toFixed(4);
-  const p1ExpGapPt = p1CompactRatio < 1 ? +(19.2 * p1CompactRatio * 0.55).toFixed(2) : 19.2;
+  const p1ExpGapPt = p1CompactRatio < 1 ? +(19.14 * p1CompactRatio * 0.55).toFixed(2) : 19.14;
 
   const summaryText =
     (c.summary || "").trim() ||
@@ -1123,11 +1279,12 @@ export function Series3Exact({
   return (
     <div className="s3-page" style={{ width: "100%", height: "100%", fontFamily: F_OPEN }}>
       <style dangerouslySetInnerHTML={{ __html: S3_FONT_CSS }} />
+      <BulletStylesOnce />
       <S3Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patch} />
 
       {/* Section divider rules */}
-      <S3HLine x0Pt={30.0} x1Pt={isLetter ? 175.5 : 173.85} yPt={274.71} />
-      <S3HLine x0Pt={214.5} x1Pt={isLetter ? 582.0 : 565.05} yPt={274.71} />
+      <S3HLine x0Pt={30.0} x1Pt={isLetter ? 175.5 : 173.85} yPt={isLetter ? 274.56 : 274.71} />
+      <S3HLine x0Pt={isLetter ? 216.0 : 214.5} x1Pt={isLetter ? 582.0 : 565.05} yPt={274.71} />
       <S3HLine x0Pt={30.0} x1Pt={isLetter ? 175.5 : 174.0} yPt={eduRuleY} />
 
       {/* LEFT TOP: CONTACT */}
@@ -1135,9 +1292,9 @@ export function Series3Exact({
 
       {/* LEFT MIDDLE: SKILLS */}
       {isVisible("skills") && (
-        <div style={{ position: "absolute", left: `${leftX}pt`, top: "286.92pt", width: "145pt" }}>
+        <div style={{ position: "absolute", left: `${skillsLeftX}pt`, top: "286.92pt", width: "145pt" }}>
           <S3Heading lines={["SKILLS"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(8.1, fontScale) }}>
+          <div style={{ marginTop: pt(isLetter ? 8.4 : 8.1, fontScale) }}>
             {skillsList.map((sk, idx) => (
               <InlineEd
                 key={idx}
@@ -1152,7 +1309,7 @@ export function Series3Exact({
                   fontSize: fs,
                   fontWeight: 400,
                   lineHeight: lh,
-                  marginTop: idx === 0 ? "0pt" : pt(8.2, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.31, fontScale),
                   color: S3_COLORS.ink,
                 }}
               />
@@ -1165,12 +1322,12 @@ export function Series3Exact({
       {isVisible("education") && (
         <div style={{ position: "absolute", left: `${leftX}pt`, top: `${eduHeadY}pt`, width: "145pt" }}>
           <S3Heading lines={["EDUCATION"]} fontScale={fontScale} />
-          <div style={{ marginTop: pt(7.4, fontScale) }}>
+          <div style={{ marginTop: pt(7.3, fontScale) }}>
             {eduList.map((ed, idx) => (
               <div
                 key={ed.id || idx}
                 style={{
-                  marginTop: idx === 0 ? "0pt" : pt(8.2, fontScale),
+                  marginTop: idx === 0 ? "0pt" : pt(8.16, fontScale),
                   fontFamily: F_OPEN,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1210,7 +1367,7 @@ export function Series3Exact({
 
       {/* RIGHT TOP: SUMMARY */}
       {isVisible("summary") && (
-        <div style={{ position: "absolute", left: `${rightX}pt`, top: "124.65pt", width: `${rightTextW}pt` }}>
+        <div style={{ position: "absolute", left: `${rightX}pt`, top: isLetter ? "124.89pt" : "124.65pt", width: `${rightTextW}pt` }}>
           <S3Heading lines={["SUMMARY"]} fontScale={fontScale} />
           <InlineEd
             value={summaryText}
@@ -1219,7 +1376,8 @@ export function Series3Exact({
             placeholder="Professional summary..."
             onCommit={(v) => patch({ summary: v })}
             style={{
-              marginTop: pt(8.2, fontScale),
+              marginTop: pt(8.16, fontScale),
+              maxWidth: `${resumeBodyMaxW}pt`,
               fontFamily: F_OPEN,
               fontSize: fs,
               fontWeight: 400,
@@ -1241,6 +1399,7 @@ export function Series3Exact({
                 exp={exp}
                 fontScale={p1ExpFontScale}
                 marginBottomPt={idx === page1Exp.length - 1 ? 0 : p1ExpGapPt}
+                bodyMaxW={resumeBodyMaxW}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx, nextExp)}
               />
@@ -1253,7 +1412,7 @@ export function Series3Exact({
 }
 
 // =========================================================================
-// COVER LETTER (Exact PDF metrics from cover-a4.pdf & cover-letter.pdf)
+// COVER LETTER (Exact PDF metrics from 04-Cover-Letter A4 & US Letter)
 // =========================================================================
 export function Series3CoverLetter({
   content,
@@ -1271,8 +1430,9 @@ export function Series3CoverLetter({
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
   const rightX = isLetter ? 216.77 : 215.21;
-  const rightEdge = isLetter ? 580.0 : 563.5;
+  const rightEdge = isLetter ? 580.0 : 563.21;
   const rightTextW = rightEdge - rightX;
+  const coverBodyMaxW = isLetter ? 358.0 : 344.5;
   const lh = pt(13.62, fontScale);
   const fs = pt(9.96, fontScale);
 
@@ -1316,51 +1476,53 @@ export function Series3CoverLetter({
       <div style={{ position: "absolute", left: `${rightX}pt`, top: "124.85pt", width: `${rightTextW}pt` }}>
         <InlineEd value={dateText} editable={editable} onCommit={(v) => patchCL({ date: v })} style={{ ...bodyStyle, textAlign: "right" }} />
 
-        <div style={{ marginTop: pt(13.62, fontScale) }}>
-          <InlineEd value={recipientName} editable={editable} onCommit={(v) => patchCL({ recipientName: v })} style={bodyStyle} />
-          <InlineEd value={companyName} editable={editable} onCommit={(v) => patchCL({ companyName: v })} style={bodyStyle} />
-          <InlineEd value={companyAddress} editable={editable} onCommit={(v) => patchCL({ companyAddress: v })} style={bodyStyle} />
+        <div style={{ width: `${coverBodyMaxW}pt` }}>
+          <div style={{ marginTop: pt(13.62, fontScale) }}>
+            <InlineEd value={recipientName} editable={editable} onCommit={(v) => patchCL({ recipientName: v })} style={bodyStyle} />
+            <InlineEd value={companyName} editable={editable} onCommit={(v) => patchCL({ companyName: v })} style={bodyStyle} />
+            <InlineEd value={companyAddress} editable={editable} onCommit={(v) => patchCL({ companyAddress: v })} style={bodyStyle} />
+          </div>
+
+          <InlineEd value={greeting} editable={editable} onCommit={(v) => patchCL({ greeting: v, salutation: v })} style={{ ...bodyStyle, marginTop: pt(27.24, fontScale) }} />
+
+          {paragraphs.map((p, idx) => (
+            <InlineEd
+              key={idx}
+              value={p}
+              editable={editable}
+              multiline
+              onCommit={(v) => {
+                const next = paragraphs.map((it, i) => (i === idx ? v : it));
+                patchCL({ s3Paragraphs: next, openingParagraph: next[0], bodyParagraph: next[1], closingParagraph: next[next.length - 1] });
+              }}
+              style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }}
+            />
+          ))}
+
+          <InlineEd value={signOff} editable={editable} onCommit={(v) => patchCL({ signOff: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
         </div>
-
-        <InlineEd value={greeting} editable={editable} onCommit={(v) => patchCL({ greeting: v, salutation: v })} style={{ ...bodyStyle, marginTop: pt(27.24, fontScale) }} />
-
-        {paragraphs.map((p, idx) => (
-          <InlineEd
-            key={idx}
-            value={p}
-            editable={editable}
-            multiline
-            onCommit={(v) => {
-              const next = paragraphs.map((it, i) => (i === idx ? v : it));
-              patchCL({ s3Paragraphs: next, openingParagraph: next[0], bodyParagraph: next[1], closingParagraph: next[next.length - 1] });
-            }}
-            style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }}
-          />
-        ))}
-
-        <InlineEd value={signOff} editable={editable} onCommit={(v) => patchCL({ signOff: v })} style={{ ...bodyStyle, marginTop: pt(13.62, fontScale) }} />
 
         <InlineEd
           value={signatureText}
           editable={editable}
           onCommit={(v) => patchCL({ signatureText: v })}
           style={{
-            marginTop: pt(13.62, fontScale),
+            marginTop: pt(13.6, fontScale),
             fontFamily: F_SCRIPT,
             fontSize: pt(20.04, fontScale),
             fontWeight: 400,
-            lineHeight: pt(28.0, fontScale),
+            lineHeight: pt(35.25, fontScale),
             color: S3_COLORS.ink,
           }}
         />
-        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(7.2, fontScale) }} />
+        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(0.05, fontScale) }} />
       </div>
     </div>
   );
 }
 
 // =========================================================================
-// REFERENCES (Exact PDF metrics from references-a4.pdf & references-letter.pdf)
+// REFERENCES (Exact PDF metrics from 05-References A4 & US Letter)
 // =========================================================================
 export function Series3References({
   content,

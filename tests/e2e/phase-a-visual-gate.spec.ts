@@ -21,6 +21,7 @@ type LockedSeriesGate = {
   maxRed: number;  // Max missing/shifted reference ink (%)
   maxBlue: number; // Max extra site ink (%)
   jobs: PageJob[];
+  mustHaveTokens: string[];
   sampleLeakTokens: string[];
 };
 
@@ -48,7 +49,20 @@ const LOCKED_SERIES: LockedSeriesGate[] = [
     maxRed: 9.0,
     maxBlue: 12.5,
     jobs: FULL_16_JOBS,
+    mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "sql & looker"],
     sampleLeakTokens: ["jennifer davis", "enter your job title here", "company name / location"],
+  },
+  {
+    sid: "3",
+    name: "Series 3 (Elegant)",
+    refDir: path.join("tests", "e2e", "visual-refs", "s3"),
+    minIou2: 95.0,
+    minIou1: 89.5,
+    maxRed: 5.5,
+    maxBlue: 8.5,
+    jobs: FULL_16_JOBS,
+    mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
+    sampleLeakTokens: ["james smith", "enter your job title here", "company name / location"],
   },
 ];
 
@@ -341,7 +355,7 @@ test.describe("Phase A: Strict 1:1 Ink-Match Visual Lock Gate (Locked Templates)
 
           expect(res.ovY, `Real content ovY on S${gate.sid} ${pageSize}`).toBeLessThanOrEqual(2);
           expect(res.ovX, `Real content ovX on S${gate.sid} ${pageSize}`).toBeLessThanOrEqual(2);
-          for (const mustHave of ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "sql & looker"]) {
+          for (const mustHave of gate.mustHaveTokens) {
             expect(res.text, `Missing real user text "${mustHave}" on S${gate.sid} ${pageSize}`).toContain(mustHave);
           }
           for (const leak of gate.sampleLeakTokens) {
