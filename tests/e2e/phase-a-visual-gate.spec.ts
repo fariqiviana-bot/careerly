@@ -38,6 +38,8 @@ const FULL_16_JOBS: PageJob[] = [
   { key: "ltr-ref", pageSize: "Letter", pageCount: 1, mode: "references", expectedPages: 1 },
 ];
 
+const TEN_PAGE_JOBS: PageJob[] = FULL_16_JOBS.filter((j) => j.pageCount !== 3);
+
 // Add each template here ONLY AFTER its 1:1 calibration is verified & approved.
 const LOCKED_SERIES: LockedSeriesGate[] = [
   {
@@ -75,6 +77,18 @@ const LOCKED_SERIES: LockedSeriesGate[] = [
     jobs: FULL_16_JOBS,
     mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
     sampleLeakTokens: ["olivia anderson", "enter your job title here", "company name / location", "license name"],
+  },
+  {
+    sid: "11",
+    name: "Series 11 (Ivy League)",
+    refDir: path.join("tests", "e2e", "visual-refs", "s11"),
+    minIou2: 94.5,
+    minIou1: 77.5,
+    maxRed: 14.0,
+    maxBlue: 19.0,
+    jobs: TEN_PAGE_JOBS,
+    mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
+    sampleLeakTokens: ["blake truman", "enter your job title here", "company name / location", "project oversight"],
   },
 ];
 

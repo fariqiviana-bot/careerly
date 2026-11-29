@@ -1,7 +1,7 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { EditableBulletList } from "./bullet-list";
+import { EditableBulletList, BulletStylesOnce } from "./bullet-list";
 import type {
   ResumeContent,
   DocumentStyleSettings,
@@ -103,10 +103,6 @@ const IVY_FONT_CSS = `
 .ivy-page * {
   box-sizing: border-box;
 }
-.ivy-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
-}
 .ivy-ed {
   border-radius: 2px;
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
@@ -135,7 +131,37 @@ const IVY_FONT_CSS = `
 }
 `;
 
-// Exact Word 2-Page experience entries (Resume-2Page-A4.docx & Resume-2Page-Letter.docx)
+// Exact Word/PDF 1-Page experience entries (Resume-1Page-A4.pdf & Resume-1Page-Letter.pdf)
+const IVY_1P_DEFAULT_EXPERIENCE = [
+  {
+    id: "ivy-1p-exp-1",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Present",
+    summaryParagraph:
+      "Use this optional paragraph to summarize the role, highlight major accomplishments, note your progression to the position (e.g., via promotion), or briefly introduce the company if it\u2019s lesser-known. You may skip this paragraph to proceed directly to the bullet points.",
+    bullets: [
+      "Emphasize achievements that showcase value to the employer, such as boosting revenue, cutting costs, or streamlining operations. Use dynamic action verbs like \u201Corchestrated\u201D or \u201Cexecuted\u201D instead of passive phrases like \u201Cresponsible for.\u201D",
+      "Highlight your most significant and relevant accomplishments first to capture attention. Incorporate specific metrics where possible to demonstrate measurable impact.",
+      "Focus on results that align with the hiring company\u2019s goals, emphasizing leadership and innovation. Tailor contributions to reflect skills that enhance organizational success.",
+      "Show your ability to lead projects or teams with clear, quantified examples of success.",
+    ],
+  },
+  {
+    id: "ivy-1p-exp-2",
+    title: "ENTER YOUR JOB TITLE HERE",
+    company: "Company Name / Location",
+    period: "Date \u2013 Date",
+    summaryParagraph: "",
+    bullets: [
+      "Analyze the job posting to identify key skills, qualifications, or keywords emphasized by the employer. Integrate these terms into your resume to align with the role\u2019s requirements and improve ATS compatibility.",
+      "Prioritize achievements that demonstrate your ability to meet the job\u2019s demands, using relevant examples. Ensure content reflects the posting\u2019s priorities to increase selection chances.",
+      "Maintain ATS-friendly formatting by using clear, keyword-rich descriptions of your accomplishments. Submit the resume in either Word or PDF format for compatibility.",
+    ],
+  },
+];
+
+// Exact Word/PDF 2-Page experience entries (Resume-2Page-A4.pdf & Resume-2Page-Letter.pdf)
 const IVY_2P_DEFAULT_EXPERIENCE = [
   {
     id: "ivy-2p-exp-1",
@@ -194,7 +220,7 @@ const IVY_2P_DEFAULT_EXPERIENCE = [
   },
 ];
 
-// Exact colors extracted from Series 11 DOCX/PDF (Hard Rule 0)
+// Exact colors extracted from Series 11 PDFs
 const IVY_COLORS = {
   ink: "#000000",
   profession: "#7F7F7F",
@@ -209,8 +235,7 @@ const F_MERRI = '"IvyMerriweather", "Merriweather", Georgia, serif';
 const F_SOURCE = '"IvySourceSans3", "Source Sans 3", Arial, sans-serif';
 const F_SCRIPT = '"IvyGreatVibes", "Great Vibes", cursive';
 
-// Exact Word/PDF vertical rhythm measured by PyMuPDF across all 8 Series 11 PDFs:
-// Body line advance = 14.46pt (9.96pt Merriweather 24pt Light @ 1.15x Word spacing)
+// Exact Word/PDF vertical rhythm measured across all 8 Series 11 PDFs: 14.46pt per line
 const pt = (val: number, scale = 1) => `${(val * scale).toFixed(2)}pt`;
 
 function InlineEd({
@@ -338,21 +363,21 @@ function IvyDoubleRule() {
     <div
       style={{
         width: "100%",
-        height: "4.5pt",
-        borderTop: `1px solid ${IVY_COLORS.rule}`,
-        borderBottom: `1px solid ${IVY_COLORS.rule}`,
+        height: "4.45pt",
+        borderTop: `0.5pt solid ${IVY_COLORS.rule}`,
+        borderBottom: `0.5pt solid ${IVY_COLORS.rule}`,
         boxSizing: "border-box",
       }}
     />
   );
 }
 
-// PDF heading box height = 16.5pt, rule centered at y+8.5pt, next text line starts at y+25.25pt (gap below heading = 8.75pt)
+// PDF heading box height = 17.1pt, rule centered at y+8.55pt, stroke 0.5pt (#CFCDCD)
 function IvySectionHeading({
   title,
   letterSpacingPt = 3.0,
   fontScale = 1,
-  marginBottomPt = 8.75,
+  marginBottomPt = 7.3,
 }: {
   title: string;
   letterSpacingPt?: number;
@@ -366,18 +391,18 @@ function IvySectionHeading({
         display: "flex",
         alignItems: "center",
         width: "100%",
-        height: pt(16.5, fontScale),
-        gap: "7pt",
+        height: pt(17.1, fontScale),
+        gap: "3.5pt",
         marginBottom: pt(marginBottomPt, fontScale),
       }}
     >
-      <div style={{ flex: 1, height: 0, borderTop: `1px solid ${IVY_COLORS.rule}` }} />
+      <div style={{ flex: 1, height: 0, borderTop: `0.5pt solid ${IVY_COLORS.rule}` }} />
       <span
         style={{
           fontFamily: F_SOURCE,
           fontSize: pt(12, fontScale),
           fontWeight: 400,
-          lineHeight: pt(16.5, fontScale),
+          lineHeight: pt(17.1, fontScale),
           letterSpacing: ls,
           paddingLeft: ls,
           color: IVY_COLORS.ink,
@@ -387,15 +412,14 @@ function IvySectionHeading({
       >
         {title}
       </span>
-      <div style={{ flex: 1, height: 0, borderTop: `1px solid ${IVY_COLORS.rule}` }} />
+      <div style={{ flex: 1, height: 0, borderTop: `0.5pt solid ${IVY_COLORS.rule}` }} />
     </div>
   );
 }
 
 // Exact PDF header geometry (identical across all 8 PDFs):
-// Name y=36.0 (h=47.3pt) -> Profession y=83.31 (h=15.0pt) -> Top double rule y=110.38..114.33
-// Contact y=123.06 (h=14.46pt) -> Bottom double rule y=145.73..149.73
-// Total header height from y=36.0 to y=149.73 = 113.73pt
+// Name y=36.0 (h=37.3pt) -> Profession y=83.31 (h=11.8pt) -> Top double rule y=110.38..114.33
+// Contact y=123.06 (h=12.5pt) -> Bottom double rule y=145.73..149.73
 function IvyMainHeader({
   content,
   fontScale = 1,
@@ -407,16 +431,18 @@ function IvyMainHeader({
   editable?: boolean;
   onPatch?: (patch: Partial<ResumeContent>) => void;
 }) {
-  const fullName =
+  const fullName = (
     content?.fullName ||
     content?.name ||
     content?.personal?.fullName ||
-    "BLAKE TRUMAN";
-  const profession =
+    "BLAKE TRUMAN"
+  ).toUpperCase();
+  const profession = (
     content?.profession ||
     content?.title ||
     content?.personal?.title ||
-    "YOUR PROFESSION";
+    "YOUR PROFESSION"
+  ).toUpperCase();
 
   const phone = content?.phone ?? content?.personal?.phone ?? "(555) 555-5555";
   const email = content?.email ?? content?.personal?.email ?? "youremail@mail.com";
@@ -435,46 +461,47 @@ function IvyMainHeader({
   ];
   const contactItems = rawContactItems.filter((x) => editable || Boolean(x.val));
 
-  const nameLs = pt(6.5, fontScale);
-  const profLs = pt(2.5, fontScale);
+  const nameRatio = fullName.length > 20 ? Math.max(0.55, Math.min(1, 18 / fullName.length)) : 1;
+  const nameFs = fullName.length > 20 ? +(27.96 * nameRatio).toFixed(2) : 27.96;
+  const nameLsVal = fullName.length > 20 ? +(Math.max(1.2, 6.44 * nameRatio * nameRatio)).toFixed(2) : 6.44;
+  const nameLs = pt(nameLsVal, fontScale);
+  const profLs = pt(profession.length > 42 ? 1.0 : 2.42, fontScale);
 
   return (
     <header style={{ width: "100%" }}>
       <InlineEd
-        value={fullName.toUpperCase()}
+        value={fullName}
         editable={editable}
         placeholder="BLAKE TRUMAN"
         onCommit={(v) => onPatch?.({ fullName: v })}
         style={{
           textAlign: "center",
           fontFamily: F_PLAYFAIR,
-          fontSize: pt(27.96, fontScale),
+          fontSize: pt(nameFs, fontScale),
           fontWeight: 400,
-          lineHeight: pt(38.0, fontScale),
+          lineHeight: pt(37.3, fontScale),
           letterSpacing: nameLs,
-          paddingLeft: nameLs,
           color: IVY_COLORS.ink,
           textTransform: "uppercase",
-          marginBottom: pt(9.3, fontScale),
+          marginBottom: pt(10.0, fontScale),
         }}
       />
 
       <InlineEd
-        value={profession.toUpperCase()}
+        value={profession}
         editable={editable}
         placeholder="YOUR PROFESSION"
         onCommit={(v) => onPatch?.({ profession: v })}
         style={{
           textAlign: "center",
           fontFamily: F_LATO,
-          fontSize: pt(9.96, fontScale),
+          fontSize: pt(profession.length > 42 ? 9.0 : 9.96, fontScale),
           fontWeight: 400,
-          lineHeight: pt(12.2, fontScale),
+          lineHeight: pt(12.0, fontScale),
           letterSpacing: profLs,
-          paddingLeft: profLs,
           color: IVY_COLORS.profession,
           textTransform: "uppercase",
-          marginBottom: pt(14.8, fontScale),
+          marginBottom: pt(14.3, fontScale),
         }}
       />
 
@@ -488,8 +515,8 @@ function IvyMainHeader({
           fontWeight: 300,
           lineHeight: pt(14.46, fontScale),
           color: IVY_COLORS.ink,
-          paddingTop: pt(8.5, fontScale),
-          paddingBottom: pt(8.3, fontScale),
+          paddingTop: pt(7.9, fontScale),
+          paddingBottom: pt(9.05, fontScale),
         }}
       >
         {contactItems.map((item, idx) => (
@@ -498,8 +525,8 @@ function IvyMainHeader({
               <span
                 style={{
                   color: IVY_COLORS.pipe,
-                  paddingLeft: "5.5pt",
-                  paddingRight: "5.5pt",
+                  paddingLeft: "3.6pt",
+                  paddingRight: "3.6pt",
                 }}
               >
                 |
@@ -588,7 +615,7 @@ function IvyExperienceItem({
           gap: "12pt",
           fontFamily: F_MERRI,
           fontSize: fs,
-          fontWeight: 700,
+          fontWeight: 300,
           lineHeight: lh,
           color: IVY_COLORS.ink,
         }}
@@ -660,8 +687,11 @@ function IvyExperienceItem({
           lineHeight={lh}
           fontWeight={300}
           color={IVY_COLORS.ink}
-          marginTop={pt(8.7, fontScale)}
-          markerSizePt={10.8 * fontScale}
+          marginTop={pt(8.8, fontScale)}
+          markerSizePt={9.96 * fontScale}
+          ulPaddingLeftPt={29.5}
+          liPaddingLeftPt={6.5}
+          itemGapPt={0.22 * fontScale}
         />
       )}
     </div>
@@ -682,23 +712,23 @@ function IvyEducationSection({
   const lh = pt(14.46, fontScale);
   const fs = pt(9.96, fontScale);
 
-  const rawEdu: any[] =
-    Array.isArray(content?.education) && content.education.length > 0
-      ? content.education
-      : [
-          {
-            id: "ivy-edu-1",
-            degree: "DEGREE TITLE",
-            school: "University Name \u2013 Location",
-            date: "Date",
-          },
-          {
-            id: "ivy-edu-2",
-            degree: "CERTIFICATION NAME",
-            school: "Organization",
-            date: "Date",
-          },
-        ];
+  const hasExplicitEdu = Array.isArray(content?.education);
+  const rawEdu: any[] = hasExplicitEdu
+    ? content.education
+    : [
+        {
+          id: "ivy-edu-1",
+          degree: "DEGREE TITLE",
+          school: "University Name \u2013 Location",
+          date: "Date",
+        },
+        {
+          id: "ivy-edu-2",
+          degree: "CERTIFICATION NAME",
+          school: "Organization",
+          date: "Date",
+        },
+      ];
 
   const rawCerts: any[] = Array.isArray(content?.certifications) ? content.certifications : [];
 
@@ -718,7 +748,7 @@ function IvyEducationSection({
         title="EDUCATION & CERTIFICATION"
         letterSpacingPt={2.4}
         fontScale={fontScale}
-        marginBottomPt={8.75}
+        marginBottomPt={7.3}
       />
 
       {rawEdu.map((ed, idx) => {
@@ -742,6 +772,7 @@ function IvyEducationSection({
               marginTop: idx === 0 ? "0pt" : pt(8.7, fontScale),
               fontFamily: F_MERRI,
               fontSize: fs,
+              fontWeight: 300,
               lineHeight: lh,
               color: IVY_COLORS.ink,
             }}
@@ -753,10 +784,10 @@ function IvyEducationSection({
                 editable={editable}
                 placeholder="DEGREE TITLE"
                 onCommit={(v) => updateEduAt(idx, { degree: v })}
-                style={{ fontWeight: 700 }}
+                style={{ fontWeight: 300 }}
               />
               {(rightPart || editable) && (
-                <span style={{ fontWeight: 700 }}>{" / "}</span>
+                <span style={{ fontWeight: 300 }}>{" / "}</span>
               )}
               {(rightPart || editable) && (
                 <InlineEd
@@ -775,7 +806,7 @@ function IvyEducationSection({
               editable={editable}
               placeholder="Date"
               onCommit={(v) => updateEduAt(idx, { date: v, period: v })}
-              style={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{ fontWeight: 300, whiteSpace: "nowrap", flexShrink: 0 }}
             />
           </div>
         );
@@ -801,6 +832,7 @@ function IvyEducationSection({
               marginTop: pt(8.7, fontScale),
               fontFamily: F_MERRI,
               fontSize: fs,
+              fontWeight: 300,
               lineHeight: lh,
               color: IVY_COLORS.ink,
             }}
@@ -820,9 +852,9 @@ function IvyEducationSection({
                       : { ...cert, name: v, title: v }
                   )
                 }
-                style={{ fontWeight: 700 }}
+                style={{ fontWeight: 300 }}
               />
-              {leftLight && <span style={{ fontWeight: 700 }}>{" / "}</span>}
+              {leftLight && <span style={{ fontWeight: 300 }}>{" / "}</span>}
               {leftLight && (
                 <InlineEd
                   inline
@@ -847,7 +879,7 @@ function IvyEducationSection({
               value={dateVal}
               editable={editable && !isStr}
               onCommit={(v) => updateCertAt(idx, { ...cert, date: v })}
-              style={{ fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{ fontWeight: 300, whiteSpace: "nowrap", flexShrink: 0 }}
             />
           </div>
         );
@@ -892,13 +924,14 @@ export function Series11Exact({
   };
 
   const is2P = totalPages >= 2;
-  const rawExp: any[] = Array.isArray(c.experience) ? c.experience : [];
-  const effectiveExp = !is2P
-    ? rawExp
-    : isUneditedSampleExperience(rawExp)
+  const hasExplicitExp = Array.isArray(c.experience);
+  const rawExp: any[] = hasExplicitExp ? c.experience : [];
+  const effectiveExp = !hasExplicitExp
+    ? is2P
+      ? IVY_2P_DEFAULT_EXPERIENCE
+      : IVY_1P_DEFAULT_EXPERIENCE
+    : is2P && isUneditedSampleExperience(rawExp)
     ? IVY_2P_DEFAULT_EXPERIENCE
-    : rawExp.length < 3
-    ? [...rawExp, ...IVY_2P_DEFAULT_EXPERIENCE.slice(2)]
     : rawExp;
 
   const updateExperienceAt = (globalIdx: number, nextItem: any) => {
@@ -928,45 +961,44 @@ export function Series11Exact({
           "Customer Engagement",
         ];
 
-  const coursesList: any[] =
-    Array.isArray(c.courses) && c.courses.length > 0
-      ? c.courses
-      : [
-          {
-            id: "ivy-crs-1",
-            title: "COURSE / WORKSHOP / CLASS",
-            institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION",
-            date: "Date",
-          },
-          {
-            id: "ivy-crs-2",
-            title: "COURSE / WORKSHOP / CLASS",
-            institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION",
-            date: "Date",
-          },
-          {
-            id: "ivy-crs-3",
-            title: "COURSE / WORKSHOP / CLASS",
-            institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION",
-            date: "Date",
-          },
-        ];
+  const hasExplicitCourses = Array.isArray(c.courses);
+  const coursesList: any[] = hasExplicitCourses
+    ? c.courses
+    : [
+        {
+          id: "ivy-crs-1",
+          title: "COURSE / WORKSHOP / CLASS",
+          institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION",
+          date: "Date",
+        },
+        {
+          id: "ivy-crs-2",
+          title: "COURSE / WORKSHOP / CLASS",
+          institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION",
+          date: "Date",
+        },
+        {
+          id: "ivy-crs-3",
+          title: "COURSE / WORKSHOP / CLASS",
+          institution: "UNIVERSITY / COMPANY / PLATFORM / LOCATION",
+          date: "Date",
+        },
+      ];
 
-  const interestsList: string[] =
-    Array.isArray(c.interests) && c.interests.length > 0
-      ? c.interests
-      : [
-          "Learning conversational Spanish - Mentoring youth at community outreach programs",
-          "Enthusiast of strategic board games - Perfecting artisanal sourdough bread - Kayaking on local rivers",
-        ];
+  const hasExplicitInterests = Array.isArray(c.interests);
+  const interestsList: string[] = hasExplicitInterests
+    ? c.interests
+    : [
+        "Learning conversational Spanish - Mentoring youth at community outreach programs",
+        "Enthusiast of strategic board games - Perfecting artisanal sourdough bread - Kayaking on local rivers",
+      ];
 
-  // PAGE 2 (Exact PDF metrics from resume-2p-a4.pdf & resume-2p-letter.pdf)
-  // Name y=35.96 (18pt Playfair) -> Double rule y=67.79..71.74 -> First job y=86.22
+  // PAGE 2 (Exact PDF metrics from Resume-2Page-A4.pdf & Resume-2Page-Letter.pdf)
   if (pageIndex >= 1) {
     const page2Exp = effectiveExp.slice(2);
     const fullName =
       c.fullName || c.name || c.personal?.fullName || "BLAKE TRUMAN";
-    const p2NameLs = pt(4.0, fontScale);
+    const p2NameLs = pt(3.90, fontScale);
 
     return (
       <div
@@ -979,6 +1011,7 @@ export function Series11Exact({
         }}
       >
         <style dangerouslySetInnerHTML={{ __html: IVY_FONT_CSS }} />
+        <BulletStylesOnce />
 
         <InlineEd
           value={fullName.toUpperCase()}
@@ -990,7 +1023,7 @@ export function Series11Exact({
             fontFamily: F_PLAYFAIR,
             fontSize: pt(18, fontScale),
             fontWeight: 400,
-            lineHeight: pt(24.0, fontScale),
+            lineHeight: pt(23.2, fontScale),
             letterSpacing: p2NameLs,
             color: IVY_COLORS.ink,
             textTransform: "uppercase",
@@ -1000,13 +1033,13 @@ export function Series11Exact({
         <IvyDoubleRule />
 
         {isVisible("experience") && page2Exp.length > 0 && (
-          <section style={{ marginTop: pt(14.0, fontScale) }}>
+          <section style={{ marginTop: pt(13.2, fontScale) }}>
             {page2Exp.map((exp, idx) => (
               <IvyExperienceItem
                 key={exp.id || `p2-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === page2Exp.length - 1 ? (isLetter ? 14.4 : 15.5) : 17.4}
+                marginBottomPt={idx === page2Exp.length - 1 ? (isLetter ? 16.8 : 18.3) : 17.45}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx + 2, nextExp)}
               />
@@ -1026,12 +1059,12 @@ export function Series11Exact({
         )}
 
         {isVisible("courses") && coursesList.length > 0 && (
-          <section style={{ marginTop: pt(15.5, fontScale) }}>
+          <section style={{ marginTop: pt(15.1, fontScale) }}>
             <IvySectionHeading
               title="PROFESSIONAL DEVELOPMENT"
               letterSpacingPt={3.0}
               fontScale={fontScale}
-              marginBottomPt={8.75}
+              marginBottomPt={7.3}
             />
             {coursesList.map((crs, idx) => (
               <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(8.7, fontScale) }}>
@@ -1043,7 +1076,7 @@ export function Series11Exact({
                     gap: "12pt",
                     fontFamily: F_MERRI,
                     fontSize: fs,
-                    fontWeight: 700,
+                    fontWeight: 300,
                     lineHeight: lh,
                     color: IVY_COLORS.ink,
                   }}
@@ -1099,12 +1132,12 @@ export function Series11Exact({
         )}
 
         {isVisible("interests") && interestsList.length > 0 && (
-          <section style={{ marginTop: pt(15.5, fontScale) }}>
+          <section style={{ marginTop: pt(16.4, fontScale) }}>
             <IvySectionHeading
               title="INTERESTS"
               letterSpacingPt={2.7}
               fontScale={fontScale}
-              marginBottomPt={9.2}
+              marginBottomPt={7.9}
             />
             <div
               style={{
@@ -1135,7 +1168,7 @@ export function Series11Exact({
     );
   }
 
-  // PAGE 1 (Exact PDF metrics from resume-1p-a4.pdf / letter & resume-2p-a4.pdf / letter)
+  // PAGE 1 (Exact PDF metrics from Resume-1Page & Resume-2Page A4/Letter)
   const page1Exp = effectiveExp.slice(0, 2);
 
   return (
@@ -1149,6 +1182,7 @@ export function Series11Exact({
       }}
     >
       <style dangerouslySetInnerHTML={{ __html: IVY_FONT_CSS }} />
+      <BulletStylesOnce />
 
       <IvyMainHeader
         content={c}
@@ -1158,12 +1192,12 @@ export function Series11Exact({
       />
 
       {isVisible("summary") && (
-        <section style={{ marginTop: pt(is2P && isLetter ? 11.2 : 10.5, fontScale) }}>
+        <section style={{ marginTop: pt(is2P && isLetter ? 13.5 : 12.8, fontScale) }}>
           <IvySectionHeading
             title="PROFESSIONAL SUMMARY"
             letterSpacingPt={3.0}
             fontScale={fontScale}
-            marginBottomPt={10.7}
+            marginBottomPt={7.3}
           />
           <InlineEd
             value={summaryText}
@@ -1222,19 +1256,19 @@ export function Series11Exact({
       )}
 
       {isVisible("experience") && page1Exp.length > 0 && (
-        <section style={{ marginTop: pt(is2P && isLetter ? 15.5 : 14.4, fontScale) }}>
+        <section style={{ marginTop: pt(is2P && isLetter ? 16.5 : 15.2, fontScale) }}>
           <IvySectionHeading
             title="PROFESSIONAL EXPERIENCE"
             letterSpacingPt={3.0}
             fontScale={fontScale}
-            marginBottomPt={8.8}
+            marginBottomPt={7.3}
           />
           {page1Exp.map((exp, idx) => (
             <IvyExperienceItem
               key={exp.id || `p1-exp-${idx}`}
               exp={exp}
               fontScale={fontScale}
-              marginBottomPt={idx === page1Exp.length - 1 ? (is2P ? 0 : isLetter ? 12.5 : 11.5) : 17.4}
+              marginBottomPt={idx === page1Exp.length - 1 ? (is2P ? 0 : isLetter ? 13.4 : 12.3) : 17.45}
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx, nextExp)}
             />
@@ -1256,11 +1290,7 @@ export function Series11Exact({
   );
 }
 
-// Exact PDF metrics from cover-a4.pdf & cover-letter.pdf:
-// Bottom rule y=149.73 -> Date y=167.58 (+17.85pt) -> Recipient y=196.50 (+14.46pt gap)
-// -> Dear y=268.77 (+28.92pt gap) -> Each paragraph +14.46pt -> Quote +7.2pt
-// -> ClosingNote (+14.46pt A4 / 0pt Letter) -> Sincerely +14.46pt
-// -> GreatVibes 21.96pt Signature +14.46pt -> Typed name at dy=32.92pt
+// Exact PDF metrics from Cover-Letter-A4.pdf & Cover-Letter-Letter.pdf
 export function Series11CoverLetter({
   content,
   style,
@@ -1353,7 +1383,7 @@ export function Series11CoverLetter({
         style={{
           ...bodyStyle,
           textAlign: "right",
-          marginTop: pt(17.8, fontScale),
+          marginTop: pt(17.25, fontScale),
         }}
       />
 
@@ -1382,7 +1412,7 @@ export function Series11CoverLetter({
         value={greeting}
         editable={editable}
         onCommit={(v) => patchCL({ greeting: v, salutation: v })}
-        style={{ ...bodyStyle, marginTop: pt(28.9, fontScale) }}
+        style={{ ...bodyStyle, marginTop: pt(28.92, fontScale) }}
       />
 
       {paragraphs.map((p, idx) => (
@@ -1400,7 +1430,7 @@ export function Series11CoverLetter({
               closingParagraph: next[2] || "",
             });
           }}
-          style={{ ...bodyStyle, marginTop: pt(14.46, fontScale) }}
+          style={{ ...bodyStyle, maxWidth: isLetter ? undefined : '521pt', marginTop: pt(14.46, fontScale) }}
         />
       ))}
 
@@ -1438,13 +1468,12 @@ export function Series11CoverLetter({
         value={signatureText}
         editable={editable}
         onCommit={(v) => patchCL({ signatureText: v })}
-        className="ivy-signature"
         style={{
           marginTop: pt(14.46, fontScale),
           fontFamily: F_SCRIPT,
           fontSize: pt(21.96, fontScale),
-          fontWeight: 700,
-          lineHeight: pt(29.0, fontScale),
+          fontWeight: 400,
+          lineHeight: pt(27.5, fontScale),
           color: IVY_COLORS.ink,
         }}
       />
@@ -1453,15 +1482,13 @@ export function Series11CoverLetter({
         value={signatureText}
         editable={editable}
         onCommit={(v) => patchCL({ signatureText: v })}
-        style={{ ...bodyStyle, marginTop: pt(3.9, fontScale) }}
+        style={{ ...bodyStyle, marginTop: pt(5.3, fontScale) }}
       />
     </div>
   );
 }
 
-// Exact PDF metrics from references-a4.pdf & references-letter.pdf:
-// Bottom rule y=149.73 -> REFERENCES y=161.3 (+11.5pt) -> Ref1 y=188.1 (+10.3pt below heading)
-// Each reference = 5 lines x 14.46pt, gap between blocks = 28.92pt (2 blank lines)
+// Exact PDF metrics from References-A4.pdf & References-Letter.pdf
 export function Series11References({
   content,
   style,
@@ -1527,8 +1554,6 @@ export function Series11References({
     patchRoot({ references: next });
   };
 
-  const refNameLs = pt(1.0, fontScale);
-
   return (
     <div
       className="ivy-page"
@@ -1548,12 +1573,12 @@ export function Series11References({
         onPatch={patchRoot}
       />
 
-      <div style={{ marginTop: pt(isLetter ? 10.5 : 12.6, fontScale) }}>
+      <div style={{ marginTop: pt(12.8, fontScale) }}>
         <IvySectionHeading
           title="REFERENCES"
           letterSpacingPt={2.7}
           fontScale={fontScale}
-          marginBottomPt={isLetter ? 10.75 : 9.85}
+          marginBottomPt={isLetter ? 8.1 : 9.1}
         />
       </div>
 
@@ -1582,9 +1607,8 @@ export function Series11References({
               editable={editable}
               onCommit={(v) => updateRefAt(idx, { name: v })}
               style={{
-                fontWeight: 700,
-                letterSpacing: refNameLs,
-                paddingLeft: refNameLs,
+                fontWeight: 300,
+                letterSpacing: pt(1.04, fontScale),
                 textTransform: "uppercase",
               }}
             />
