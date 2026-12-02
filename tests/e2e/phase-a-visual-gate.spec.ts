@@ -102,6 +102,30 @@ const LOCKED_SERIES: LockedSeriesGate[] = [
     mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
     sampleLeakTokens: ["jonah romano", "enter your job title here", "company name / location", "initiative management", "certification name"],
   },
+  {
+    sid: "14",
+    name: "Series 14 (Minimal)",
+    refDir: path.join("tests", "e2e", "visual-refs", "s14"),
+    minIou2: 94.5,
+    minIou1: 83.0,
+    maxRed: 9.5,
+    maxBlue: 14.0,
+    jobs: TEN_PAGE_JOBS,
+    mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
+    sampleLeakTokens: ["jackson caldwell", "enter your job title here", "company name / location", "time planning", "certification name"],
+  },
+  {
+    sid: "22",
+    name: "Series 22 (Photo Column)",
+    refDir: path.join("tests", "e2e", "visual-refs", "s22"),
+    minIou2: 98.0,
+    minIou1: 96.5,
+    maxRed: 1.5,
+    maxBlue: 3.5,
+    jobs: FULL_16_JOBS,
+    mustHaveTokens: ["nadia rahimi", "veridian cloud", "northstar analytics", "university of washington", "program strategy"],
+    sampleLeakTokens: ["theo finch", "enter your job title here", "company name / location", "task orchestration"],
+  },
 ];
 
 async function computeInkMatch(

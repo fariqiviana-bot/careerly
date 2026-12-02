@@ -42,14 +42,14 @@ const S14_FONT_CSS = `
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/Inter/Inter-400-normal.ttf") format("truetype");
+  src: url("/fonts/Inter_18pt-Regular.ttf") format("truetype");
 }
 @font-face {
   font-family: "S14Inter";
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url("/fonts/Inter/Inter-700-normal.ttf") format("truetype");
+  src: url("/fonts/Inter_18pt-Bold.ttf") format("truetype");
 }
 @font-face {
   font-family: "S14Courgette";
@@ -63,14 +63,12 @@ const S14_FONT_CSS = `
   background-color: #FFFFFF;
   box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  text-rendering: auto;
 }
 .s14-page * {
   box-sizing: border-box;
-}
-.s14-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
 }
 .s14-ed {
   border-radius: 2px;
@@ -100,7 +98,7 @@ const S14_FONT_CSS = `
 }
 `;
 
-// Exact Word/PDF colors for Series 14 (Hard Rule 0)
+// Exact Word/PDF colors for Series 14
 const S14_COLORS = {
   ink: "#000000",
   lastName: "#8496B0",
@@ -114,7 +112,7 @@ const F_SOURCE = '"S14SourceSans3", "Source Sans 3", Arial, sans-serif';
 const F_INTER = '"S14Inter", "Inter", Arial, sans-serif';
 const F_SCRIPT = '"S14Courgette", "Courgette", cursive';
 
-// Exact Word content from public/templates/14/*.docx
+// Exact Word/PDF content from Series 14 PDFs
 const S14_PROFILE_TEXT =
   "Use this section to highlight your most impressive achievements with specific numbers or measurable results. Focus on how your skills and experience created real value for previous projects or teams. Avoid writing about what you want\u2014instead, show employers exactly how you can help their company succeed.";
 
@@ -377,38 +375,44 @@ function InlineEd({
   );
 }
 
-// PDF double rule: y=82.65 & 86.85 (4.20pt), y=112.64 & 117.14 (4.50pt), stroke #D0CECE
-function S14DoubleRule({ heightPt = 4.6 }: { heightPt?: number }) {
+// PDF double rule: 0.5pt top & bottom (#D0CECE), y=82.65..86.85 (4.7pt) and y=112.64..117.14 (5.0pt)
+function S14DoubleRule({ heightPt = 4.7, bleedPt = 2.0 }: { heightPt?: number; bleedPt?: number }) {
   return (
     <div
       style={{
-        width: "100%",
+        width: bleedPt > 0 ? `calc(100% + ${(bleedPt * 2).toFixed(2)}pt)` : "100%",
+        marginLeft: bleedPt > 0 ? `-${bleedPt.toFixed(2)}pt` : undefined,
         height: `${heightPt}pt`,
-        borderTop: `1px solid ${S14_COLORS.rule}`,
-        borderBottom: `1px solid ${S14_COLORS.rule}`,
+        borderTop: `0.5pt solid ${S14_COLORS.rule}`,
+        borderBottom: `0.5pt solid ${S14_COLORS.rule}`,
         boxSizing: "border-box",
       }}
     />
   );
 }
 
-// PDF section heading: left-aligned Source Sans 3 12.96pt ls=2.6pt + full-width rule #D0CECE underneath
-// Rule sits at headingTop + 21.15pt; body starts at rule + marginBottomPt
+// PDF section heading: left-aligned Source Sans 3 12.96pt ls=2.6pt + 0.5pt rule #D0CECE underneath
 function S14SectionHeading({
   title,
   fontScale = 1,
-  marginBottomPt = 11.2,
+  marginBottomPt = 10.0,
+  letterSpacingPt = 2.6,
+  wordSpacingPt = 2.0,
+  paddingBottomPt = 2.6,
 }: {
   title: string;
   fontScale?: number;
   marginBottomPt?: number;
+  letterSpacingPt?: number;
+  wordSpacingPt?: number;
+  paddingBottomPt?: number;
 }) {
   return (
     <div
       style={{
         width: "100%",
-        borderBottom: `1px solid ${S14_COLORS.rule}`,
-        paddingBottom: pt(3.8, fontScale),
+        borderBottom: `0.5pt solid ${S14_COLORS.rule}`,
+        paddingBottom: pt(paddingBottomPt, fontScale),
         marginBottom: pt(marginBottomPt, fontScale),
       }}
     >
@@ -417,8 +421,9 @@ function S14SectionHeading({
           fontFamily: F_SOURCE,
           fontSize: pt(12.96, fontScale),
           fontWeight: 400,
-          lineHeight: pt(17.3, fontScale),
-          letterSpacing: pt(2.6, fontScale),
+          lineHeight: pt(16.8, fontScale),
+          letterSpacing: pt(letterSpacingPt, fontScale),
+          wordSpacing: pt(wordSpacingPt, fontScale),
           color: S14_COLORS.ink,
           textTransform: "uppercase",
           display: "block",
@@ -436,8 +441,8 @@ function splitNameParts(fullName: string): [string, string] {
   return [parts[0], parts.slice(1).join(" ")];
 }
 
-// Exact PDF Header (identical across all 8 PDFs):
-// Name left (Poppins 20.04pt ls=5.35pt, first #000, last #8496B0) + Profession right (Poppins 9.96pt #44546A ls=2.65pt)
+// Exact PDF Header (identical across all 8 Series 14 PDFs):
+// Name left (Poppins 20.04pt ls=5.31pt, first #000, last #8496B0) + Profession right (Poppins 9.96pt #44546A ls=2.65pt)
 // Top double rule y=82.65..86.85 -> Contact y=93.00 (Poppins 9.96pt centered) -> Bottom double rule y=112.64..117.14
 function S14MainHeader({
   content,
@@ -485,7 +490,7 @@ function S14MainHeader({
   const stackHeader = fullName.length > 22 || profession.length > 32 || fullName.length + profession.length > 44;
   const nameRatio = fullName.length > 22 ? Math.max(0.60, Math.min(1, 22 / fullName.length)) : 1;
   const nameFs = fullName.length > 22 ? +(20.04 * nameRatio).toFixed(2) : 20.04;
-  const nameLs = pt(fullName.length > 22 ? +(Math.max(1.0, 5.35 * nameRatio * nameRatio)).toFixed(2) : 5.35, fontScale);
+  const nameLs = pt(fullName.length > 22 ? +(Math.max(1.0, 5.31 * nameRatio * nameRatio)).toFixed(2) : 5.31, fontScale);
 
   return (
     <header style={{ width: "100%" }}>
@@ -496,8 +501,8 @@ function S14MainHeader({
           justifyContent: "space-between",
           alignItems: stackHeader ? "flex-start" : "baseline",
           gap: stackHeader ? pt(3.0, fontScale) : "8pt",
-          paddingTop: pt(2.0, fontScale),
-          marginBottom: pt(stackHeader ? 10.0 : 17.6, fontScale),
+          paddingTop: pt(2.5, fontScale),
+          marginBottom: pt(stackHeader ? 10.0 : 17.0, fontScale),
         }}
       >
         <div
@@ -559,7 +564,7 @@ function S14MainHeader({
         />
       </div>
 
-      <S14DoubleRule heightPt={4.5} />
+      <S14DoubleRule heightPt={4.7} />
 
       <div
         style={{
@@ -569,8 +574,8 @@ function S14MainHeader({
           fontWeight: 400,
           lineHeight: pt(13.92, fontScale),
           color: S14_COLORS.ink,
-          paddingTop: pt(6.0, fontScale),
-          paddingBottom: pt(5.8, fontScale),
+          paddingTop: pt(6.1, fontScale),
+          paddingBottom: pt(5.5, fontScale),
           overflowWrap: "anywhere",
         }}
       >
@@ -590,7 +595,7 @@ function S14MainHeader({
         ))}
       </div>
 
-      <S14DoubleRule heightPt={4.7} />
+      <S14DoubleRule heightPt={5.0} />
     </header>
   );
 }
@@ -643,12 +648,14 @@ function S14ExperienceItem({
   exp,
   fontScale,
   marginBottomPt,
+  bulletTrackingPt = 0,
   editable = false,
   onUpdateExp,
 }: {
   exp: any;
   fontScale: number;
   marginBottomPt: number;
+  bulletTrackingPt?: number;
   editable?: boolean;
   onUpdateExp?: (nextExp: any) => void;
 }) {
@@ -706,6 +713,7 @@ function S14ExperienceItem({
       />
 
       {(bullets.length > 0 || editable) && (
+        <div style={bulletTrackingPt ? { letterSpacing: pt(bulletTrackingPt, fontScale) } : undefined}>
         <EditableBulletList
           bullets={bullets}
           editable={editable}
@@ -715,9 +723,13 @@ function S14ExperienceItem({
           lineHeight={lh}
           fontWeight={400}
           color={S14_COLORS.ink}
-          marginTop={pt(7.0, fontScale)}
-          markerSizePt={10.8 * fontScale}
+          marginTop={pt(7.32, fontScale)}
+          markerSizePt={9.96 * fontScale}
+          ulPaddingLeftPt={29.5}
+          liPaddingLeftPt={6.5}
+          itemGapPt={0.36 * fontScale}
         />
+        </div>
       )}
     </div>
   );
@@ -749,64 +761,61 @@ function S14SkillsSection({
   return (
     <section>
       <BulletStylesOnce />
-      <S14SectionHeading title="SKILLS" fontScale={fontScale} marginBottomPt={11.3} />
+      <S14SectionHeading title="SKILLS" fontScale={fontScale} marginBottomPt={is2P ? 10.5 : 10.7} />
       <ul
         className="tpl-bullet-list"
         style={{
-          paddingLeft: "10pt",
+          paddingLeft: "14.86pt",
           fontFamily: F_INTER,
           fontSize: fs,
+          letterSpacing: pt(is2P ? -0.065 : -0.045, fontScale),
           lineHeight: lh,
           color: S14_COLORS.ink,
-          "--bl-marker-size": `${(10.8 * fontScale).toFixed(2)}pt`,
+          "--bl-marker-size": `${(9.96 * fontScale).toFixed(2)}pt`,
           "--bl-marker-color": S14_COLORS.ink,
         } as React.CSSProperties}
       >
-        <li style={{ paddingLeft: "11.5pt" }}>
-          <span style={{ fontWeight: 700 }}>PROFESSIONAL: </span>
-          {is2P && !editable ? (
-            <>
-              <span style={{ fontWeight: 400 }}>{proLines[0]}</span>
-              {proLines.slice(1).map((line, i) => (
-                <div key={i} style={{ fontWeight: 400 }}>
-                  {line}
-                </div>
-              ))}
-            </>
-          ) : (
-            <InlineEd
-              inline
-              value={proText}
-              editable={editable}
-              multiline
-              onCommit={onCommitPro}
-              style={{ fontWeight: 400 }}
-            />
-          )}
+        <li style={{ paddingLeft: "6.5pt" }}>
+          <div style={{ display: "flex", alignItems: "flex-start" }}>
+            <span style={{ fontWeight: 700, flexShrink: 0, whiteSpace: "pre", marginRight: pt(0.5, fontScale) }}>{"PROFESSIONAL: "}</span>
+            {is2P && !editable ? (
+              <div style={{ fontWeight: 400 }}>
+                {proLines.map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </div>
+            ) : (
+              <InlineEd
+                value={proText}
+                editable={editable}
+                multiline
+                onCommit={onCommitPro}
+                style={{ fontWeight: 400, flex: 1, minWidth: 0 }}
+              />
+            )}
+          </div>
         </li>
         {(techText.trim().length > 0 || editable) && (
-        <li style={{ paddingLeft: "11.5pt", marginTop: pt(13.92, fontScale) }}>
-          <span style={{ fontWeight: 700 }}>TECHNICAL: </span>
-          {is2P && !editable ? (
-            <>
-              <span style={{ fontWeight: 400 }}>{techLines[0]}</span>
-              {techLines.slice(1).map((line, i) => (
-                <div key={i} style={{ fontWeight: 400 }}>
-                  {line}
+          <li style={{ paddingLeft: "6.5pt", marginTop: pt(is2P ? 14.4 : 14.0, fontScale) }}>
+            <div style={{ display: "flex", alignItems: "flex-start" }}>
+              <span style={{ fontWeight: 700, flexShrink: 0, whiteSpace: "pre", marginRight: pt(0.8, fontScale) }}>{"TECHNICAL: "}</span>
+              {is2P && !editable ? (
+                <div style={{ fontWeight: 400 }}>
+                  {techLines.map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
                 </div>
-              ))}
-            </>
-          ) : (
-            <InlineEd
-              inline
-              value={techText}
-              editable={editable}
-              multiline
-              onCommit={onCommitTech}
-              style={{ fontWeight: 400 }}
-            />
-          )}
-        </li>
+              ) : (
+                <InlineEd
+                  value={techText}
+                  editable={editable}
+                  multiline
+                  onCommit={onCommitTech}
+                  style={{ fontWeight: 400, flex: 1, minWidth: 0 }}
+                />
+              )}
+            </div>
+          </li>
         )}
       </ul>
     </section>
@@ -818,11 +827,15 @@ function S14CoursesSection({
   fontScale,
   editable,
   onPatchCourses,
+  headingGapPt = 10.0,
+  headingPadBottomPt = 2.6,
 }: {
   courses: any[];
   fontScale: number;
   editable: boolean;
   onPatchCourses: (next: any[]) => void;
+  headingGapPt?: number;
+  headingPadBottomPt?: number;
 }) {
   const lh = pt(13.92, fontScale);
   const fs = pt(9.96, fontScale);
@@ -832,10 +845,12 @@ function S14CoursesSection({
       <S14SectionHeading
         title="PROFESSIONAL DEVELOPMENT"
         fontScale={fontScale}
-        marginBottomPt={11.3}
+        wordSpacingPt={2.0}
+        paddingBottomPt={headingPadBottomPt}
+        marginBottomPt={headingGapPt}
       />
       {courses.map((crs, idx) => (
-        <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(7.0, fontScale) }}>
+        <div key={crs.id || idx} style={{ marginTop: idx === 0 ? "0pt" : pt(6.95, fontScale) }}>
           <div
             style={{
               display: "flex",
@@ -954,6 +969,12 @@ export function Series14Exact({
   const isLegacyStoreSummary = rawSummary.startsWith("Begin with key accomplishments, leveraging measurable outcomes");
   const profileText = !rawSummary || isLegacyStoreSummary ? S14_PROFILE_TEXT : rawSummary;
 
+  const isCustomS14Doc =
+    Boolean(c.fullName && String(c.fullName).trim()) &&
+    String(c.fullName).trim().toLowerCase() !== "enter your name here" &&
+    String(c.fullName).trim().toLowerCase() !== "jackson caldwell" &&
+    !/^(enter your name|your name|name here|first last)/i.test(String(c.fullName).trim());
+
   const rawProSkills: string[] = Array.isArray(c.professionalSkills) ? c.professionalSkills : [];
   const isLegacyProSkills =
     rawProSkills.length === 7 &&
@@ -963,15 +984,11 @@ export function Series14Exact({
   const proSkillsText =
     rawProSkills.length > 0 && !isLegacyProSkills
       ? rawProSkills.join(" - ")
+      : isCustomS14Doc && Array.isArray(c.skills) && c.skills.length > 0
+      ? c.skills.join(" - ")
       : is2P
       ? S14_2P_PRO_SKILLS_LINES.join("\n")
       : S14_1P_PRO_SKILLS.join(" - ");
-
-  const isCustomS14Doc =
-    Boolean(c.fullName && String(c.fullName).trim()) &&
-    String(c.fullName).trim().toLowerCase() !== "enter your name here" &&
-    String(c.fullName).trim().toLowerCase() !== "jackson caldwell" &&
-    !/^(enter your name|your name|name here|first last)/i.test(String(c.fullName).trim());
 
   const rawTechSkills: string[] = Array.isArray(c.technicalSkills) ? c.technicalSkills : [];
   const isLegacyTechSkills =
@@ -1006,7 +1023,7 @@ export function Series14Exact({
           },
         ];
 
-  // PAGE 2 (Exact PDF metrics from resume-2p-a4.pdf & resume-2p-letter.pdf)
+  // PAGE 2 (Exact PDF metrics from Resume-2Page-A4.pdf & Resume-2Page-Letter.pdf)
   if (pageIndex >= 1) {
     const page2Exp = effectiveExp.slice(3);
     const fullName = (
@@ -1017,12 +1034,10 @@ export function Series14Exact({
     ).toUpperCase();
     const [firstName, lastName] = splitNameParts(fullName);
 
-    // 3 rows in Word 2P EDUCATION & CERTIFICATION:
-    // 1. DEGREE TITLE / University Name – Location
-    // 2. CERTIFICATION NAME / Organization
-    // 3. COURSE OR PROGRAM / Institution or Platform
-    const rawEdu: any[] = Array.isArray(c.education) ? c.education : [];
-    const rawCerts: any[] = Array.isArray(c.certifications) ? c.certifications : [];
+    const hasExplicitEdu = Array.isArray(c.education);
+    const hasExplicitCerts = Array.isArray(c.certifications);
+    const rawEdu: any[] = hasExplicitEdu ? c.education : [];
+    const rawCerts: any[] = hasExplicitCerts ? c.certifications : [];
     const eduRows: Array<{
       kind: "edu" | "cert";
       idx: number;
@@ -1042,7 +1057,7 @@ export function Series14Exact({
         regular: loc0 && !sc0.toLowerCase().includes(loc0.toLowerCase()) ? `${sc0} \u2013 ${loc0}` : sc0,
         date: ed0?.date || ed0?.period || "Date",
       });
-    } else {
+    } else if (!isCustomS14Doc) {
       eduRows.push({
         kind: "edu",
         idx: 0,
@@ -1064,7 +1079,7 @@ export function Series14Exact({
           date: isStr ? "Date" : cert.date || cert.year || "Date",
         });
       });
-    } else {
+    } else if (!isCustomS14Doc && !hasExplicitCerts) {
       eduRows.push({
         kind: "cert",
         idx: 0,
@@ -1092,7 +1107,7 @@ export function Series14Exact({
           date: ed?.date || ed?.period || "Date",
         });
       });
-    } else {
+    } else if (!isCustomS14Doc && !hasExplicitEdu) {
       eduRows.push({
         kind: "edu",
         idx: 1,
@@ -1113,17 +1128,20 @@ export function Series14Exact({
         }}
       >
         <style dangerouslySetInnerHTML={{ __html: S14_FONT_CSS }} />
+        <BulletStylesOnce />
 
-        {/* Page 2 Header: Poppins 14.04pt ls=3.75pt (two-tone) + double rule */}
+        {/* Page 2 Header: Poppins 14.04pt ls=3.72pt (two-tone, +2.76pt left offset) + double rule */}
         <div
           style={{
             fontFamily: F_POPPINS,
             fontSize: pt(14.04, fontScale),
             fontWeight: 400,
             lineHeight: pt(19.0, fontScale),
-            letterSpacing: pt(3.75, fontScale),
+            letterSpacing: pt(3.72, fontScale),
             textTransform: "uppercase",
-            marginBottom: pt(8.6, fontScale),
+            paddingLeft: pt(2.76, fontScale),
+            paddingTop: pt(1.1, fontScale),
+            marginBottom: pt(7.3, fontScale),
           }}
         >
           <InlineEd
@@ -1144,17 +1162,18 @@ export function Series14Exact({
             />
           )}
         </div>
-        <S14DoubleRule heightPt={4.5} />
+        <S14DoubleRule heightPt={4.7} bleedPt={0} />
 
         {/* Continued Experience (Jobs 4 & 5) */}
         {isVisible("experience") && page2Exp.length > 0 && (
-          <section style={{ marginTop: pt(isLetter ? 12.2 : 12.9, fontScale) }}>
+          <section style={{ marginTop: pt(isLetter ? 10.75 : 11.75, fontScale) }}>
             {page2Exp.map((exp, idx) => (
               <S14ExperienceItem
                 key={exp.id || `p2-exp-${idx}`}
                 exp={exp}
                 fontScale={fontScale}
-                marginBottomPt={idx === page2Exp.length - 1 ? 18.1 : 19.5}
+                bulletTrackingPt={0.017}
+                marginBottomPt={idx === page2Exp.length - 1 ? 20.55 : 19.44}
                 editable={editable}
                 onUpdateExp={(nextExp) => updateExperienceAt(idx + 3, nextExp)}
               />
@@ -1163,12 +1182,15 @@ export function Series14Exact({
         )}
 
         {/* EDUCATION & CERTIFICATION */}
-        {isVisible("education") && (
+        {isVisible("education") && eduRows.length > 0 && (
           <section style={{ marginTop: page2Exp.length > 0 ? "0pt" : pt(14, fontScale) }}>
             <S14SectionHeading
               title="EDUCATION & CERTIFICATION"
               fontScale={fontScale}
-              marginBottomPt={11.2}
+              letterSpacingPt={2.6}
+              wordSpacingPt={-5.5}
+              paddingBottomPt={2.4}
+              marginBottomPt={10.35}
             />
             {eduRows.map((row, rIdx) => (
               <div
@@ -1178,7 +1200,7 @@ export function Series14Exact({
                   justifyContent: "space-between",
                   alignItems: "baseline",
                   gap: "12pt",
-                  marginTop: rIdx === 0 ? "0pt" : pt(7.0, fontScale),
+                  marginTop: rIdx === 0 ? "0pt" : pt(rIdx === 2 ? 7.8 : 6.96, fontScale),
                   fontFamily: F_INTER,
                   fontSize: fs,
                   lineHeight: lh,
@@ -1275,7 +1297,7 @@ export function Series14Exact({
 
         {/* SKILLS */}
         {isVisible("skills") && (
-          <div style={{ marginTop: pt(18.1, fontScale) }}>
+          <div style={{ marginTop: pt(20.5, fontScale) }}>
             <S14SkillsSection
               is2P={true}
               proText={proSkillsText}
@@ -1302,11 +1324,13 @@ export function Series14Exact({
 
         {/* PROFESSIONAL DEVELOPMENT */}
         {isVisible("courses") && coursesList.length > 0 && (
-          <div style={{ marginTop: pt(18.1, fontScale) }}>
+          <div style={{ marginTop: pt(20.2, fontScale) }}>
             <S14CoursesSection
               courses={coursesList}
               fontScale={fontScale}
               editable={editable}
+              headingGapPt={isLetter ? 12.1 : 10.1}
+              headingPadBottomPt={isLetter ? 0.6 : 2.6}
               onPatchCourses={(next) => patch({ courses: next })}
             />
           </div>
@@ -1347,6 +1371,7 @@ export function Series14Exact({
       }}
     >
       <style dangerouslySetInnerHTML={{ __html: S14_FONT_CSS }} />
+      <BulletStylesOnce />
 
       <S14MainHeader
         content={c}
@@ -1357,11 +1382,11 @@ export function Series14Exact({
 
       {/* PROFESSIONAL PROFILE */}
       {isVisible("summary") && (
-        <section style={{ marginTop: p1Gap(14.8) }}>
+        <section style={{ marginTop: p1Gap(isLetter ? 16.1 : 15.8) }}>
           <S14SectionHeading
             title="PROFESSIONAL PROFILE"
             fontScale={p1Scale}
-            marginBottomPt={s14P1Compact < 1 ? +(10.0 * s14P1Compact * 0.65).toFixed(2) : 10.0}
+            marginBottomPt={s14P1Compact < 1 ? +(9.0 * s14P1Compact * 0.65).toFixed(2) : 9.0}
           />
           <InlineEd
             value={profileText}
@@ -1382,18 +1407,28 @@ export function Series14Exact({
 
       {/* PROFESSIONAL EXPERIENCE */}
       {isVisible("experience") && page1Exp.length > 0 && (
-        <section style={{ marginTop: p1Gap(18.1) }}>
+        <section style={{ marginTop: p1Gap(20.35) }}>
           <S14SectionHeading
             title="PROFESSIONAL EXPERIENCE"
             fontScale={p1Scale}
-            marginBottomPt={s14P1Compact < 1 ? +(11.3 * s14P1Compact * 0.65).toFixed(2) : 11.3}
+            marginBottomPt={s14P1Compact < 1 ? +(10.35 * s14P1Compact * 0.65).toFixed(2) : 10.35}
           />
           {page1Exp.map((exp, idx) => (
             <S14ExperienceItem
               key={exp.id || `p1-exp-${idx}`}
               exp={exp}
               fontScale={p1Scale}
-              marginBottomPt={idx === page1Exp.length - 1 ? (is2P ? 0 : (s14P1Compact < 1 ? +(18.1 * s14P1Compact * 0.55).toFixed(2) : 18.1)) : (s14P1Compact < 1 ? +(19.6 * s14P1Compact * 0.55).toFixed(2) : 19.6)}
+              marginBottomPt={
+                idx === page1Exp.length - 1
+                  ? is2P
+                    ? 0
+                    : s14P1Compact < 1
+                    ? +(20.4 * s14P1Compact * 0.55).toFixed(2)
+                    : 20.4
+                  : s14P1Compact < 1
+                  ? +(19.44 * s14P1Compact * 0.55).toFixed(2)
+                  : 19.44
+              }
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx, nextExp)}
             />
@@ -1432,10 +1467,10 @@ export function Series14Exact({
       {!is2P && isCustomS14Doc && isVisible("education") && Array.isArray(c.education) && c.education.length > 0 && (
         <section style={{ marginTop: p1Gap(16) }}>
           <S14SectionHeading
-        title="EDUCATION"
-        fontScale={p1Scale}
-        marginBottomPt={s14P1Compact < 1 ? +(11.3 * s14P1Compact * 0.6).toFixed(2) : 11.3}
-      />
+            title="EDUCATION"
+            fontScale={p1Scale}
+            marginBottomPt={s14P1Compact < 1 ? +(10.0 * s14P1Compact * 0.6).toFixed(2) : 10.0}
+          />
           <div style={{ marginTop: pt(6, fontScale) }}>
             {c.education.map((ed: any, idx: number) => (
               <div
@@ -1463,7 +1498,7 @@ export function Series14Exact({
       )}
 
       {!is2P && isVisible("courses") && coursesList.length > 0 && (
-        <div style={{ marginTop: p1Gap(18.1) }}>
+        <div style={{ marginTop: p1Gap(20.35) }}>
           <S14CoursesSection
             courses={coursesList}
             fontScale={p1Scale}
@@ -1476,7 +1511,7 @@ export function Series14Exact({
   );
 }
 
-// Exact PDF metrics from cover-a4.pdf & cover-letter.pdf
+// Exact PDF metrics from Cover-Letter-A4.pdf & Cover-Letter-Letter.pdf
 export function Series14CoverLetter({
   content,
   style,
@@ -1552,6 +1587,7 @@ export function Series14CoverLetter({
       }}
     >
       <style dangerouslySetInnerHTML={{ __html: S14_FONT_CSS }} />
+      <BulletStylesOnce />
 
       <S14MainHeader
         content={c}
@@ -1567,7 +1603,7 @@ export function Series14CoverLetter({
         style={{
           ...bodyStyle,
           textAlign: "right",
-          marginTop: pt(21.4, fontScale),
+          marginTop: pt(20.6, fontScale),
         }}
       />
 
@@ -1598,8 +1634,11 @@ export function Series14CoverLetter({
         lineHeight={lh}
         fontWeight={400}
         color={S14_COLORS.ink}
-        marginTop={pt(8.5, fontScale)}
-        markerSizePt={10.8 * fontScale}
+        marginTop={pt(8.76, fontScale)}
+        markerSizePt={9.96 * fontScale}
+        ulPaddingLeftPt={29.5}
+        liPaddingLeftPt={6.5}
+        itemGapPt={0.36 * fontScale}
       />
 
       <InlineEd value={c1} editable={editable} multiline onCommit={(v) => patchCL({ s14C1: v })} style={{ ...bodyStyle, marginTop: pt(13.2, fontScale) }} />
@@ -1612,12 +1651,13 @@ export function Series14CoverLetter({
         value={signatureText}
         editable={editable}
         onCommit={(v) => patchCL({ signatureText: v })}
-        className="s14-signature"
         style={{
           marginTop: pt(13.8, fontScale),
           fontFamily: F_SCRIPT,
           fontSize: pt(18.0, fontScale),
-          fontWeight: 700,
+          fontWeight: 400,
+          WebkitTextStroke: `${(0.51 * fontScale).toFixed(2)}pt ${S14_COLORS.ink}`,
+          paintOrder: "stroke fill",
           lineHeight: pt(22.5, fontScale),
           color: S14_COLORS.ink,
         }}
@@ -1640,7 +1680,7 @@ export function Series14CoverLetter({
   );
 }
 
-// Exact PDF metrics from references-a4.pdf & references-letter.pdf (LEFT-ALIGNED)
+// Exact PDF metrics from References-A4.pdf & References-Letter.pdf (LEFT-ALIGNED)
 export function Series14References({
   content,
   style,
@@ -1653,6 +1693,7 @@ export function Series14References({
   onContentChange?: (next: ResumeContent) => void;
 }) {
   const c: any = content || {};
+  const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
   const marginPt = style?.pageMarginMm ? (style.pageMarginMm / 25.4) * 72 : 36;
   const lh = pt(13.92, fontScale);
@@ -1696,8 +1737,8 @@ export function Series14References({
         onPatch={patchRoot}
       />
 
-      <div style={{ marginTop: pt(14.8, fontScale) }}>
-        <S14SectionHeading title="REFERENCES" fontScale={fontScale} marginBottomPt={11.2} />
+      <div style={{ marginTop: pt(isLetter ? 15.1 : 14.8, fontScale) }}>
+        <S14SectionHeading title="REFERENCES" fontScale={fontScale} paddingBottomPt={3.1} marginBottomPt={9.9} />
       </div>
 
       <div
@@ -1705,7 +1746,7 @@ export function Series14References({
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",
-          gap: pt(28.0, fontScale),
+          gap: pt(27.85, fontScale),
         }}
       >
         {refs.map((ref, idx) => (
@@ -1726,7 +1767,7 @@ export function Series14References({
               onCommit={(v) => updateRefAt(idx, { name: v })}
               style={{
                 fontWeight: 700,
-                letterSpacing: pt(1.0, fontScale),
+                wordSpacing: pt(5.5, fontScale),
                 textTransform: "uppercase",
               }}
             />

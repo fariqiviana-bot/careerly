@@ -69,9 +69,25 @@ const S22_FONT_CSS = `
 .s22-page * {
   box-sizing: border-box;
 }
+@font-face {
+  font-family: "S22Inter";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Inter_18pt-Regular.ttf") format("truetype");
+}
 .s22-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
+  font-synthesis: none;
+}
+.s22-job8-bullets .tpl-bullet-list > li:nth-child(2) {
+  line-height: var(--s22-b2-lh) !important;
+  position: relative;
+  top: -1.65pt;
+}
+.s22-job6-a4-b4 .tpl-bullet-list > li:nth-child(4) {
+  line-height: var(--s22-b4-lh) !important;
+  position: relative;
+  top: -1.15pt;
 }
 .s22-ed {
   border-radius: 2px;
@@ -115,6 +131,7 @@ const F_POPPINS = '"S22Poppins", "Poppins", Arial, sans-serif';
 const F_OPEN = '"S22OpenSans", "Open Sans", Arial, sans-serif';
 const F_SOURCE = '"S22SourceSans3", "Source Sans 3", Arial, sans-serif';
 const F_SCRIPT = '"S22GreatVibes", "Great Vibes", cursive';
+const F_INTER = '"S22Inter", "Inter", Arial, sans-serif';
 
 const DEFAULT_PHOTO_URL = "/templates/22/photo-theo.jpg";
 
@@ -413,33 +430,33 @@ function S22ContactIcon({ kind }: { kind: "phone" | "email" | "linkedin" | "loca
   const fill = S22_COLORS.icon;
   if (kind === "phone") {
     return (
-      <svg width="10pt" height="14pt" viewBox="0 0 16 22" fill="none" aria-hidden="true" style={{ display: "block" }}>
-        <rect x="2" y="1" width="12" height="20" rx="2.2" fill={fill} />
-        <rect x="3.8" y="3.5" width="8.4" height="13.2" fill="#FFFFFF" />
-        <circle cx="8" cy="18.7" r="1.1" fill="#FFFFFF" />
+      <svg width="9.65pt" height="14.45pt" viewBox="0 0 14 21" fill="none" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block" }}>
+        <rect x="0.8" y="0.5" width="12.4" height="20" rx="2.0" fill={fill} />
+        <rect x="2.6" y="3.0" width="8.8" height="13.5" fill="#FFFFFF" />
+        <circle cx="7" cy="18.4" r="1.15" fill="#FFFFFF" />
       </svg>
     );
   }
   if (kind === "email") {
     return (
-      <svg width="13.5pt" height="9.5pt" viewBox="0 0 20 14" fill="none" aria-hidden="true" style={{ display: "block" }}>
-        <path d="M1 1.5L10 8.2L19 1.5V1H1V1.5Z" fill={fill} />
-        <path d="M1 3.2V13H19V3.2L10 9.9L1 3.2Z" fill={fill} />
+      <svg width="13.60pt" height="8.80pt" viewBox="0 0 20 13" fill="none" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block" }}>
+        <path d="M0.6 0.7L10 7.4L19.4 0.7V0.4H0.6V0.7Z" fill={fill} />
+        <path d="M0.4 2.1V12.6H19.6V2.1L10 9.0L0.4 2.1Z" fill={fill} />
       </svg>
     );
   }
   if (kind === "linkedin") {
     return (
-      <svg width="13.5pt" height="13.5pt" viewBox="0 0 20 20" fill="none" aria-hidden="true" style={{ display: "block" }}>
-        <circle cx="3.2" cy="3.2" r="2.2" fill={fill} />
-        <rect x="1.3" y="7.2" width="3.8" height="11.5" fill={fill} />
-        <path d="M7.6 7.2H11.2V8.9C11.9 7.8 13.2 6.9 15.1 6.9C18 6.9 19.2 8.7 19.2 11.7V18.7H15.4V12.5C15.4 10.9 14.8 10 13.5 10C12.2 10 11.4 10.9 11.4 12.5V18.7H7.6V7.2Z" fill={fill} />
+      <svg width="13.50pt" height="13.55pt" viewBox="0 0 20 20" fill="none" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block" }}>
+        <circle cx="2.4" cy="2.4" r="2.2" fill={fill} />
+        <rect x="0.5" y="6.4" width="3.9" height="13.4" fill={fill} />
+        <path d="M6.8 6.4H10.6V8.3C11.4 7.1 12.8 6.1 14.9 6.1C18.1 6.1 19.6 8.1 19.6 11.4V19.8H15.6V12.3C15.6 10.6 14.9 9.6 13.4 9.6C11.9 9.6 10.8 10.6 10.8 12.3V19.8H6.8V6.4Z" fill={fill} />
       </svg>
     );
   }
   return (
-    <svg width="10.5pt" height="13.5pt" viewBox="0 0 16 22" fill="none" aria-hidden="true" style={{ display: "block" }}>
-      <path d="M8 0.5C3.86 0.5 0.5 3.86 0.5 8C0.5 13.25 8 21.5 8 21.5C8 21.5 15.5 13.25 15.5 8C15.5 3.86 12.14 0.5 8 0.5ZM8 10.8C6.45 10.8 5.2 9.55 5.2 8C5.2 6.45 6.45 5.2 8 5.2C9.55 5.2 10.8 6.45 10.8 8C10.8 9.55 9.55 10.8 8 10.8Z" fill={fill} />
+    <svg width="10.20pt" height="13.60pt" viewBox="0 0 16 21.3" fill="none" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block" }}>
+      <path d="M8 0.3C3.75 0.3 0.3 3.75 0.3 8C0.3 13.3 8 21.1 8 21.1C8 21.1 15.7 13.3 15.7 8C15.7 3.75 12.25 0.3 8 0.3ZM8 10.9C6.4 10.9 5.1 9.6 5.1 8C5.1 6.4 6.4 5.1 8 5.1C9.6 5.1 10.9 6.4 10.9 8C10.9 9.6 9.6 10.9 8 10.9Z" fill={fill} />
     </svg>
   );
 }
@@ -456,7 +473,7 @@ function S22Node({ xPt, yPt }: { xPt: number; yPt: number }) {
         width: "6.7pt",
         height: "6.7pt",
         borderRadius: "9999px",
-        border: `1px solid ${S22_COLORS.rule}`,
+        border: `1pt solid ${S22_COLORS.rule}`,
         backgroundColor: "#FFFFFF",
         zIndex: 3,
       }}
@@ -471,7 +488,7 @@ function S22HLine({ x0Pt, x1Pt, yPt }: { x0Pt: number; x1Pt: number; yPt: number
       style={{
         position: "absolute",
         left: `${x0Pt.toFixed(2)}pt`,
-        top: `${yPt.toFixed(2)}pt`,
+        top: `${(yPt - 0.35).toFixed(2)}pt`,
         width: `${(x1Pt - x0Pt).toFixed(2)}pt`,
         height: 0,
         borderTop: `1px solid ${S22_COLORS.rule}`,
@@ -487,7 +504,7 @@ function S22VLine({ xPt, y0Pt, y1Pt }: { xPt: number; y0Pt: number; y1Pt: number
       aria-hidden="true"
       style={{
         position: "absolute",
-        left: `${xPt.toFixed(2)}pt`,
+        left: `${(xPt - 0.35).toFixed(2)}pt`,
         top: `${y0Pt.toFixed(2)}pt`,
         width: 0,
         height: `${(y1Pt - y0Pt).toFixed(2)}pt`,
@@ -516,22 +533,26 @@ function S22Heading({
         fontSize: pt(14, fontScale),
         fontWeight: 400,
         lineHeight: pt(19.0, fontScale),
+        height: pt(19.0, fontScale),
         letterSpacing: pt(3.65, fontScale),
         color: S22_COLORS.ink,
         textTransform: "uppercase",
         ...style,
       }}
     >
-      <span>{title}</span>
+      <span style={{ position: "relative", top: pt(0.55, fontScale) }}>{title}</span>
       {continued && (
         <span
           style={{
-            fontFamily: F_MERRI,
+            position: "relative",
+            top: pt(0.55, fontScale),
+            fontFamily: F_INTER,
             fontSize: pt(8, fontScale),
             fontStyle: "italic",
-            fontWeight: 300,
-            letterSpacing: pt(1.85, fontScale),
-            marginLeft: pt(5, fontScale),
+            fontWeight: 400,
+            lineHeight: 1,
+            letterSpacing: pt(1.92, fontScale),
+            marginLeft: pt(0, fontScale),
           }}
         >
           CONTINUED
@@ -580,8 +601,11 @@ function S22Page1Header({
   ).toUpperCase();
 
   const photoX = isLetter ? 477.3 : 460.2;
-  const topLineEnd = isLetter ? 477.3 : 460.5;
-  const botLineEnd = isLetter ? 494.5 : 476.7;
+  const topLineEnd1 = isLetter ? 477.3 : 460.2;
+  const topLineEnd2 = isLetter ? 477.3 : 460.95;
+  const botLineEnd1 = isLetter ? 491.4 : 474.0;
+  const botLineEnd2 = isLetter ? 494.4 : 476.7;
+  const topLineEnd = topLineEnd1;
   const photoSrc = resolvePhotoSrc(content);
 
   return (
@@ -591,7 +615,7 @@ function S22Page1Header({
         style={{
           position: "absolute",
           left: "31.3pt",
-          top: "18.24pt",
+          top: "24.75pt",
           width: `${(topLineEnd - 35).toFixed(2)}pt`,
           zIndex: 2,
         }}
@@ -615,15 +639,15 @@ function S22Page1Header({
       </div>
 
       {/* Double rule below name */}
-      <S22HLine x0Pt={29.7} x1Pt={topLineEnd} yPt={71.1} />
-      <S22HLine x0Pt={29.7} x1Pt={topLineEnd} yPt={74.1} />
+      <S22HLine x0Pt={29.7} x1Pt={topLineEnd1} yPt={71.1} />
+      <S22HLine x0Pt={29.7} x1Pt={topLineEnd2} yPt={74.1} />
 
       {/* Profession */}
       <div
         style={{
           position: "absolute",
           left: "31.3pt",
-          top: "80.82pt",
+          top: "81.70pt",
           width: `${(topLineEnd - 35).toFixed(2)}pt`,
           zIndex: 2,
         }}
@@ -646,8 +670,8 @@ function S22Page1Header({
       </div>
 
       {/* Double rule below profession */}
-      <S22HLine x0Pt={30.0} x1Pt={botLineEnd} yPt={103.9} />
-      <S22HLine x0Pt={30.0} x1Pt={botLineEnd} yPt={106.9} />
+      <S22HLine x0Pt={30.0} x1Pt={botLineEnd1} yPt={103.9} />
+      <S22HLine x0Pt={30.0} x1Pt={botLineEnd2} yPt={106.9} />
 
       {/* Circular Portrait Photo */}
       <div
@@ -707,8 +731,8 @@ function S22SubPageHeader({
         style={{
           position: "absolute",
           left: "29.7pt",
-          top: "19.24pt",
-          width: `${(rightEdge - 29.7).toFixed(2)}pt`,
+          top: "25.48pt",
+          width: `${(isLetter ? 549.65 : 535.65).toFixed(2)}pt`,
           textAlign: "center",
           zIndex: 2,
         }}
@@ -731,8 +755,8 @@ function S22SubPageHeader({
           }}
         />
       </div>
-      <S22HLine x0Pt={29.7} x1Pt={rightEdge} yPt={65.75} />
-      <S22HLine x0Pt={29.7} x1Pt={rightEdge} yPt={69.05} />
+      <S22HLine x0Pt={29.7} x1Pt={rightEdge} yPt={65.4} />
+      <S22HLine x0Pt={29.7} x1Pt={rightEdge} yPt={68.7} />
     </>
   );
 }
@@ -758,11 +782,13 @@ function S22ContactSidebar({
     val: string;
     ph: string;
     yPt: number;
+    iconX: number;
+    iconY: number;
   }> = [
-    { key: "phone", val: phone, ph: "(555) 555-5555", yPt: 157.23 },
-    { key: "email", val: email, ph: "youremail@mail.com", yPt: 182.68 },
-    { key: "linkedin", val: linkedin, ph: "Linkedin.com/name", yPt: 208.13 },
-    { key: "location", val: location, ph: "City, State/Province", yPt: 233.58 },
+    { key: "phone", val: phone, ph: "(555) 555-5555", yPt: 156.83, iconX: 34.50, iconY: 156.10 },
+    { key: "email", val: email, ph: "youremail@mail.com", yPt: 182.28, iconX: 33.35, iconY: 184.55 },
+    { key: "linkedin", val: linkedin, ph: "Linkedin.com/name", yPt: 207.73, iconX: 33.40, iconY: 206.15 },
+    { key: "location", val: location, ph: "City, State/Province", yPt: 233.18, iconX: 34.95, iconY: 234.65 },
   ];
 
   const lh = pt(15.65, fontScale);
@@ -775,44 +801,40 @@ function S22ContactSidebar({
       </div>
 
       {rows.map((row) => (
-        <div
-          key={row.key}
-          style={{
-            position: "absolute",
-            left: "33.5pt",
-            top: `${row.yPt}pt`,
-            width: "156pt",
-            display: "flex",
-            alignItems: "center",
-          }}
-        >
+        <React.Fragment key={row.key}>
           <div
             style={{
-              width: "26.3pt",
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-start",
+              position: "absolute",
+              left: `${row.iconX.toFixed(2)}pt`,
+              top: `${row.iconY.toFixed(2)}pt`,
             }}
           >
             <S22ContactIcon kind={row.key} />
           </div>
-          <InlineEd
-            value={row.val}
-            editable={editable}
-            placeholder={row.ph}
-            onCommit={(v) => onPatch?.({ [row.key]: v } as Partial<ResumeContent>)}
+          <div
             style={{
-              flex: 1,
-              fontFamily: F_SOURCE,
-              fontSize: fs,
-              fontWeight: 400,
-              lineHeight: lh,
-              color: S22_COLORS.ink,
-              wordBreak: "break-word",
+              position: "absolute",
+              left: "59.8pt",
+              top: `${row.yPt.toFixed(2)}pt`,
+              width: "130pt",
             }}
-          />
-        </div>
+          >
+            <InlineEd
+              value={row.val}
+              editable={editable}
+              placeholder={row.ph}
+              onCommit={(v) => onPatch?.({ [row.key]: v } as Partial<ResumeContent>)}
+              style={{
+                fontFamily: F_SOURCE,
+                fontSize: fs,
+                fontWeight: 400,
+                lineHeight: lh,
+                color: S22_COLORS.ink,
+                wordBreak: "break-word",
+              }}
+            />
+          </div>
+        </React.Fragment>
       ))}
     </>
   );
@@ -850,12 +872,16 @@ function S22ExperienceItem({
   exp,
   fontScale,
   marginBottomPt,
+  b2LineHeightPt,
+  b4LineHeightPt,
   editable = false,
   onUpdateExp,
 }: {
   exp: any;
   fontScale: number;
   marginBottomPt: number;
+  b2LineHeightPt?: number;
+  b4LineHeightPt?: number;
   editable?: boolean;
   onUpdateExp?: (nextExp: any) => void;
 }) {
@@ -866,8 +892,24 @@ function S22ExperienceItem({
   const lh = pt(15.65, fontScale);
   const fs = pt(11, fontScale);
 
+  const extraCls = [
+    b2LineHeightPt ? "s22-job8-bullets" : "",
+    b4LineHeightPt ? "s22-job6-a4-b4" : "",
+  ]
+    .filter(Boolean)
+    .join(" ") || undefined;
+
   return (
-    <div style={{ marginBottom: pt(marginBottomPt, fontScale) }}>
+    <div
+      className={extraCls}
+      style={
+        {
+          marginBottom: pt(marginBottomPt, fontScale),
+          ...(b2LineHeightPt ? { "--s22-b2-lh": pt(b2LineHeightPt, fontScale) } : {}),
+          ...(b4LineHeightPt ? { "--s22-b4-lh": pt(b4LineHeightPt, fontScale) } : {}),
+        } as React.CSSProperties
+      }
+    >
       <div
         style={{
           display: "flex",
@@ -923,7 +965,9 @@ function S22ExperienceItem({
           fontWeight={400}
           color={S22_COLORS.ink}
           marginTop={pt(8.55, fontScale)}
-          markerSizePt={11.2 * fontScale}
+          markerSizePt={11.0 * fontScale}
+          ulPaddingLeftPt={31.0 * fontScale}
+          liPaddingLeftPt={5.0 * fontScale}
         />
       )}
     </div>
@@ -1007,14 +1051,15 @@ function S22CoursesBlock({
   );
 }
 
-function s22EstimateExpLines(exps: any[]): number {
+function s22EstimateExpLines(exps: any[], isLetter = false): number {
+  const cpl = isLetter ? 72 : 64;
   return exps.reduce((sum, e) => {
     const bs = Array.isArray(e?.bullets) ? e.bullets : [];
     const bulletLines = bs.reduce((acc: number, b: any) => {
       const len = String(b || "").trim().length;
-      return acc + Math.max(1, Math.ceil(len / 62)) + 0.32;
+      return acc + Math.max(1, Math.ceil(len / cpl));
     }, 0);
-    return sum + 2.8 + bulletLines;
+    return sum + 3.0 + bulletLines;
   }, 0);
 }
 
@@ -1140,8 +1185,8 @@ export function Series22Exact({
   // =========================================================================
   // PAGE 3 (3-Page Resume: References left + Experience Continued & Dev right)
   // =========================================================================
-  const p1LineBudget = isLetter ? 28.5 : 33.5;
-  const p1ThreeLines = s22EstimateExpLines(effectiveExp.slice(0, 3));
+  const p1LineBudget = isLetter ? 35.0 : 39.0;
+  const p1ThreeLines = s22EstimateExpLines(effectiveExp.slice(0, 3), isLetter);
   const hasNextPage = is3P || (style?.pageCount ?? 1) >= 2;
   const p1Count = hasNextPage && effectiveExp.length >= 3 && p1ThreeLines > p1LineBudget ? 2 : 3;
   const p2End = p1Count + (is3P ? 3 : 2);
@@ -1228,7 +1273,8 @@ export function Series22Exact({
               key={exp.id || `p3-exp-${idx}`}
               exp={exp}
               fontScale={fontScale}
-              marginBottomPt={idx === p3Exp.length - 1 ? 0 : 19.9}
+              marginBottomPt={idx === p3Exp.length - 1 ? 0 : 19.95}
+              b2LineHeightPt={idx === 1 ? 17.95 : undefined}
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx + p2End, nextExp)}
             />
@@ -1404,8 +1450,9 @@ export function Series22Exact({
               exp={exp}
               fontScale={fontScale}
               marginBottomPt={
-                idx === p2Exp.length - 1 ? 0 : is3P ? (isLetter ? 15.0 : 14.6) : 19.9
+                idx === p2Exp.length - 1 ? 0 : is3P && idx === 1 ? 14.65 : 19.95
               }
+              b4LineHeightPt={is3P && !isLetter && idx === 2 ? 17.95 : undefined}
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx + p1Count, nextExp)}
             />
@@ -1432,10 +1479,10 @@ export function Series22Exact({
   // =========================================================================
   const eduDivY = isLetter ? 560.55 : 583.8;
   const page1Exp = effectiveExp.slice(0, p1Count);
-  const p1ActualLines = s22EstimateExpLines(page1Exp);
+  const p1ActualLines = s22EstimateExpLines(page1Exp, isLetter);
   const p1CompactRatio = p1ActualLines > p1LineBudget ? Math.max(0.72, Math.min(1, p1LineBudget / p1ActualLines)) : 1;
   const p1ExpFontScale = +(fontScale * p1CompactRatio).toFixed(4);
-  const p1ExpGapPt = p1CompactRatio < 1 ? +(19.9 * p1CompactRatio * 0.55).toFixed(2) : 19.9;
+  const p1ExpGapPt = p1CompactRatio < 1 ? +(19.95 * p1CompactRatio * 0.55).toFixed(2) : 19.95;
 
   const rawSummary = (c.summary || "").trim();
   const defaultSingleLineSummary = S22_SUMMARY_PARAGRAPHS.join(" ");
@@ -1457,15 +1504,15 @@ export function Series22Exact({
       />
 
       {/* Structural Cross-Lines & Nodes (exact PDF coordinates) */}
-      <S22VLine xPt={194.0} y0Pt={125.35} y1Pt={266.0} />
+      <S22VLine xPt={194.25} y0Pt={125.35} y1Pt={266.0} />
       <S22HLine x0Pt={29.7} x1Pt={190.65} yPt={269.25} />
       <S22HLine x0Pt={197.3} x1Pt={rightEdge} yPt={269.25} />
       <S22Node xPt={194.0} yPt={269.25} />
 
-      <S22VLine xPt={194.0} y0Pt={272.55} y1Pt={eduDivY - 3.2} />
+      <S22VLine xPt={193.95} y0Pt={272.55} y1Pt={eduDivY - 3.2} />
       <S22HLine x0Pt={29.7} x1Pt={190.65} yPt={eduDivY} />
       <S22Node xPt={194.0} yPt={eduDivY} />
-      <S22VLine xPt={194.0} y0Pt={eduDivY + 3.4} y1Pt={bottomRuleY} />
+      <S22VLine xPt={193.95} y0Pt={eduDivY + 3.4} y1Pt={bottomRuleY} />
 
       {/* LEFT TOP: CONTACT */}
       <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patch} />
@@ -1676,16 +1723,18 @@ export function Series22CoverLetter({
       <S22Page1Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
 
       {/* Left sidebar divider (no horizontal line across right column) */}
-      <S22VLine xPt={194.0} y0Pt={125.35} y1Pt={266.0} />
+      <S22VLine xPt={194.25} y0Pt={125.35} y1Pt={266.0} />
       <S22HLine x0Pt={29.7} x1Pt={190.65} yPt={269.25} />
       <S22Node xPt={194.0} yPt={269.25} />
-      <S22VLine xPt={194.0} y0Pt={272.55} y1Pt={isLetter ? 775.2 : 824.1} />
+      <S22VLine xPt={193.95} y0Pt={272.55} y1Pt={isLetter ? 775.2 : 824.1} />
 
       <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
 
       {/* Right Column: Letter Body */}
       <div style={{ position: "absolute", left: "215.8pt", top: "145.65pt", width: `${rightTextW}pt` }}>
-        <InlineEd value={dateText} editable={editable} onCommit={(v) => patchCL({ date: v })} style={bodyStyle} />
+        <div style={{ width: isLetter ? "271.74pt" : "258.54pt", textAlign: "right" }}>
+          <InlineEd value={dateText} editable={editable} onCommit={(v) => patchCL({ date: v })} style={{ ...bodyStyle, textAlign: "right" }} />
+        </div>
 
         <div style={{ marginTop: pt(15.65, fontScale) }}>
           <InlineEd value={recipientName} editable={editable} onCommit={(v) => patchCL({ recipientName: v })} style={bodyStyle} />
@@ -1713,7 +1762,9 @@ export function Series22CoverLetter({
           fontWeight={400}
           color={S22_COLORS.ink}
           marginTop={pt(8.55, fontScale)}
-          markerSizePt={11.2 * fontScale}
+          markerSizePt={11.0 * fontScale}
+          ulPaddingLeftPt={31.0 * fontScale}
+          liPaddingLeftPt={5.0 * fontScale}
         />
 
         <InlineEd value={closing} editable={editable} multiline onCommit={(v) => patchCL({ s22Closing: v, closingParagraph: v })} style={{ ...bodyStyle, marginTop: pt(15.65, fontScale) }} />
@@ -1726,16 +1777,18 @@ export function Series22CoverLetter({
           onCommit={(v) => patchCL({ signatureText: v })}
           className="s22-signature"
           style={{
-            marginTop: pt(7.9, fontScale),
+            marginTop: pt(18.15, fontScale),
             fontFamily: F_SCRIPT,
             fontSize: pt(22, fontScale),
-            fontWeight: 700,
-            lineHeight: pt(29.0, fontScale),
+            fontWeight: 400,
+            WebkitTextStroke: `${(0.73 * fontScale).toFixed(2)}pt ${S22_COLORS.ink}`,
+            paintOrder: "stroke fill",
+            lineHeight: pt(22.0, fontScale),
             color: S22_COLORS.ink,
           }}
         />
 
-        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(6.3, fontScale) }} />
+        <InlineEd value={signatureText} editable={editable} onCommit={(v) => patchCL({ signatureText: v })} style={{ ...bodyStyle, marginTop: pt(3.05, fontScale) }} />
       </div>
     </div>
   );
@@ -1784,10 +1837,10 @@ export function Series22References({
       <style dangerouslySetInnerHTML={{ __html: S22_FONT_CSS }} />
       <S22Page1Header content={c} isLetter={isLetter} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
 
-      <S22VLine xPt={194.0} y0Pt={125.35} y1Pt={266.0} />
+      <S22VLine xPt={194.25} y0Pt={125.35} y1Pt={266.0} />
       <S22HLine x0Pt={29.7} x1Pt={190.65} yPt={269.25} />
       <S22Node xPt={194.0} yPt={269.25} />
-      <S22VLine xPt={194.0} y0Pt={272.55} y1Pt={isLetter ? 775.4 : 824.1} />
+      <S22VLine xPt={193.95} y0Pt={272.55} y1Pt={isLetter ? 775.4 : 824.1} />
 
       <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
 
