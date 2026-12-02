@@ -49,14 +49,14 @@ const S24_FONT_CSS = `
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/Inter/Inter-400-normal.ttf") format("truetype");
+  src: url("/fonts/Inter_18pt-Regular.ttf") format("truetype");
 }
 @font-face {
   font-family: "S24Inter";
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url("/fonts/Inter/Inter-700-normal.ttf") format("truetype");
+  src: url("/fonts/Inter_18pt-Bold.ttf") format("truetype");
 }
 @font-face {
   font-family: "S24LibreBaskerville";
@@ -77,8 +77,7 @@ const S24_FONT_CSS = `
   box-sizing: border-box;
 }
 .s24-signature {
-  font-synthesis: weight !important;
-  font-synthesis-weight: auto !important;
+  font-synthesis: none;
 }
 .s24-ed {
   border-radius: 2px;
@@ -468,6 +467,8 @@ function S24Heading({
   return (
     <div
       style={{
+        position: "relative",
+        top: pt(-1.5, fontScale),
         fontFamily: F_ROBOTO,
         fontSize: pt(12.96, fontScale),
         fontWeight: 400,
@@ -485,10 +486,10 @@ function S24Heading({
               style={{
                 fontFamily: F_BASK,
                 fontSize: pt(6.0, fontScale),
-                fontStyle: "italic",
+                fontStyle: "normal",
                 fontWeight: 400,
-                letterSpacing: pt(1.5, fontScale),
-                marginLeft: pt(4.5, fontScale),
+                letterSpacing: pt(2.45, fontScale),
+                marginLeft: pt(3.2, fontScale),
               }}
             >
               CONTINUED
@@ -701,8 +702,8 @@ function S24SubPageHeader({
       <div
         style={{
           position: "absolute",
-          left: "27.3pt",
-          top: "28.54pt",
+          left: "26.6pt",
+          top: "27.8pt",
           width: `${(rightEdge - 27.3).toFixed(2)}pt`,
           textAlign: "center",
           zIndex: 2,
@@ -719,7 +720,7 @@ function S24SubPageHeader({
             fontWeight: 400,
             lineHeight: pt(24.0, fontScale),
             letterSpacing: pt(4.5, fontScale),
-            paddingLeft: pt(4.5, fontScale),
+            paddingLeft: "0pt",
             color: S24_COLORS.ink,
             textTransform: "uppercase",
             textAlign: "center",
@@ -765,6 +766,7 @@ function S24ExperienceItem({
   fontScale,
   marginBottomPt,
   bulletDiamPt = 3.35,
+  itemGapPt = 0,
   editable = false,
   onUpdateExp,
 }: {
@@ -772,6 +774,7 @@ function S24ExperienceItem({
   fontScale: number;
   marginBottomPt: number;
   bulletDiamPt?: number;
+  itemGapPt?: number;
   editable?: boolean;
   onUpdateExp?: (nextExp: any) => void;
 }) {
@@ -785,7 +788,7 @@ function S24ExperienceItem({
     ""
   ).trim();
   const bullets = normalizeBullets(exp);
-  const lh = pt(13.2, fontScale);
+  const lh = pt(13.22, fontScale);
   const fs = pt(9.48, fontScale);
 
   return (
@@ -870,8 +873,11 @@ function S24ExperienceItem({
           lineHeight={lh}
           fontWeight={400}
           color={S24_COLORS.ink}
-          marginTop={pt(8.4, fontScale)}
+          marginTop={pt(8.65, fontScale)}
           markerSizePt={9.8 * fontScale}
+          ulPaddingLeftPt={31.0 * fontScale}
+          liPaddingLeftPt={5.0 * fontScale}
+          itemGapPt={itemGapPt * fontScale}
         />
       )}
     </div>
@@ -889,7 +895,7 @@ function S24CoursesBlock({
   editable: boolean;
   onPatchCourses: (next: any[]) => void;
 }) {
-  const lh = pt(13.2, fontScale);
+  const lh = pt(13.22, fontScale);
   const fs = pt(9.48, fontScale);
 
   return (
@@ -958,14 +964,17 @@ function splitCertName(name: string): [string, string] {
   return [s, ""];
 }
 
-function s24EstimateExpLines(exps: any[]): number {
+function s24EstimateExpLines(exps: any[], isLetter = false): number {
+  const cpl = isLetter ? 76 : 68;
   return exps.reduce((sum, e) => {
     const bs = Array.isArray(e?.bullets) ? e.bullets : [];
+    const ov = String(e?.summaryParagraph || e?.overview || "").trim();
+    const ovLines = ov ? Math.ceil(ov.length / cpl) + 0.65 : 0;
     const bulletLines = bs.reduce((acc: number, b: any) => {
       const len = String(b || "").trim().length;
-      return acc + Math.max(1, Math.ceil(len / 62)) + 0.32;
+      return acc + Math.max(1, Math.ceil(len / cpl));
     }, 0);
-    return sum + 2.8 + bulletLines;
+    return sum + 2.6 + ovLines + bulletLines;
   }, 0);
 }
 
@@ -990,8 +999,8 @@ export function Series24Exact({
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
   const rightEdge = isLetter ? 584.4 : 567.9;
-  const rightTextW = rightEdge - 217.49;
-  const lh = pt(13.2, fontScale);
+  const rightTextW = (isLetter ? 584.75 : 567.9) - 217.49;
+  const lh = pt(13.22, fontScale);
   const fs = pt(9.48, fontScale);
 
   const isVisible = (id: string) => {
@@ -1080,8 +1089,8 @@ export function Series24Exact({
   // =========================================================================
   // PAGE 3 (3-Page Resume: Achievements & Volunteer left | Jobs 7-8 & Dev right)
   // =========================================================================
-  const p1LineBudget = isLetter ? 31 : 36;
-  const p1ThreeLines = s24EstimateExpLines(effectiveExp.slice(0, 3));
+  const p1LineBudget = isLetter ? 36.5 : 41.5;
+  const p1ThreeLines = s24EstimateExpLines(effectiveExp.slice(0, 3), isLetter);
   const hasNextPage = is3P || (style?.pageCount ?? 1) >= 2;
   const p1Count = hasNextPage && effectiveExp.length >= 3 && p1ThreeLines > p1LineBudget ? 2 : 3;
   const p2End = p1Count + (is3P ? 3 : 2);
@@ -1127,7 +1136,7 @@ export function Series24Exact({
             <div
               key={aw.id || idx}
               style={{
-                marginTop: idx === 0 ? "0pt" : pt(showSkillsBelowCertsOnPage1 ? 5.5 : 8.4, fontScale),
+                marginTop: idx === 0 ? "0pt" : pt(8.4, fontScale),
                 fontFamily: F_INTER,
                 fontSize: fs,
                 lineHeight: lh,
@@ -1224,8 +1233,9 @@ export function Series24Exact({
               key={exp.id || `p3-exp-${idx}`}
               exp={exp}
               fontScale={fontScale}
-              marginBottomPt={idx === p3Exp.length - 1 ? 0 : 19.4}
+              marginBottomPt={idx === p3Exp.length - 1 ? 0 : 19.55}
               bulletDiamPt={3.35}
+              itemGapPt={0.40}
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx + p2End, nextExp)}
             />
@@ -1261,6 +1271,36 @@ export function Series24Exact({
     const devRuleY = isLetter ? 583.15 : 632.75;
     const p2Exp = effectiveExp.slice(p1Count, p2End);
 
+    // Anti-overlap dynamic spacing for Page 2 left column (preserves exact 12.05pt/8.4pt on defaults)
+    const expAvailH = (skillsHeadY - 12) - 138.1;
+    const expEstLines = expertiseList.reduce((acc, it) => acc + Math.max(1, Math.ceil((it || "").length / 28)), 0);
+    const expItemGapPt =
+      expertiseList.length <= 1
+        ? 0
+        : Math.max(2.5, Math.min(12.05, +((expAvailH - expEstLines * 13.22 * fontScale) / (expertiseList.length - 1) / fontScale).toFixed(2)));
+    const expScale =
+      expEstLines * 13.22 * fontScale + Math.max(0, expertiseList.length - 1) * 2.5 * fontScale > expAvailH
+        ? Math.max(0.74, +(expAvailH / (expEstLines * 13.22 + Math.max(0, expertiseList.length - 1) * 2.5)).toFixed(3))
+        : fontScale;
+
+    const skillsAvailH = (affHeadY - 12) - (skillsRuleY + 11.14);
+    const skillsEstLines = skillsList.reduce((acc, it) => acc + Math.max(1, Math.ceil((it || "").length / 28)), 0);
+    const skillsItemGapPt =
+      skillsList.length <= 1
+        ? 0
+        : Math.max(2.5, Math.min(12.05, +((skillsAvailH - skillsEstLines * 13.22 * fontScale) / (skillsList.length - 1) / fontScale).toFixed(2)));
+    const skillsScale =
+      skillsEstLines * 13.22 * fontScale + Math.max(0, skillsList.length - 1) * 2.5 * fontScale > skillsAvailH
+        ? Math.max(0.74, +(skillsAvailH / (skillsEstLines * 13.22 + Math.max(0, skillsList.length - 1) * 2.5)).toFixed(3))
+        : fontScale;
+
+    const affAvailH = (isLetter ? 776 : 826) - (affRuleY + 11.4);
+    const affEstLines = affiliationsList.length * 2;
+    const affItemGapPt =
+      affiliationsList.length <= 1
+        ? 0
+        : Math.max(3.0, Math.min(8.4, +((affAvailH - affEstLines * 13.22 * fontScale) / (affiliationsList.length - 1) / fontScale).toFixed(2)));
+
     return (
       <div className="s24-page" style={{ width: "100%", height: "100%", fontFamily: F_INTER }}>
         <style dangerouslySetInnerHTML={{ __html: S24_FONT_CSS }} />
@@ -1290,10 +1330,10 @@ export function Series24Exact({
               }}
               style={{
                 fontFamily: F_INTER,
-                fontSize: fs,
+                fontSize: pt(9.48, expScale),
                 fontWeight: 400,
-                lineHeight: lh,
-                marginTop: idx === 0 ? "0pt" : pt(12.05, fontScale),
+                lineHeight: pt(13.22, expScale),
+                marginTop: idx === 0 ? "0pt" : pt(expItemGapPt, expScale),
                 color: S24_COLORS.ink,
               }}
             />
@@ -1316,10 +1356,10 @@ export function Series24Exact({
               }}
               style={{
                 fontFamily: F_INTER,
-                fontSize: fs,
+                fontSize: pt(9.48, skillsScale),
                 fontWeight: 400,
-                lineHeight: lh,
-                marginTop: idx === 0 ? "0pt" : pt(12.05, fontScale),
+                lineHeight: pt(13.22, skillsScale),
+                marginTop: idx === 0 ? "0pt" : pt(skillsItemGapPt, skillsScale),
                 color: S24_COLORS.ink,
               }}
             />
@@ -1335,7 +1375,7 @@ export function Series24Exact({
             <div
               key={aff.id || idx}
               style={{
-                marginTop: idx === 0 ? "0pt" : pt(8.4, fontScale),
+                marginTop: idx === 0 ? "0pt" : pt(affItemGapPt, fontScale),
                 fontFamily: F_INTER,
                 fontSize: fs,
                 lineHeight: lh,
@@ -1372,8 +1412,9 @@ export function Series24Exact({
               key={exp.id || `p2-exp-${idx}`}
               exp={exp}
               fontScale={fontScale}
-              marginBottomPt={idx === p2Exp.length - 1 ? 0 : 19.4}
+              marginBottomPt={idx === p2Exp.length - 1 ? 0 : 19.55}
               bulletDiamPt={3.35}
+              itemGapPt={0.40}
               editable={editable}
               onUpdateExp={(nextExp) => updateExperienceAt(idx + p1Count, nextExp)}
             />
@@ -1406,7 +1447,7 @@ export function Series24Exact({
   const certHeadY = isLetter ? 406.72 : 421.7;
   const certRuleY = isLetter ? 448.16 : 463.21;
   const page1Exp = effectiveExp.slice(0, p1Count);
-  const p1ActualLines = s24EstimateExpLines(page1Exp);
+  const p1ActualLines = s24EstimateExpLines(page1Exp, isLetter);
   const p1CompactRatio = p1ActualLines > p1LineBudget ? Math.max(0.72, Math.min(1, p1LineBudget / p1ActualLines)) : 1;
   const p1ExpFontScale = +(fontScale * p1CompactRatio).toFixed(4);
   const p1ExpGapPt = p1CompactRatio < 1 ? +(19.4 * p1CompactRatio * 0.55).toFixed(2) : 19.4;
@@ -1422,30 +1463,24 @@ export function Series24Exact({
           { id: "ed3", degree: "Continuing Education:", school: "Patient Assessment", date: "Graduation Date" },
         ];
 
-  const hasUserCerts = Array.isArray(c.certifications) && c.certifications.length > 0;
-  const page1SkillsList: string[] =
-    Array.isArray(c.professionalSkills) && c.professionalSkills.length > 0
-      ? c.professionalSkills
-      : Array.isArray((c as any).skills) && (c as any).skills.length > 0
-      ? (c as any).skills
-      : [];
-  const showSkillsOnPage1 = !hasUserCerts && page1SkillsList.length > 0;
-  const isUntouchedS24Sample =
-    (c.fullName || "").trim().toLowerCase() === "florence nightingale" &&
-    page1SkillsList.length === 8 &&
-    page1SkillsList[0] === "Clinical Judgment";
-  const showSkillsBelowCertsOnPage1 =
-    !is2P && !is3P && hasUserCerts && page1SkillsList.length > 0 && !isUntouchedS24Sample;
+  const isCustomUserDoc =
+    Boolean((c.fullName || "").trim()) &&
+    (c.fullName || "").trim().toLowerCase() !== "florence nightingale";
+  const hasExplicitEmptyCerts =
+    isCustomUserDoc && Array.isArray(c.certifications) && c.certifications.length === 0;
 
   const certsList: any[] =
     Array.isArray(c.certifications) && c.certifications.length > 0
       ? c.certifications
+      : hasExplicitEmptyCerts
+      ? []
       : [
           { id: "c1", name: "BLS \u2013 Basic Life Support", issuer: "American Heart Association", date: "Expires July 2030" },
           { id: "c2", name: "ACLS \u2013 Advanced Cardiac Life Support", issuer: "American Heart Association", date: "Expires May 2029" },
           { id: "c3", name: "RN \u2013 Registered Nurse", issuer: "New York City", date: "Expires April 2032", licenseNumber: "License #222222" },
           { id: "c4", name: "CCRN \u2013 Certified Critical Care Nurse", issuer: "American Association of Critical Care Nurses", date: "Expires October 2028" },
         ];
+  const showCertsOnPage1 = isVisible("certifications") && (certsList.length > 0 || editable);
 
   return (
     <div className="s24-page" style={{ width: "100%", height: "100%", fontFamily: F_INTER }}>
@@ -1462,7 +1497,7 @@ export function Series24Exact({
       {/* Vertical divider + section rules (exact PDF coordinates) */}
       <S24VLine xPt={195.15} y0Pt={158.31} y1Pt={isLetter ? 773.96 : 823.86} />
       <S24HLine x0Pt={27.3} x1Pt={174.3} yPt={183.61} />
-      <S24HLine x0Pt={27.3} x1Pt={174.3} yPt={certRuleY} />
+      {showCertsOnPage1 && <S24HLine x0Pt={27.3} x1Pt={174.3} yPt={certRuleY} />}
       <S24HLine x0Pt={215.55} x1Pt={rightEdge} yPt={183.61} />
       <S24HLine x0Pt={215.55} x1Pt={rightEdge} yPt={325.11} />
 
@@ -1542,35 +1577,8 @@ export function Series24Exact({
         </>
       )}
 
-      {/* LEFT BOTTOM: SKILLS (when user switched template with skills & no certs) OR CERTIFICATION & LICENSES */}
-      {showSkillsOnPage1 && isVisible("skills") && (
-        <>
-          <div style={{ position: "absolute", left: "30pt", top: `${(certRuleY - 20.6).toFixed(2)}pt`, width: "145pt" }}>
-            <S24Heading lines={["SKILLS"]} fontScale={fontScale} />
-          </div>
-          <div style={{ position: "absolute", left: "30pt", top: `${(certRuleY + 11.8).toFixed(2)}pt`, width: "145pt" }}>
-            {page1SkillsList.map((sk, idx) => (
-              <InlineEd
-                key={idx}
-                value={sk}
-                editable={editable}
-                onCommit={(v) => {
-                  const next = page1SkillsList.map((it, i) => (i === idx ? v : it));
-                  patch({ professionalSkills: next });
-                }}
-                style={{
-                  fontFamily: F_INTER,
-                  fontSize: fs,
-                  lineHeight: lh,
-                  color: S24_COLORS.ink,
-                  marginTop: idx === 0 ? "0pt" : pt(6.5, fontScale),
-                }}
-              />
-            ))}
-          </div>
-        </>
-      )}
-      {!showSkillsOnPage1 && isVisible("certifications") && (
+      {/* LEFT BOTTOM: CERTIFICATION & LICENSES (Original Series 24 Page 1 has NO Skills section) */}
+      {showCertsOnPage1 && (
         <>
           <div style={{ position: "absolute", left: "30pt", top: `${certHeadY}pt`, width: "145pt" }}>
             <S24Heading lines={["CERTIFICATION", "& LICENSES"]} fontScale={fontScale} />
@@ -1640,38 +1648,6 @@ export function Series24Exact({
                 </div>
               );
             })}
-          {showSkillsBelowCertsOnPage1 && isVisible("skills") && (
-              <div style={{ marginTop: pt(12, fontScale) }}>
-                <S24Heading lines={["SKILLS"]} fontScale={fontScale} />
-                <div
-                  style={{
-                    marginTop: pt(4, fontScale),
-                    marginBottom: pt(7, fontScale),
-                    marginLeft: "-2.7pt",
-                    width: "147pt",
-                    borderTop: `0.75pt solid ${S24_COLORS.ink}`,
-                  }}
-                />
-                {page1SkillsList.map((sk, idx) => (
-                  <InlineEd
-                    key={idx}
-                    value={sk}
-                    editable={editable}
-                    onCommit={(v) => {
-                      const next = page1SkillsList.map((it, i) => (i === idx ? v : it));
-                      patch({ professionalSkills: next });
-                    }}
-                    style={{
-                      fontFamily: F_INTER,
-                      fontSize: fs,
-                      lineHeight: lh,
-                      color: S24_COLORS.ink,
-                      marginTop: idx === 0 ? "0pt" : pt(3.5, fontScale),
-                    }}
-                  />
-                ))}
-              </div>
-            )}
           </div>
         </>
       )}
@@ -1746,8 +1722,8 @@ export function Series24CoverLetter({
   const isLetter = style?.pageSize === "Letter";
   const fontScale = style?.fontScale ? style.fontScale / 100 : 1;
   const rightEdge = isLetter ? 584.4 : 567.9;
-  const bodyW = rightEdge - 30.0;
-  const lh = pt(13.2, fontScale);
+  const bodyW = (isLetter ? 584.9 : 567.9) - 30.0;
+  const lh = pt(13.22, fontScale);
   const fs = pt(9.48, fontScale);
 
   const patchRoot = (partial: Partial<ResumeContent>) => onContentChange?.({ ...c, ...partial });
@@ -1851,8 +1827,11 @@ export function Series24CoverLetter({
           lineHeight={lh}
           fontWeight={400}
           color={S24_COLORS.ink}
-          marginTop={pt(8.4, fontScale)}
+          marginTop={pt(8.75, fontScale)}
           markerSizePt={9.8 * fontScale}
+          ulPaddingLeftPt={31.0 * fontScale}
+          liPaddingLeftPt={5.0 * fontScale}
+          itemGapPt={0.36 * fontScale}
         />
 
         <InlineEd
@@ -1879,7 +1858,9 @@ export function Series24CoverLetter({
             marginTop: pt(13.2, fontScale),
             fontFamily: F_SCRIPT,
             fontSize: pt(15.96, fontScale),
-            fontWeight: 700,
+            fontWeight: 400,
+            WebkitTextStroke: `${(0.46 * fontScale).toFixed(2)}pt ${S24_COLORS.ink}`,
+            paintOrder: "stroke fill",
             lineHeight: pt(22.0, fontScale),
             color: S24_COLORS.ink,
           }}
