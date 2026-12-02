@@ -2150,6 +2150,25 @@ function cloneContent(seriesId: string): ResumeContent {
   return JSON.parse(JSON.stringify(base));
 }
 
+function isUntouchedTemplateSample(content: ResumeContent | undefined, currentSeriesId?: string): boolean {
+  if (!content) return true;
+  const curName = (content.fullName || "").trim().toLowerCase();
+  if (!curName) return true;
+  const curSummary = (content.summary || "").trim();
+  const curExp0 = (content.experience?.[0]?.title || "").trim().toLowerCase();
+  const candidates =
+    currentSeriesId && SAMPLE_CONTENT_BY_SERIES[currentSeriesId]
+      ? [SAMPLE_CONTENT_BY_SERIES[currentSeriesId], ...Object.values(SAMPLE_CONTENT_BY_SERIES)]
+      : Object.values(SAMPLE_CONTENT_BY_SERIES);
+  return candidates.some((sample) => {
+    const sName = (sample.fullName || "").trim().toLowerCase();
+    if (!sName || sName !== curName) return false;
+    const sSummary = (sample.summary || "").trim();
+    const sExp0 = (sample.experience?.[0]?.title || "").trim().toLowerCase();
+    return curSummary === sSummary || (Boolean(sExp0) && curExp0 === sExp0);
+  });
+}
+
 function cloneStyle(seriesId: string): DocumentStyleSettings {
   const base = DEFAULT_STYLE_BY_SERIES[seriesId] || DEFAULT_STYLE_BY_SERIES["11"];
   return JSON.parse(JSON.stringify(base));
@@ -3134,10 +3153,18 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         const seriesChanged = nextSeries !== d.seriesId && SERIES_CATALOG.some((s) => s.id === nextSeries);
         const tpl = SERIES_CATALOG.find((s) => s.id === nextSeries) || SERIES_CATALOG[0];
 
-        let nextStyle: DocumentStyleSettings = {
-          ...(d.style || cloneStyle(nextSeries)),
-          accentColor: patch.accent || (seriesChanged ? tpl.accentColor : d.style?.accentColor || tpl.accentColor),
-        };
+        const maxPagesForSeries = (tpl.pages.length || 3) as 1 | 2 | 3;
+        let nextStyle: DocumentStyleSettings = seriesChanged
+          ? {
+              ...cloneStyle(nextSeries),
+              pageSize: d.style?.pageSize || "A4",
+              pageCount: Math.min(d.style?.pageCount || 1, maxPagesForSeries) as 1 | 2 | 3,
+              accentColor: patch.accent || tpl.accentColor,
+            }
+          : {
+              ...(d.style || cloneStyle(nextSeries)),
+              accentColor: patch.accent || d.style?.accentColor || tpl.accentColor,
+            };
         if (patch.settings) {
           if (patch.settings.pageSize) nextStyle.pageSize = patch.settings.pageSize;
           if (patch.settings.pageCount) {
@@ -3161,7 +3188,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           : d.sectionOrder;
         const nextSectionOrder = normalizeSectionOrder(rawIncomingOrder, nextVisibility);
 
-        let nextContent: ResumeContent = { ...d.content };
+        let nextContent: ResumeContent =
+          seriesChanged && !patch.content && isUntouchedTemplateSample(d.content, d.seriesId)
+            ? cloneContent(nextSeries)
+            : { ...d.content };
         if (patch.content) {
           if (patch.content.website !== undefined) nextContent.website = patch.content.website;
           if (Array.isArray(patch.content.languages)) nextContent.languages = patch.content.languages;
