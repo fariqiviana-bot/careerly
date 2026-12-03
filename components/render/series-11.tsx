@@ -1344,9 +1344,13 @@ export function Series11CoverLetter({
             "Close your letter with a professional and forward-looking tone. Reaffirm your enthusiasm and invite further discussion. For instance:",
         ];
 
-  const quote =
-    cl.quote ||
-    "\u201CI would welcome the opportunity to discuss how my skills and experience align with your company\u2019s objectives. Please feel free to contact me at (555) 555-5555 or youremail@mail.com.\u201D";
+  const userPhone11 = c.phone || c.personal?.phone || "";
+  const userEmail11 = c.email || c.personal?.email || "";
+  const defaultQuote11 =
+    userPhone11 || userEmail11
+      ? `\u201CI would welcome the opportunity to discuss how my skills and experience align with your company\u2019s objectives. Please feel free to contact me at ${[userPhone11, userEmail11].filter(Boolean).join(" or ")}.\u201D`
+      : "\u201CI would welcome the opportunity to discuss how my skills and experience align with your company\u2019s objectives. Please feel free to contact me at (555) 555-5555 or youremail@mail.com.\u201D";
+  const quote = cl.quote || defaultQuote11;
   const closingNote = cl.closingNote || "Thank you for your consideration.";
   const signOff = cl.signOff || "Sincerely,";
   const signatureText =

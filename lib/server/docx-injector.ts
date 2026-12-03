@@ -326,25 +326,35 @@ function runInjectionPass(
   const references: any[] = Array.isArray(c.references) ? c.references : [];
   const cl: any = c.coverLetter || {};
 
-  // For Series 14 1P (which has Professional Development instead of Education), fallback to education if courses is empty
+  // For Series 14 1P (which has a 2-slot Professional Development block instead of separate Education),
+  // combine Education + Courses so the user's degree is always preserved in 1P DOCX.
+  const mappedCourses = courses.map((cr) => ({
+    title: cr.title || "",
+    institution: cr.institution || "",
+    date: cr.date || "",
+  }));
+  const mappedEduAsDev = education.map((ed) => ({
+    title: ed.degree || "",
+    institution: [ed.school, ed.location].filter(Boolean).join(", "),
+    date: ed.period || ed.date || "",
+  }));
   const devItems =
-    courses.length > 0
-      ? courses.map((cr) => ({
-          title: cr.title || "",
-          institution: cr.institution || "",
-          date: cr.date || "",
-        }))
-      : education.map((ed) => ({
-          title: ed.degree || "",
-          institution: [ed.school, ed.location].filter(Boolean).join(", "),
-          date: ed.period || ed.date || "",
-        }));
+    sId === "14" && (input.pageCount || 1) === 1
+      ? [...mappedEduAsDev, ...mappedCourses]
+      : mappedCourses.length > 0
+      ? mappedCourses
+      : mappedEduAsDev;
 
   let nameOccurrence = 0;
   let expIdx = -1;
   let bulletIdx = 0;
   let eduIdx = -1;
   let certIdx = -1;
+  let s24CertSlot = -1;
+  const splitS24Cert = (raw: string): [string, string] => {
+    const m = String(raw || "").match(/^([A-Za-z0-9+.#&/]{2,16})\s*[\u2013\u2014\-:]\s*(.+)$/);
+    return m ? [m[1].trim(), m[2].trim()] : [String(raw || "").trim(), ""];
+  };
   let courseIdx = -1;
   let awardIdx = -1;
   let volIdx = -1;
@@ -400,6 +410,38 @@ function runInjectionPass(
     if (upper === persona.fullName || (upper.includes(persona.fullName) && t.length <= persona.fullName.length + 6)) {
       return wrapPageBreakIfRepeated(replaceParagraphText(seg.xml, upperName));
     }
+    // Series 24 exact 4-slot CERTIFICATION & LICENSES mapping (handles both mc:Choice & mc:Fallback cleanly)
+    if (sId === "24") {
+      if (t === "BLS" || t === "ACLS" || t === "RN" || t === "CCRN") {
+        s24CertSlot = t === "BLS" ? 0 : t === "ACLS" ? 1 : t === "RN" ? 2 : 3;
+        const ct = certs[s24CertSlot];
+        const [code] = splitS24Cert(ct?.name || ct?.title || "");
+        return replaceParagraphText(seg.xml, code);
+      }
+      if (s24CertSlot >= 0) {
+        const ct = certs[s24CertSlot];
+        const [, fullLine] = splitS24Cert(ct?.name || ct?.title || "");
+        if (
+          /^(?:Basic Life Support|Advanced Cardiac Life Support|Registered Nurse|Certified Critical Care Nurse)$/i.test(t) &&
+          t !== "REGISTERED NURSE"
+        ) {
+          return replaceParagraphText(seg.xml, fullLine);
+        }
+        if (/^(?:American Heart Association|New York City|American Association of Critical)/i.test(t)) {
+          return replaceParagraphText(seg.xml, ct?.issuer || ct?.organization || "");
+        }
+        if (/^Care Nurses$/i.test(t)) {
+          return replaceParagraphText(seg.xml, "");
+        }
+        if (/^Expires\s+/i.test(t)) {
+          return replaceParagraphText(seg.xml, ct?.date || ct?.year || "");
+        }
+        if (/^License\s*#/i.test(t)) {
+          return replaceParagraphText(seg.xml, ct?.licenseNumber || "");
+        }
+      }
+    }
+
     if (upper === persona.role || upper === "YOUR PROFESSION") {
       return replaceParagraphText(seg.xml, upperRole);
     }
@@ -440,6 +482,7 @@ function runInjectionPass(
       inSkills = /SKILLS|AREAS OF EXPERTISE/.test(h);
       inExperience = /EXPERIENCE/.test(h);
       inReferences = /REFERENCES/.test(h);
+      s24CertSlot = -1;
       if (inSkills) inTechSkills = false;
       return seg.xml;
     }

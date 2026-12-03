@@ -956,8 +956,6 @@ export function Series14Exact({
     ? is2P
       ? S14_2P_EXPERIENCE
       : S14_1P_EXPERIENCE
-    : is2P && rawExp.length < 4
-    ? [...rawExp, ...S14_2P_EXPERIENCE.slice(rawExp.length)]
     : rawExp;
 
   const updateExperienceAt = (globalIdx: number, nextItem: any) => {

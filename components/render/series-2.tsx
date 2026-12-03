@@ -1638,21 +1638,32 @@ export function Series2CoverLetter({
   const companyName = cl.companyName || "Company Name";
   const greeting = cl.greeting || cl.salutation || "Dear [Hiring Manager],";
 
-  const intro1 = cl.s2Intro1 ?? S2_COVER_DEFAULTS.intro1;
-  const intro2 = cl.s2Intro2 ?? (cl.bodyParagraph || S2_COVER_DEFAULTS.intro2);
-  const p1 = cl.s2P1 ?? (cl.openingParagraph || S2_COVER_DEFAULTS.p1);
-  const bodyIntro = cl.s2BodyIntro ?? S2_COVER_DEFAULTS.bodyIntro;
-  const highlightsIntro = cl.highlightsIntro || S2_COVER_DEFAULTS.highlightsIntro;
+  const userEmail2 = String(c.email || c.personal?.email || "").trim();
+  const userPhone2 = String(c.phone || c.personal?.phone || "").trim();
+  const isRealEmail2 = Boolean(userEmail2) && userEmail2.toLowerCase() !== "youremail@mail.com";
+  const isRealPhone2 = Boolean(userPhone2) && !/^\(555\)[-\s]*555-5555$/.test(userPhone2);
+  const subContact2 = (txt: string) => {
+    let out = txt;
+    if (isRealEmail2) out = out.replace(/youremail@mail\.com/gi, userEmail2);
+    if (isRealPhone2) out = out.replace(/\(555\)[-\s]*555-5555/g, userPhone2);
+    return out;
+  };
+
+  const intro1 = cl.s2Intro1 ?? subContact2(S2_COVER_DEFAULTS.intro1);
+  const intro2 = cl.s2Intro2 ?? (cl.bodyParagraph || subContact2(S2_COVER_DEFAULTS.intro2));
+  const p1 = cl.s2P1 ?? (cl.openingParagraph || subContact2(S2_COVER_DEFAULTS.p1));
+  const bodyIntro = cl.s2BodyIntro ?? subContact2(S2_COVER_DEFAULTS.bodyIntro);
+  const highlightsIntro = cl.highlightsIntro || subContact2(S2_COVER_DEFAULTS.highlightsIntro);
   const bullets: string[] =
     Array.isArray(cl.bulletHighlights) && cl.bulletHighlights.length > 0
       ? cl.bulletHighlights
       : Array.isArray(cl.highlights) && cl.highlights.length > 0
       ? cl.highlights
       : S2_COVER_DEFAULTS.bullets;
-  const close1 = cl.s2Close1 ?? S2_COVER_DEFAULTS.close1;
-  const close2 = cl.s2Close2 ?? S2_COVER_DEFAULTS.close2;
-  const close3 = cl.s2Close3 ?? (cl.closingParagraph || S2_COVER_DEFAULTS.close3);
-  const close4 = cl.s2Close4 ?? S2_COVER_DEFAULTS.close4;
+  const close1 = cl.s2Close1 ?? subContact2(S2_COVER_DEFAULTS.close1);
+  const close2 = cl.s2Close2 ?? subContact2(S2_COVER_DEFAULTS.close2);
+  const close3 = cl.s2Close3 ?? (cl.closingParagraph || subContact2(S2_COVER_DEFAULTS.close3));
+  const close4 = cl.s2Close4 ?? subContact2(S2_COVER_DEFAULTS.close4);
   const signOff = cl.signOff || "Sincerely,";
   const signatureText =
     cl.signatureText ||

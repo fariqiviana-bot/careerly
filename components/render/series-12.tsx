@@ -1361,7 +1361,13 @@ export function Series12CoverLetter({
       ? [cl.openingParagraph, cl.bodyParagraph || "", cl.closingParagraph || ""].filter(Boolean)
       : S12_COVER_PARAGRAPHS_DEFAULT;
 
-  const quote = cl.quote || S12_COVER_QUOTE_DEFAULT;
+  const userPhone12 = c.phone || c.personal?.phone || "";
+  const userEmail12 = c.email || c.personal?.email || "";
+  const defaultQuote12 =
+    userPhone12 || userEmail12
+      ? `\u201CI would welcome the opportunity to discuss how my skills and experience align with your company\u2019s objectives. Please feel free to contact me at ${[userPhone12, userEmail12].filter(Boolean).join(" or ")}.\u201D`
+      : S12_COVER_QUOTE_DEFAULT;
+  const quote = cl.quote || defaultQuote12;
   const closingNote = cl.closingNote || "Thank you for your consideration.";
   const signOff = cl.signOff || "Sincerely,";
   const signatureText =

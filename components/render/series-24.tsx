@@ -1025,14 +1025,21 @@ export function Series24Exact({
     : [];
   const basePage1Exp = rawExp.length > 0 ? rawExp.slice(0, 3) : S24_P1_EXPERIENCE;
 
-  const effectiveExp =
-    !is2P && !is3P
-      ? basePage1Exp
-      : rawExp.length <= 3 || isLegacyStoreExtraExp(rawExp)
-      ? [...basePage1Exp, ...extraDefaults]
-      : rawExp.length < 3 + extraDefaults.length
-      ? [...rawExp, ...extraDefaults.slice(rawExp.length - 3)]
-      : rawExp;
+  const isCustomS24Exp =
+    rawExp.length > 0 &&
+    !isLegacyStoreExtraExp(rawExp) &&
+    !rawExp.every((it: any) =>
+      /^(position title here|enter your job title here|job title here)$/i.test(String(it?.title || "").trim())
+    );
+  const effectiveExp = isCustomS24Exp
+    ? rawExp
+    : !is2P && !is3P
+    ? basePage1Exp
+    : rawExp.length <= 3 || isLegacyStoreExtraExp(rawExp)
+    ? [...basePage1Exp, ...extraDefaults]
+    : rawExp.length < 3 + extraDefaults.length
+    ? [...rawExp, ...extraDefaults.slice(rawExp.length - 3)]
+    : rawExp;
 
   const updateExperienceAt = (globalIdx: number, nextItem: any) => {
     const nextList = effectiveExp.map((item, i) => (i === globalIdx ? nextItem : item));
