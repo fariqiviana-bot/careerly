@@ -3,7 +3,13 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { CreateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
-import { serializeDocument } from "@/lib/server/workspace";
+import { CURRENT_CONTENT_SCHEMA_VERSION, migrateDocumentContent } from "@/lib/server/content-migration";
+import {
+  MAX_VERSIONS_PER_DOC,
+  purgeExpiredTrashForUser,
+  serializeDocument,
+  serializeDocumentSummary,
+} from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
@@ -13,21 +19,80 @@ export async function GET(req: NextRequest) {
     if (!auth.ok) return auth.response;
     const user = auth.user;
 
+    purgeExpiredTrashForUser(user.id).catch(() => {});
+
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type");
     const seriesId = searchParams.get("seriesId");
+    const trash = searchParams.get("trash") === "1";
+    const summaryOnly = searchParams.get("fields") === "summary";
+    const cursor = searchParams.get("cursor")?.trim() || undefined;
+    const rawLimit = Number(searchParams.get("limit") || 50);
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.floor(rawLimit))) : 50;
+
+    const where = {
+      userId: user.id,
+      deletedAt: trash ? { not: null } : null,
+      ...(type ? { type } : {}),
+      ...(seriesId ? { seriesId } : {}),
+    };
+
+    const orderBy = trash
+      ? [{ deletedAt: "desc" as const }, { id: "asc" as const }]
+      : [{ pinned: "desc" as const }, { updatedAt: "desc" as const }, { id: "asc" as const }];
+
+    if (summaryOnly) {
+      const rows = await prisma.document.findMany({
+        where,
+        orderBy,
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: {
+          id: true,
+          type: true,
+          slug: true,
+          title: true,
+          seriesId: true,
+          activeTab: true,
+          language: true,
+          accent: true,
+          font: true,
+          score: true,
+          pinned: true,
+          label: true,
+          schemaVersion: true,
+          targetJobTitle: true,
+          targetCompany: true,
+          deletedAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const nextCursor = hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null;
+      return NextResponse.json({
+        documents: pageRows.map(serializeDocumentSummary),
+        nextCursor,
+        hasMore,
+      });
+    }
 
     const docs = await prisma.document.findMany({
-      where: {
-        userId: user.id,
-        ...(type ? { type } : {}),
-        ...(seriesId ? { seriesId } : {}),
-      },
-      orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
+      where,
+      orderBy,
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
 
+    const hasMore = docs.length > limit;
+    const pageDocs = hasMore ? docs.slice(0, limit) : docs;
+    const nextCursor = hasMore ? pageDocs[pageDocs.length - 1]?.id ?? null : null;
+
     return NextResponse.json({
-      documents: docs.map((d) => serializeDocument(d)),
+      documents: pageDocs.map((d) => serializeDocument(d)),
+      nextCursor,
+      hasMore,
     });
   } catch (err) {
     console.error("[GET /api/documents]", err);
@@ -85,10 +150,20 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const { content: migratedContent } = migrateDocumentContent(d.content, CURRENT_CONTENT_SCHEMA_VERSION);
+    const contentStr = JSON.stringify(migratedContent);
+    const settingsStr = JSON.stringify(d.settings);
+    const visibilityStr = JSON.stringify(d.visibility);
+    const sectionOrderStr = JSON.stringify(d.sectionOrder);
+    const customLabelsStr = JSON.stringify(d.customLabels);
+    const headerFooterStr = JSON.stringify(d.headerFooter);
+
     const saved = await prisma.document.upsert({
       where: { id },
       update: {
         userId: user.id,
+        deletedAt: null,
+        schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
         type: d.type,
         ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
         title: d.title,
@@ -103,16 +178,17 @@ export async function POST(req: NextRequest) {
         targetJobTitle: d.targetJobTitle ?? null,
         targetCompany: d.targetCompany ?? null,
         targetJd: d.targetJd ?? null,
-        contentJson: JSON.stringify(d.content),
-        settingsJson: JSON.stringify(d.settings),
-        visibilityJson: JSON.stringify(d.visibility),
-        sectionOrderJson: JSON.stringify(d.sectionOrder),
-        customLabelsJson: JSON.stringify(d.customLabels),
-        headerFooterJson: JSON.stringify(d.headerFooter),
+        contentJson: contentStr,
+        settingsJson: settingsStr,
+        visibilityJson: visibilityStr,
+        sectionOrderJson: sectionOrderStr,
+        customLabelsJson: customLabelsStr,
+        headerFooterJson: headerFooterStr,
       },
       create: {
         id,
         userId: user.id,
+        schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
         type: d.type,
         ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
         title: d.title,
@@ -127,12 +203,12 @@ export async function POST(req: NextRequest) {
         targetJobTitle: d.targetJobTitle ?? null,
         targetCompany: d.targetCompany ?? null,
         targetJd: d.targetJd ?? null,
-        contentJson: JSON.stringify(d.content),
-        settingsJson: JSON.stringify(d.settings),
-        visibilityJson: JSON.stringify(d.visibility),
-        sectionOrderJson: JSON.stringify(d.sectionOrder),
-        customLabelsJson: JSON.stringify(d.customLabels),
-        headerFooterJson: JSON.stringify(d.headerFooter),
+        contentJson: contentStr,
+        settingsJson: settingsStr,
+        visibilityJson: visibilityStr,
+        sectionOrderJson: sectionOrderStr,
+        customLabelsJson: customLabelsStr,
+        headerFooterJson: headerFooterStr,
       },
     });
 
@@ -146,17 +222,20 @@ export async function POST(req: NextRequest) {
           label: "Initial Version",
           trigger: "auto",
           seriesId: saved.seriesId,
+          schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           contentJson: saved.contentJson,
           settingsJson: saved.settingsJson,
           visibilityJson: saved.visibilityJson,
           sectionOrderJson: saved.sectionOrderJson,
+          customLabelsJson: saved.customLabelsJson,
+          headerFooterJson: saved.headerFooterJson,
         },
       });
     }
 
     const withVersions = await prisma.document.findUnique({
       where: { id: saved.id },
-      include: { versions: { orderBy: { createdAt: "desc" }, take: 30 } },
+      include: { versions: { orderBy: { createdAt: "desc" }, take: MAX_VERSIONS_PER_DOC } },
     });
 
     return NextResponse.json(

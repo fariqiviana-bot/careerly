@@ -17,7 +17,7 @@ export async function POST(
 
     const { id } = await context.params;
     const src = await prisma.document.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: user.id, deletedAt: null },
     });
     if (!src) {
       return NextResponse.json({ error: "Source document not found" }, { status: 404 });
@@ -38,6 +38,7 @@ export async function POST(
         score: src.score,
         pinned: false,
         label: src.label,
+        schemaVersion: src.schemaVersion,
         targetJobTitle: src.targetJobTitle,
         targetCompany: src.targetCompany,
         targetJd: src.targetJd,
@@ -56,10 +57,13 @@ export async function POST(
         label: `Duplicated from ${src.title}`,
         trigger: "auto",
         seriesId: copy.seriesId,
+        schemaVersion: copy.schemaVersion,
         contentJson: copy.contentJson,
         settingsJson: copy.settingsJson,
         visibilityJson: copy.visibilityJson,
         sectionOrderJson: copy.sectionOrderJson,
+        customLabelsJson: copy.customLabelsJson,
+        headerFooterJson: copy.headerFooterJson,
       },
     });
 

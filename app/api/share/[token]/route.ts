@@ -23,7 +23,7 @@ export async function GET(
       include: { document: true },
     });
 
-    if (!share) {
+    if (!share || !share.document || share.document.deletedAt) {
       return NextResponse.json({ error: "Shared resume not found" }, { status: 404 });
     }
 
@@ -35,10 +35,7 @@ export async function GET(
     }
 
     if (share.expiresAt && share.expiresAt.getTime() < Date.now()) {
-      return NextResponse.json(
-        { error: "This share link has expired." },
-        { status: 410 }
-      );
+      return NextResponse.json({ error: "This share link has expired." }, { status: 410 });
     }
 
     const updated = await prisma.shareLink.update({

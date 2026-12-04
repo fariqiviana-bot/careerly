@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
       create: { userId: user.id, contactJson: JSON.stringify(contact) },
     });
 
-    const docs = await prisma.document.findMany({ where: { userId: user.id } });
+    const docs = await prisma.document.findMany({ where: { userId: user.id, deletedAt: null } });
     let updatedCount = 0;
 
     for (const doc of docs) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { migrateDocumentContent } from "@/lib/server/content-migration";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
     const doc = await prisma.document.findFirst({
       where: {
         type: "website",
+        deletedAt: null,
         OR: [{ slug: cleanSlug }, { id: cleanSlug }],
       },
     });
@@ -35,6 +37,8 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
     if (!doc) {
       return NextResponse.json({ error: "Personal website not found" }, { status: 404 });
     }
+
+    const { content } = migrateDocumentContent(safeParse(doc.contentJson, {}), doc.schemaVersion ?? 1);
 
     return NextResponse.json({
       document: {
@@ -50,7 +54,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
         accent: doc.accent,
         font: doc.font,
         score: doc.score,
-        content: safeParse(doc.contentJson, {}),
+        content,
         settings: safeParse(doc.settingsJson, {}),
         visibility: safeParse(doc.visibilityJson, {}),
         sectionOrder: safeParse(doc.sectionOrderJson, []),

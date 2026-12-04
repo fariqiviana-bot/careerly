@@ -5,7 +5,10 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 
 export const SESSION_COOKIE_NAME = "farnavi_session";
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const GOOGLE_STATE_COOKIE = "farnavi_oauth_state";
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000; // 15 minutes
+export const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const DEMO_WORKSPACE_EMAIL = (process.env.FARNAVI_DEMO_EMAIL || "demo@farnavi.local").trim().toLowerCase();
 
 export function isDemoAuthEnabled(): boolean {
@@ -14,9 +17,11 @@ export function isDemoAuthEnabled(): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
-export function hashSessionToken(rawToken: string): string {
+export function hashToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
+
+export const hashSessionToken = hashToken;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -39,12 +44,24 @@ export function verifyPassword(password: string, storedHash: string | null | und
   }
 }
 
+export function normalizePlan(raw: string | null | undefined): "free" | "trial" | "pro" {
+  const v = String(raw || "free").trim().toLowerCase();
+  if (v === "pro") return "pro";
+  if (v === "trial") return "trial";
+  return "free";
+}
+
 export function toPublicUser(user: User) {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
-    plan: user.plan,
+    plan: normalizePlan(user.plan),
+    emailVerified: Boolean(user.emailVerifiedAt),
+    hasPassword: Boolean(user.passwordHash),
+    hasGoogle: Boolean(user.googleId),
+    trialEndsAt: user.trialEndsAt ? user.trialEndsAt.toISOString() : null,
+    proUntil: user.proUntil ? user.proUntil.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -64,10 +81,9 @@ export function shouldUseSecureCookie(req?: NextRequest | Request): boolean {
 
 export async function createSessionForUser(userId: string) {
   const token = crypto.randomBytes(32).toString("hex");
-  const tokenHash = hashSessionToken(token);
+  const tokenHash = hashToken(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
-  // Prune expired sessions for this user opportunistically
   await prisma.session
     .deleteMany({ where: { userId, expiresAt: { lt: new Date() } } })
     .catch(() => {});
@@ -76,6 +92,58 @@ export async function createSessionForUser(userId: string) {
     data: { tokenHash, userId, expiresAt },
   });
   return { token, expiresAt };
+}
+
+export async function revokeAllUserSessions(userId: string): Promise<number> {
+  const res = await prisma.session.deleteMany({ where: { userId } });
+  return res.count;
+}
+
+export async function createOneTimeAuthToken(
+  userId: string,
+  type: "password_reset" | "email_verify",
+  ttlMs: number
+): Promise<{ rawToken: string; expiresAt: Date }> {
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + ttlMs);
+
+  await prisma.authToken.deleteMany({ where: { userId, type } });
+  await prisma.authToken.create({ data: { userId, type, tokenHash, expiresAt } });
+  return { rawToken, expiresAt };
+}
+
+export async function consumeOneTimeAuthToken(
+  rawToken: string,
+  expectedType: "password_reset" | "email_verify"
+): Promise<{ ok: true; userId: string } | { ok: false; reason: string }> {
+  const trimmed = String(rawToken || "").trim();
+  if (trimmed.length < 32 || trimmed.length > 256) {
+    return { ok: false, reason: "Invalid or malformed token" };
+  }
+  const tokenHash = hashToken(trimmed);
+  const now = new Date();
+
+  const record = await prisma.authToken.findUnique({ where: { tokenHash } });
+  if (!record || record.type !== expectedType) {
+    return { ok: false, reason: "Invalid or expired token" };
+  }
+  if (record.usedAt) {
+    return { ok: false, reason: "This token has already been used" };
+  }
+  if (record.expiresAt.getTime() < now.getTime()) {
+    await prisma.authToken.delete({ where: { id: record.id } }).catch(() => {});
+    return { ok: false, reason: "This token has expired" };
+  }
+
+  const claimed = await prisma.authToken.updateMany({
+    where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
+    data: { usedAt: now },
+  });
+  if (claimed.count !== 1) {
+    return { ok: false, reason: "This token has already been used" };
+  }
+  return { ok: true, userId: record.userId };
 }
 
 export function attachSessionCookie(
@@ -109,7 +177,7 @@ export async function getSessionUser(): Promise<User | null> {
     const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (!rawToken || rawToken.length < 32 || rawToken.length > 256) return null;
 
-    const tokenHash = hashSessionToken(rawToken);
+    const tokenHash = hashToken(rawToken);
     const session = await prisma.session.findUnique({
       where: { tokenHash },
       include: { user: true },
@@ -150,7 +218,7 @@ export async function getOrCreateDemoUser(): Promise<User> {
     create: {
       email: DEMO_WORKSPACE_EMAIL,
       name: "Demo Guest",
-      plan: "Free",
+      plan: "free",
     },
   });
 }

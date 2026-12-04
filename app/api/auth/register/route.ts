@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
-import { attachSessionCookie, createSessionForUser, hashPassword, toPublicUser } from "@/lib/server/auth";
+import {
+  attachSessionCookie,
+  createOneTimeAuthToken,
+  createSessionForUser,
+  EMAIL_VERIFY_TTL_MS,
+  hashPassword,
+  toPublicUser,
+} from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { getAppBaseUrl, sendTransactionalEmail } from "@/lib/server/mailer";
 
 export const runtime = "nodejs";
 
@@ -34,10 +42,22 @@ export async function POST(req: NextRequest) {
       data: {
         email,
         name: parsed.data.name,
-        plan: "Free",
+        plan: "free",
         passwordHash: hashPassword(parsed.data.password),
       },
     });
+
+    createOneTimeAuthToken(user.id, "email_verify", EMAIL_VERIFY_TTL_MS)
+      .then(({ rawToken }) => {
+        const verifyUrl = `${getAppBaseUrl(req)}/login?verify=${encodeURIComponent(rawToken)}`;
+        return sendTransactionalEmail({
+          to: user.email,
+          subject: "Verify your Farnavi email",
+          text: `Welcome to Farnavi! Verify your email: ${verifyUrl}`,
+          html: `<p>Welcome to Farnavi! <a href="${verifyUrl}">Verify your email address</a>.</p>`,
+        });
+      })
+      .catch(() => {});
 
     const { token, expiresAt } = await createSessionForUser(user.id);
     const res = NextResponse.json({ authenticated: true, user: toPublicUser(user) }, { status: 201 });

@@ -3403,7 +3403,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           name: me.user!.name,
           email: me.user!.email,
-          plan: (me.user!.plan === "Pro" ? "Pro" : "Free") as any,
+          plan: (["pro", "trial"].includes(String(me.user!.plan || "").toLowerCase()) ? "Pro" : "Free") as any,
         }));
 
         const [dbTracks, dbInterviews, dbDocs] = await Promise.all([

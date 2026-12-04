@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { UpdateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
-import { serializeDocument } from "@/lib/server/workspace";
+import { CURRENT_CONTENT_SCHEMA_VERSION, migrateDocumentContent } from "@/lib/server/content-migration";
+import { MAX_VERSIONS_PER_DOC, serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
@@ -16,9 +17,11 @@ export async function GET(
     const user = auth.user;
 
     const { id } = await context.params;
+    const includeDeleted = req.nextUrl.searchParams.get("includeDeleted") === "1";
+
     const doc = await prisma.document.findFirst({
-      where: { id, userId: user.id },
-      include: { versions: { orderBy: { createdAt: "desc" }, take: 30 } },
+      where: { id, userId: user.id, ...(includeDeleted ? {} : { deletedAt: null }) },
+      include: { versions: { orderBy: { createdAt: "desc" }, take: MAX_VERSIONS_PER_DOC } },
     });
 
     if (!doc) {
@@ -69,7 +72,7 @@ export async function PATCH(
     }
 
     const existing = await prisma.document.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: user.id, deletedAt: null },
     });
 
     const d = parsed.data;
@@ -104,7 +107,11 @@ export async function PATCH(
     if (d.targetJobTitle !== undefined) data.targetJobTitle = d.targetJobTitle;
     if (d.targetCompany !== undefined) data.targetCompany = d.targetCompany;
     if (d.targetJd !== undefined) data.targetJd = d.targetJd;
-    if (d.content !== undefined) data.contentJson = JSON.stringify(d.content);
+    if (d.content !== undefined) {
+      const { content: migrated } = migrateDocumentContent(d.content, CURRENT_CONTENT_SCHEMA_VERSION);
+      data.contentJson = JSON.stringify(migrated);
+      data.schemaVersion = CURRENT_CONTENT_SCHEMA_VERSION;
+    }
     if (d.settings !== undefined) data.settingsJson = JSON.stringify(d.settings);
     if (d.visibility !== undefined) data.visibilityJson = JSON.stringify(d.visibility);
     if (d.sectionOrder !== undefined) data.sectionOrderJson = JSON.stringify(d.sectionOrder);
@@ -133,10 +140,14 @@ export async function PATCH(
       if (existingAny && existingAny.userId !== user.id) {
         return NextResponse.json({ error: "Document not found" }, { status: 404 });
       }
-      saved = await prisma.document.create({
-        data: {
+      const { content: migrated } = migrateDocumentContent(d.content ?? {}, CURRENT_CONTENT_SCHEMA_VERSION);
+      saved = await prisma.document.upsert({
+        where: { id },
+        update: { ...data, deletedAt: null },
+        create: {
           id,
           userId: user.id,
+          schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           type: d.type ?? "resume",
           title: d.title ?? "Untitled Resume",
           seriesId: d.seriesId ?? "11",
@@ -146,7 +157,7 @@ export async function PATCH(
           font: d.font ?? "Merriweather",
           score: d.score ?? 0,
           pinned: d.pinned ?? false,
-          contentJson: JSON.stringify(d.content ?? {}),
+          contentJson: JSON.stringify(migrated),
           settingsJson: JSON.stringify(d.settings ?? {}),
           visibilityJson: JSON.stringify(d.visibility ?? {}),
           sectionOrderJson: JSON.stringify(d.sectionOrder ?? []),
@@ -178,7 +189,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -187,6 +198,8 @@ export async function DELETE(
     const user = auth.user;
 
     const { id } = await context.params;
+    const permanent = req.nextUrl.searchParams.get("permanent") === "1";
+
     const existing = await prisma.document.findFirst({
       where: { id, userId: user.id },
     });
@@ -194,13 +207,31 @@ export async function DELETE(
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
+    if (permanent) {
+      await prisma.$transaction([
+        prisma.jobApplication.updateMany({ where: { userId: user.id, resumeId: id }, data: { resumeId: null } }),
+        prisma.jobApplication.updateMany({ where: { userId: user.id, coverId: id }, data: { coverId: null } }),
+        prisma.interviewSession.updateMany({ where: { userId: user.id, resumeId: id }, data: { resumeId: null } }),
+        prisma.document.delete({ where: { id } }),
+      ]);
+      return NextResponse.json({ ok: true, deletedId: id, permanent: true });
+    }
+
+    const now = new Date();
     await prisma.$transaction([
       prisma.jobApplication.updateMany({ where: { userId: user.id, resumeId: id }, data: { resumeId: null } }),
       prisma.jobApplication.updateMany({ where: { userId: user.id, coverId: id }, data: { coverId: null } }),
       prisma.interviewSession.updateMany({ where: { userId: user.id, resumeId: id }, data: { resumeId: null } }),
-      prisma.document.delete({ where: { id } }),
+      prisma.document.update({ where: { id }, data: { deletedAt: now, pinned: false } }),
     ]);
-    return NextResponse.json({ ok: true, deletedId: id });
+
+    return NextResponse.json({
+      ok: true,
+      deletedId: id,
+      softDeleted: true,
+      deletedAt: now.toISOString(),
+      recoverableUntil: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    });
   } catch (err) {
     console.error("[DELETE /api/documents/[id]]", err);
     return NextResponse.json({ error: "Failed to delete document" }, { status: 500 });

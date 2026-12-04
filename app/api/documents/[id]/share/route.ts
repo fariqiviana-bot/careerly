@@ -12,11 +12,10 @@ export async function GET(
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const user = auth.user;
 
     const { id } = await context.params;
     const doc = await prisma.document.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: auth.user.id, deletedAt: null },
       select: { id: true },
     });
     if (!doc) {
@@ -42,13 +41,12 @@ export async function POST(
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const user = auth.user;
 
     const { id } = await context.params;
     const body = await req.json().catch(() => ({}));
 
     const doc = await prisma.document.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: auth.user.id, deletedAt: null },
       select: { id: true },
     });
     if (!doc) {
@@ -65,8 +63,7 @@ export async function POST(
         where: { id: existing.id },
         data: {
           active: typeof body.active === "boolean" ? body.active : true,
-          showContact:
-            typeof body.showContact === "boolean" ? body.showContact : existing.showContact,
+          showContact: typeof body.showContact === "boolean" ? body.showContact : existing.showContact,
         },
       });
       return NextResponse.json({ share: updated });

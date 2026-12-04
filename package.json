@@ -11,7 +11,10 @@
     "audit": "node scripts/static-health-audit.js && playwright test tests/e2e/full-audit.spec.ts --reporter=list",
     "db:use:sqlite": "node scripts/use-db-provider.js sqlite && npx prisma generate",
     "db:use:postgres": "node scripts/use-db-provider.js postgresql && npx prisma generate",
-    "db:push": "npx prisma db push"
+    "db:push": "npx prisma db push",
+    "typecheck": "tsc --noEmit",
+    "db:validate:postgres": "prisma validate --schema prisma/schema.postgresql.prisma",
+    "db:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

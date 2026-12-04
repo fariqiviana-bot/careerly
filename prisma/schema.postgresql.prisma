@@ -3,24 +3,36 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
-  id            String             @id @default(cuid())
-  email         String             @unique
-  name          String             @default("Farnavi User")
-  plan          String             @default("Pro")
-  passwordHash  String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id              String             @id @default(cuid())
+  email           String             @unique
+  name            String             @default("Farnavi User")
+  plan            String             @default("free")
+  passwordHash    String?
+  emailVerifiedAt DateTime?
+  googleId        String?            @unique
 
-  sessions      Session[]
-  masterProfile MasterProfile?
-  documents     Document[]
-  applications  JobApplication[]
-  interviews    InterviewSession[]
+  trialStartedAt  DateTime?
+  trialEndsAt     DateTime?
+  proUntil        DateTime?
+  aiWordsUsed     Int                @default(0)
+  aiQuotaResetAt  DateTime?
+
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  sessions        Session[]
+  authTokens      AuthToken[]
+  masterProfile   MasterProfile?
+  documents       Document[]
+  applications    JobApplication[]
+  interviews      InterviewSession[]
+  mediaAssets     MediaAsset[]
 }
 
 model Session {
@@ -32,6 +44,20 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, type])
   @@index([expiresAt])
 }
 
@@ -81,6 +107,7 @@ model Document {
   targetCompany    String?
   targetJd         String?
 
+  schemaVersion    Int               @default(2)
   contentJson      String            @default("{}")
   settingsJson     String            @default("{}")
   visibilityJson   String            @default("{}")
@@ -88,13 +115,16 @@ model Document {
   customLabelsJson String            @default("{}")
   headerFooterJson String            @default("{}")
 
+  deletedAt        DateTime?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
   versions         DocumentVersion[]
   shareLinks       ShareLink[]
+  mediaAssets      MediaAsset[]
 
   @@index([userId, updatedAt])
+  @@index([userId, deletedAt, updatedAt])
 }
 
 model DocumentVersion {
@@ -105,10 +135,13 @@ model DocumentVersion {
   label            String   @default("Saved Snapshot")
   trigger          String   @default("manual")
   seriesId         String   @default("11")
+  schemaVersion    Int      @default(2)
   contentJson      String   @default("{}")
   settingsJson     String   @default("{}")
   visibilityJson   String   @default("{}")
   sectionOrderJson String   @default("[]")
+  customLabelsJson String   @default("{}")
+  headerFooterJson String   @default("{}")
 
   createdAt        DateTime @default(now())
 
@@ -150,6 +183,7 @@ model JobApplication {
   updatedAt DateTime @updatedAt
 
   @@index([userId, createdAt])
+  @@index([userId, status])
 }
 
 model InterviewSession {
@@ -169,4 +203,35 @@ model InterviewSession {
   updatedAt   DateTime @updatedAt
 
   @@index([userId, createdAt])
+}
+
+model MediaAsset {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId  String?
+  document    Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  kind        String
+  storageKey  String    @unique
+  url         String
+  mimeType    String
+  sizeBytes   Int
+  width       Int?
+  height      Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([documentId])
+}
+
+model BillingWebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  eventId     String   @unique
+  eventType   String
+  status      String   @default("processed")
+  processedAt DateTime @default(now())
+
+  @@index([provider, processedAt])
 }
