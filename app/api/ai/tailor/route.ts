@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
@@ -146,6 +148,11 @@ function buildLocalTailorProposals(params: {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
+    if (!rl.ok) return rl.response;
+
     const raw = await req.json();
     const parsed = TailorReqSchema.safeParse(raw);
     if (!parsed.success) {
@@ -214,8 +221,9 @@ export async function POST(req: NextRequest) {
       model: "tailor-deterministic",
     });
   } catch (err: any) {
+    console.error("[app/api/ai/tailor/route.ts]", err);
     return NextResponse.json(
-      { error: "Failed to generate tailoring diff", detail: err?.message },
+      { error: "Failed to generate tailoring diff" },
       { status: 500 }
     );
   }

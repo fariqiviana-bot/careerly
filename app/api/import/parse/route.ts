@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import {
   extractLinesFromDocxBuffer,
   extractLinesFromPdfBuffer,
@@ -13,6 +15,17 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
+    const rl = await enforceRateLimit(req, {
+      scope: "import:parse",
+      limit: 20,
+      windowMs: 60_000,
+      keySuffix: auth.user.id,
+    });
+    if (!rl.ok) return rl.response;
+
     const contentType = req.headers.get("content-type") || "";
 
     if (contentType.includes("multipart/form-data")) {
@@ -51,9 +64,10 @@ export async function POST(req: NextRequest) {
         let lines;
         try {
           lines = await extractLinesFromPdfBuffer(buffer);
-        } catch (pdfErr: any) {
+        } catch (pdfErr) {
+          console.warn("[POST /api/import/parse] PDF extract error:", pdfErr);
           return NextResponse.json(
-            { error: "Could not read this PDF file. It may be corrupted or password-protected.", detail: pdfErr?.message },
+            { error: "Could not read this PDF file. It may be corrupted or password-protected." },
             { status: 422 }
           );
         }
@@ -110,7 +124,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(finalResult);
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     const sourceType = body?.sourceType === "linkedin" ? "linkedin" : "paste";
     const linkedinUrl = typeof body?.linkedinUrl === "string" ? body.linkedinUrl.trim() : "";
@@ -133,10 +147,8 @@ export async function POST(req: NextRequest) {
     }
     const finalResult = await maybeEnhanceWithAI(text, base);
     return NextResponse.json(finalResult);
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to parse resume", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/import/parse]", err);
+    return NextResponse.json({ error: "Failed to parse resume" }, { status: 500 });
   }
 }

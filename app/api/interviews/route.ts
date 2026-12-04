@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
-import { resolveWorkspaceUser } from "@/lib/server/auth";
+import { requireSessionUser } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 
@@ -34,13 +34,15 @@ function serializeInterview(row: any) {
 
 export async function GET() {
   try {
-    const user = await resolveWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
     const rows = await prisma.interviewSession.findMany({
-      where: { userId: user.id },
+      where: { userId: auth.user.id },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json({ items: rows.map(serializeInterview) });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[GET /api/interviews]", err);
     return NextResponse.json({ error: "Failed to load interviews" }, { status: 500 });
   }
@@ -48,7 +50,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await resolveWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const raw = await req.json().catch(() => null);
     const parsed = CreateInterviewSchema.safeParse(raw);
     if (!parsed.success) {
@@ -79,7 +84,7 @@ export async function POST(req: NextRequest) {
       },
     });
     return NextResponse.json({ item: serializeInterview(row) }, { status: 201 });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[POST /api/interviews]", err);
     return NextResponse.json({ error: "Failed to create interview" }, { status: 500 });
   }

@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
+import { requireSessionUser } from "@/lib/server/auth";
 import { CreateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
-import { getWorkspaceUser, serializeDocument } from "@/lib/server/workspace";
+import { serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type");
     const seriesId = searchParams.get("seriesId");
@@ -25,17 +29,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       documents: docs.map((d) => serializeDocument(d)),
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to load documents", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[GET /api/documents]", err);
+    return NextResponse.json({ error: "Failed to load documents" }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_DOCUMENT_PAYLOAD_BYTES) {
       return NextResponse.json({ error: "Document payload exceeds the 4 MB limit." }, { status: 413 });
@@ -61,15 +66,11 @@ export async function POST(req: NextRequest) {
     const d = parsed.data;
     const id = d.id || `doc_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
-    const SEEDED_DOC_IDS = new Set(["doc-executive","doc-ivy-league","doc-elegant","doc-photo-column","doc-modern","doc-contemporary","doc-minimal","doc-single-column"]);
     const existingOwner = await prisma.document.findUnique({ where: { id }, select: { userId: true } });
     if (existingOwner && existingOwner.userId !== user.id) {
-      if (!(SEEDED_DOC_IDS.has(id) && existingOwner.userId === "local-workspace-user")) {
-        return NextResponse.json({ error: "Document belongs to another user" }, { status: 403 });
-      }
+      return NextResponse.json({ error: "Document belongs to another user" }, { status: 403 });
     }
 
-    // Proactive slug collision check (prevents prisma:error P2002 log noise)
     const normalizedSlug = d.slug !== undefined ? (d.slug ? d.slug.toLowerCase() : null) : undefined;
     if (normalizedSlug) {
       const slugOwner = await prisma.document.findFirst({
@@ -83,12 +84,13 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+
     const saved = await prisma.document.upsert({
       where: { id },
       update: {
         userId: user.id,
         type: d.type,
-      ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
+        ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
         title: d.title,
         seriesId: d.seriesId,
         activeTab: d.activeTab,
@@ -112,7 +114,7 @@ export async function POST(req: NextRequest) {
         id,
         userId: user.id,
         type: d.type,
-      ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
+        ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
         title: d.title,
         seriesId: d.seriesId,
         activeTab: d.activeTab,
@@ -134,7 +136,6 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Create initial baseline snapshot if document has no versions yet
     const existingCount = await prisma.documentVersion.count({
       where: { documentId: saved.id },
     });
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(
-      { document: serializeDocument(withVersions || saved) },
+      { document: serializeDocument(withVersions ?? saved) },
       { status: 201 }
     );
   } catch (err: any) {
@@ -169,9 +170,7 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    return NextResponse.json(
-      { error: "Failed to save document", detail: err?.message },
-      { status: 500 }
-    );
+    console.error("[POST /api/documents]", err);
+    return NextResponse.json({ error: "Failed to save document" }, { status: 500 });
   }
 }

@@ -26,7 +26,7 @@ export default async function globalTeardown() {
     }
 
     // Clean any stray test artifacts in demo workspace without touching real user resumes
-    const demoEmail = process.env.FARNAVI_DEMO_EMAIL || "fariqiviana@gmail.com";
+    const demoEmail = process.env.FARNAVI_DEMO_EMAIL || "demo@farnavi.local";
     for (const email of [demoEmail, "workspace@farnavi.local"]) {
       const u = await prisma.user.findUnique({ where: { email }, select: { id: true } });
       if (!u) continue;

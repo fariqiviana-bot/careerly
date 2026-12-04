@@ -1,13 +1,4 @@
-import { resolveWorkspaceUser } from "@/lib/server/auth";
-import { prisma } from "./prisma";
 import type { Document as PrismaDoc, DocumentVersion, MasterProfile } from "@prisma/client";
-
-const DEFAULT_USER_ID = "local-workspace-user";
-const DEFAULT_USER_EMAIL = "workspace@farnavi.local";
-
-export async function getWorkspaceUser() {
-  return resolveWorkspaceUser();
-}
 
 export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;

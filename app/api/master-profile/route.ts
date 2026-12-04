@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
+import { requireSessionUser } from "@/lib/server/auth";
 import { UpdateMasterProfileSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
-import {
-  getWorkspaceUser,
-  safeJsonParse,
-  serializeMasterProfile,
-} from "@/lib/server/workspace";
+import { safeJsonParse, serializeMasterProfile } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
@@ -19,20 +16,22 @@ async function getOrCreateMaster(userId: string) {
 
 export async function GET() {
   try {
-    const user = await getWorkspaceUser();
-    const mp = await getOrCreateMaster(user.id);
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const mp = await getOrCreateMaster(auth.user.id);
     return NextResponse.json({ profile: serializeMasterProfile(mp) });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to load master profile", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[GET /api/master-profile]", err);
+    return NextResponse.json({ error: "Failed to load master profile" }, { status: 500 });
   }
 }
 
 export async function PUT(req: NextRequest) {
   try {
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_DOCUMENT_PAYLOAD_BYTES) {
       return NextResponse.json({ error: "Master profile payload exceeds 4 MB limit" }, { status: 413 });
@@ -76,19 +75,19 @@ export async function PUT(req: NextRequest) {
     });
 
     return NextResponse.json({ profile: serializeMasterProfile(mp) });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to save master profile", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[PUT /api/master-profile]", err);
+    return NextResponse.json({ error: "Failed to save master profile" }, { status: 500 });
   }
 }
 
-// POST /api/master-profile { action: "sync-contact-to-all", contact: {...} }
 export async function POST(req: NextRequest) {
   try {
-    const user = await getWorkspaceUser();
-    const body = await req.json();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
+    const body = await req.json().catch(() => null);
     if (body?.action !== "sync-contact-to-all") {
       return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
     }
@@ -123,10 +122,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true, updatedCount });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to sync contact to all resumes", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/master-profile]", err);
+    return NextResponse.json({ error: "Failed to sync contact to all resumes" }, { status: 500 });
   }
 }

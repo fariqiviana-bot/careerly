@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { generateBundleZipBuffer } from "@/lib/server/docx-injector";
 import { buildSafeContentDisposition } from "@/lib/server/export-options";
 
@@ -22,6 +24,17 @@ const BundleExportSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
+    const rl = await enforceRateLimit(req, {
+      scope: "export:bundle",
+      limit: 25,
+      windowMs: 60_000,
+      keySuffix: auth.user.id,
+    });
+    if (!rl.ok) return rl.response;
+
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_BUNDLE_EXPORT_BYTES) {
       return NextResponse.json({ error: "Export payload exceeds 4 MB limit" }, { status: 413 });
@@ -73,10 +86,8 @@ export async function POST(req: NextRequest) {
         "Cache-Control": "no-store",
       },
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to build ZIP package", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/export/bundle]", err);
+    return NextResponse.json({ error: "Failed to build ZIP package" }, { status: 500 });
   }
 }

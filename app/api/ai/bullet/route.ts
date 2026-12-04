@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 
@@ -51,6 +53,11 @@ function buildLocalBullets(d: z.infer<typeof BulletReqSchema>): string[] {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
+    if (!rl.ok) return rl.response;
+
     const raw = await req.json();
     const parsed = BulletReqSchema.safeParse(raw);
     if (!parsed.success) {
@@ -99,8 +106,9 @@ export async function POST(req: NextRequest) {
       model: "xyz-deterministic",
     });
   } catch (err: any) {
+    console.error("[app/api/ai/bullet/route.ts]", err);
     return NextResponse.json(
-      { error: "Failed to generate bullets", detail: err?.message },
+      { error: "Failed to generate bullets" },
       { status: 500 }
     );
   }

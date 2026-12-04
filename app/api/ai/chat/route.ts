@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
@@ -130,6 +132,11 @@ function buildLocalCopilotReply(message: string, content: Record<string, any>, s
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
+    if (!rl.ok) return rl.response;
+
     const raw = await req.json();
     const parsed = ChatReqSchema.safeParse(raw);
     if (!parsed.success) {
@@ -187,8 +194,9 @@ export async function POST(req: NextRequest) {
       model: "copilot-deterministic",
     });
   } catch (err: any) {
+    console.error("[app/api/ai/chat/route.ts]", err);
     return NextResponse.json(
-      { error: "AI Copilot failed", detail: err?.message },
+      { error: "AI Copilot failed" },
       { status: 500 }
     );
   }

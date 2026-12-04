@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
+import { requireSessionUser } from "@/lib/server/auth";
 import { UpdateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
-import { getWorkspaceUser, serializeDocument } from "@/lib/server/workspace";
+import { serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
@@ -10,9 +11,11 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
 
+    const { id } = await context.params;
     const doc = await prisma.document.findFirst({
       where: { id, userId: user.id },
       include: { versions: { orderBy: { createdAt: "desc" }, take: 30 } },
@@ -26,11 +29,9 @@ export async function GET(
     }
 
     return NextResponse.json({ document: serializeDocument(doc) });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to fetch document", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[GET /api/documents/[id]]", err);
+    return NextResponse.json({ error: "Failed to fetch document" }, { status: 500 });
   }
 }
 
@@ -39,8 +40,11 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const { id } = await context.params;
-    const user = await getWorkspaceUser();
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_DOCUMENT_PAYLOAD_BYTES) {
       return NextResponse.json({ error: "Document payload exceeds the 4 MB limit." }, { status: 413 });
@@ -84,6 +88,7 @@ export async function PATCH(
         );
       }
     }
+
     const data: Record<string, any> = {};
     if (d.type !== undefined) data.type = d.type;
     if (d.slug !== undefined) data.slug = d.slug ? d.slug.toLowerCase() : null;
@@ -106,7 +111,6 @@ export async function PATCH(
     if (d.customLabels !== undefined) data.customLabelsJson = JSON.stringify(d.customLabels);
     if (d.headerFooter !== undefined) data.headerFooterJson = JSON.stringify(d.headerFooter);
 
-    // Proactive slug collision check (prevents prisma:error P2002 log noise)
     if (data.slug) {
       const slugOwner = await prisma.document.findFirst({
         where: { slug: data.slug, NOT: { id } },
@@ -119,42 +123,37 @@ export async function PATCH(
         );
       }
     }
+
     let saved;
     if (!existing) {
       if (req.nextUrl.searchParams.get("upsert") !== "1") {
         return NextResponse.json({ error: "Document not found" }, { status: 404 });
       }
-      const SEEDED_DOC_IDS = new Set(["doc-executive","doc-ivy-league","doc-elegant","doc-photo-column","doc-modern","doc-contemporary","doc-minimal","doc-single-column"]);
       const existingAny = await prisma.document.findUnique({ where: { id }, select: { userId: true } });
       if (existingAny && existingAny.userId !== user.id) {
-        if (SEEDED_DOC_IDS.has(id) && existingAny.userId === "local-workspace-user") {
-          saved = await prisma.document.update({ where: { id }, data: { ...data, userId: user.id } });
-        } else {
-          return NextResponse.json({ error: "Document not found" }, { status: 404 });
-        }
-      } else {
-        saved = await prisma.document.create({
-          data: {
-            id,
-            userId: user.id,
-            type: d.type ?? "resume",
-            title: d.title ?? "Untitled Resume",
-            seriesId: d.seriesId ?? "11",
-            activeTab: d.activeTab ?? "resume",
-            language: d.language ?? "English",
-            accent: d.accent ?? "#202124",
-            font: d.font ?? "Merriweather",
-            score: d.score ?? 0,
-            pinned: d.pinned ?? false,
-            contentJson: JSON.stringify(d.content ?? {}),
-            settingsJson: JSON.stringify(d.settings ?? {}),
-            visibilityJson: JSON.stringify(d.visibility ?? {}),
-            sectionOrderJson: JSON.stringify(d.sectionOrder ?? []),
-            customLabelsJson: JSON.stringify(d.customLabels ?? {}),
-            headerFooterJson: JSON.stringify(d.headerFooter ?? { headerText: "", footerText: "", pageNumbering: "none" }),
-          },
-        });
+        return NextResponse.json({ error: "Document not found" }, { status: 404 });
       }
+      saved = await prisma.document.create({
+        data: {
+          id,
+          userId: user.id,
+          type: d.type ?? "resume",
+          title: d.title ?? "Untitled Resume",
+          seriesId: d.seriesId ?? "11",
+          activeTab: d.activeTab ?? "resume",
+          language: d.language ?? "English",
+          accent: d.accent ?? "#202124",
+          font: d.font ?? "Merriweather",
+          score: d.score ?? 0,
+          pinned: d.pinned ?? false,
+          contentJson: JSON.stringify(d.content ?? {}),
+          settingsJson: JSON.stringify(d.settings ?? {}),
+          visibilityJson: JSON.stringify(d.visibility ?? {}),
+          sectionOrderJson: JSON.stringify(d.sectionOrder ?? []),
+          customLabelsJson: JSON.stringify(d.customLabels ?? {}),
+          headerFooterJson: JSON.stringify(d.headerFooter ?? { headerText: "", footerText: "", pageNumbering: "none" }),
+        },
+      });
     } else {
       saved = await prisma.document.update({
         where: { id },
@@ -173,10 +172,8 @@ export async function PATCH(
         { status: 409 }
       );
     }
-    return NextResponse.json(
-      { error: "Failed to update document", detail: err?.message },
-      { status: 500 }
-    );
+    console.error("[PATCH /api/documents/[id]]", err);
+    return NextResponse.json({ error: "Failed to update document" }, { status: 500 });
   }
 }
 
@@ -185,9 +182,11 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
 
+    const { id } = await context.params;
     const existing = await prisma.document.findFirst({
       where: { id, userId: user.id },
     });
@@ -202,10 +201,8 @@ export async function DELETE(
       prisma.document.delete({ where: { id } }),
     ]);
     return NextResponse.json({ ok: true, deletedId: id });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to delete document", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[DELETE /api/documents/[id]]", err);
+    return NextResponse.json({ error: "Failed to delete document" }, { status: 500 });
   }
 }

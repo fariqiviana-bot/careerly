@@ -1117,7 +1117,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               className="h-8 w-64 border-transparent bg-transparent font-medium hover:border-border focus:bg-background"
             />
           </div>
-          <Button className="rounded-full" onClick={() => router.push(`/cv/${doc.slug || "viana-fariqi"}`)}>
+          <Button className="rounded-full" onClick={() => router.push(`/cv/${doc.slug || doc.id}`)}>
             <ExternalLink className="mr-1.5 h-4 w-4" /> Open Live Portfolio Website
           </Button>
         </div>

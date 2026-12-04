@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
+import { requireSessionUser } from "@/lib/server/auth";
 import { CreateVersionSchema } from "@/lib/server/schemas";
-import { getWorkspaceUser, serializeVersion } from "@/lib/server/workspace";
+import { serializeVersion } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
@@ -12,9 +13,11 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
 
+    const { id } = await context.params;
     const doc = await prisma.document.findFirst({
       where: { id, userId: user.id },
       select: { id: true },
@@ -32,11 +35,9 @@ export async function GET(
     return NextResponse.json({
       versions: versions.map(serializeVersion),
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to load versions", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[GET /api/documents/[id]/versions]", err);
+    return NextResponse.json({ error: "Failed to load versions" }, { status: 500 });
   }
 }
 
@@ -45,8 +46,11 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const { id } = await context.params;
-    const user = await getWorkspaceUser();
     const raw = await req.json().catch(() => ({}));
     const parsed = CreateVersionSchema.safeParse(raw);
 
@@ -84,7 +88,6 @@ export async function POST(
       },
     });
 
-    // Prune versions beyond MAX_VERSIONS_PER_DOC
     const overflow = await prisma.documentVersion.findMany({
       where: { documentId: doc.id },
       orderBy: { createdAt: "desc" },
@@ -98,10 +101,8 @@ export async function POST(
     }
 
     return NextResponse.json({ version: serializeVersion(created) }, { status: 201 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to create snapshot", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/documents/[id]/versions]", err);
+    return NextResponse.json({ error: "Failed to create snapshot" }, { status: 500 });
   }
 }

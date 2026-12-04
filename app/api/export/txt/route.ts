@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { buildPlainTextExport } from "@/lib/server/docx-injector";
 import { buildSafeContentDisposition } from "@/lib/server/export-options";
 
@@ -7,6 +9,17 @@ const MAX_TXT_EXPORT_BYTES = 4 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
+    const rl = await enforceRateLimit(req, {
+      scope: "export:txt",
+      limit: 60,
+      windowMs: 60_000,
+      keySuffix: auth.user.id,
+    });
+    if (!rl.ok) return rl.response;
+
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_TXT_EXPORT_BYTES) {
       return NextResponse.json({ error: "Export payload exceeds 4 MB limit" }, { status: 413 });
@@ -42,10 +55,8 @@ export async function POST(req: NextRequest) {
         "Cache-Control": "no-store",
       },
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to export TXT", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/export/txt]", err);
+    return NextResponse.json({ error: "Failed to export TXT" }, { status: 500 });
   }
 }

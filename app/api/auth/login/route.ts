@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { attachSessionCookie, createSessionForUser, toPublicUser, verifyPassword } from "@/lib/server/auth";
-import { checkRateLimit, getClientIp, recordRateLimitHit, resetRateLimit } from "@/lib/server/rate-limit";
+import { checkRateLimit, enforceRateLimit, getClientIp, recordRateLimitHit, resetRateLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -16,6 +16,9 @@ const LOGIN_WINDOW_MS = 60_000;
 
 export async function POST(req: NextRequest) {
   try {
+    const ipRl = await enforceRateLimit(req, { scope: "auth:login:ip", limit: 30, windowMs: 60_000 });
+    if (!ipRl.ok) return ipRl.response;
+
     const body = await req.json().catch(() => null);
     const parsed = LoginSchema.safeParse(body);
     if (!parsed.success) {
@@ -29,30 +32,30 @@ export async function POST(req: NextRequest) {
     const ip = getClientIp(req);
     const rlKey = `login:${ip}:${email}`;
 
-    const rl = checkRateLimit(rlKey, LOGIN_MAX_FAILURES, LOGIN_WINDOW_MS);
+    const rl = await checkRateLimit(rlKey, LOGIN_MAX_FAILURES, LOGIN_WINDOW_MS);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Too many failed login attempts. Please try again shortly." },
         {
           status: 429,
-          headers: { "Retry-After": String(rl.retryAfterSec) },
+          headers: { "Retry-After": String(rl.retryAfterSec), "Cache-Control": "no-store" },
         }
       );
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      recordRateLimitHit(rlKey, LOGIN_WINDOW_MS);
+      await recordRateLimitHit(rlKey, LOGIN_WINDOW_MS);
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    resetRateLimit(rlKey);
+    await resetRateLimit(rlKey);
     const { token, expiresAt } = await createSessionForUser(user.id);
     const res = NextResponse.json({ authenticated: true, user: toPublicUser(user) }, { status: 200 });
-    attachSessionCookie(res, token, expiresAt);
+    attachSessionCookie(res, token, expiresAt, req);
     return res;
-  } catch (err: any) {
+  } catch (err) {
     console.error("[auth/login]", err);
-    return NextResponse.json({ error: "Login failed", detail: err?.message }, { status: 500 });
+    return NextResponse.json({ error: "Login failed" }, { status: 500 });
   }
 }

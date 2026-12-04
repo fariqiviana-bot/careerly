@@ -92,8 +92,21 @@ test.describe("Multi-User Auth & DB Persistence (Tracker, Interviews, /cv/[slug]
   });
 
   test("2. Personal Website /cv/[slug] loads live from DB in a brand-new Incognito browser", async ({ browser, request }) => {
-    const slug = `qa-cv-${Date.now()}`;
-    const docId = `doc_cv_${Date.now()}`;
+    const ts = Date.now();
+    const slug = `qa-cv-${ts}`;
+    const docId = `doc_cv_${ts}`;
+
+    // Unauthenticated write MUST be rejected with 401 (no demo fallback)
+    const unauthRes = await request.post("/api/documents", {
+      data: { id: docId, type: "website", slug, title: "Should Fail", seriesId: "14", content: {} },
+    });
+    expect(unauthRes.status()).toBe(401);
+
+    // Authenticate as a real user to create the public website document
+    const reg = await request.post("/api/auth/register", {
+      data: { name: "Portfolio Owner", email: `cv_owner_${ts}@farnavi.test`, password: "FarnaviPass123!" },
+    });
+    expect(reg.status()).toBe(201);
 
     const createRes = await request.post("/api/documents", {
       data: {

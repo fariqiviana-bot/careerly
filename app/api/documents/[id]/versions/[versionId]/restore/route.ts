@@ -1,17 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
-import { getWorkspaceUser, serializeDocument } from "@/lib/server/workspace";
+import { requireSessionUser } from "@/lib/server/auth";
+import { serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
+
+const MAX_VERSIONS_PER_DOC = 30;
 
 export async function POST(
   _req: NextRequest,
   context: { params: Promise<{ id: string; versionId: string }> }
 ) {
   try {
-    const { id, versionId } = await context.params;
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
 
+    const { id, versionId } = await context.params;
     const doc = await prisma.document.findFirst({
       where: { id, userId: user.id },
     });
@@ -26,7 +31,6 @@ export async function POST(
       return NextResponse.json({ error: "Version not found" }, { status: 404 });
     }
 
-    // Automatically capture a safety backup before overwriting current state
     await prisma.documentVersion.create({
       data: {
         documentId: doc.id,
@@ -40,6 +44,18 @@ export async function POST(
       },
     });
 
+    const overflow = await prisma.documentVersion.findMany({
+      where: { documentId: doc.id },
+      orderBy: { createdAt: "desc" },
+      skip: MAX_VERSIONS_PER_DOC,
+      select: { id: true },
+    });
+    if (overflow.length > 0) {
+      await prisma.documentVersion.deleteMany({
+        where: { id: { in: overflow.map((o) => o.id) } },
+      });
+    }
+
     const restored = await prisma.document.update({
       where: { id: doc.id },
       data: {
@@ -49,14 +65,12 @@ export async function POST(
         visibilityJson: version.visibilityJson,
         sectionOrderJson: version.sectionOrderJson,
       },
-      include: { versions: { orderBy: { createdAt: "desc" }, take: 30 } },
+      include: { versions: { orderBy: { createdAt: "desc" }, take: MAX_VERSIONS_PER_DOC } },
     });
 
     return NextResponse.json({ document: serializeDocument(restored) });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to restore version", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/documents/[id]/versions/[versionId]/restore]", err);
+    return NextResponse.json({ error: "Failed to restore version" }, { status: 500 });
   }
 }

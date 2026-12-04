@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -13,27 +14,24 @@ function safeParse<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-export async function GET(_req: NextRequest, context: { params: Promise<{ slug: string }> }) {
+export async function GET(req: NextRequest, context: { params: Promise<{ slug: string }> }) {
   try {
+    const rl = await enforceRateLimit(req, { scope: "public:cv", limit: 60, windowMs: 60_000 });
+    if (!rl.ok) return rl.response;
+
     const { slug } = await context.params;
     const cleanSlug = decodeURIComponent(slug || "").trim().toLowerCase();
-    if (!cleanSlug) {
+    if (!cleanSlug || cleanSlug.length > 120) {
       return NextResponse.json({ error: "Invalid slug" }, { status: 400 });
     }
 
-    let doc = await prisma.document.findFirst({
+    const doc = await prisma.document.findFirst({
       where: {
         type: "website",
         OR: [{ slug: cleanSlug }, { id: cleanSlug }],
       },
     });
 
-    if (!doc && cleanSlug === "viana-fariqi") {
-      doc = await prisma.document.findFirst({
-        where: { type: "website" },
-        orderBy: { updatedAt: "desc" },
-      });
-    }
     if (!doc) {
       return NextResponse.json({ error: "Personal website not found" }, { status: 404 });
     }
@@ -60,7 +58,7 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ slug: 
         createdAt: doc.createdAt.toISOString(),
       },
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[GET /api/cv/[slug]]", err);
     return NextResponse.json({ error: "Failed to load personal website" }, { status: 500 });
   }

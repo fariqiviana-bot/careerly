@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
-import { resolveWorkspaceUser } from "@/lib/server/auth";
+import { requireSessionUser } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 
@@ -21,13 +21,15 @@ const CreateTrackSchema = z.object({
 
 export async function GET() {
   try {
-    const user = await resolveWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
     const rows = await prisma.jobApplication.findMany({
-      where: { userId: user.id },
+      where: { userId: auth.user.id },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json({ items: rows });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[GET /api/tracker]", err);
     return NextResponse.json({ error: "Failed to load tracker items" }, { status: 500 });
   }
@@ -35,7 +37,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await resolveWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
+
     const raw = await req.json().catch(() => null);
     const parsed = CreateTrackSchema.safeParse(raw);
     if (!parsed.success) {
@@ -71,7 +76,7 @@ export async function POST(req: NextRequest) {
       },
     });
     return NextResponse.json({ item }, { status: 201 });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[POST /api/tracker]", err);
     return NextResponse.json({ error: "Failed to save job application" }, { status: 500 });
   }

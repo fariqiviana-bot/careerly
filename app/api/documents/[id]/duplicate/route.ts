@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
-import { getWorkspaceUser, serializeDocument } from "@/lib/server/workspace";
+import { requireSessionUser } from "@/lib/server/auth";
+import { serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
 
@@ -10,9 +11,11 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    const user = await getWorkspaceUser();
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+    const user = auth.user;
 
+    const { id } = await context.params;
     const src = await prisma.document.findFirst({
       where: { id, userId: user.id },
     });
@@ -61,10 +64,8 @@ export async function POST(
     });
 
     return NextResponse.json({ document: serializeDocument(copy) }, { status: 201 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to duplicate document", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/documents/[id]/duplicate]", err);
+    return NextResponse.json({ error: "Failed to duplicate document" }, { status: 500 });
   }
 }

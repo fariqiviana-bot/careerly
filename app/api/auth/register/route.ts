@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { attachSessionCookie, createSessionForUser, hashPassword, toPublicUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,9 @@ const RegisterSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = await enforceRateLimit(req, { scope: "auth:register", limit: 30, windowMs: 60_000 });
+    if (!rl.ok) return rl.response;
+
     const body = await req.json().catch(() => null);
     const parsed = RegisterSchema.safeParse(body);
     if (!parsed.success) {
@@ -37,10 +41,10 @@ export async function POST(req: NextRequest) {
 
     const { token, expiresAt } = await createSessionForUser(user.id);
     const res = NextResponse.json({ authenticated: true, user: toPublicUser(user) }, { status: 201 });
-    attachSessionCookie(res, token, expiresAt);
+    attachSessionCookie(res, token, expiresAt, req);
     return res;
-  } catch (err: any) {
+  } catch (err) {
     console.error("[auth/register]", err);
-    return NextResponse.json({ error: "Registration failed", detail: err?.message }, { status: 500 });
+    return NextResponse.json({ error: "Registration failed" }, { status: 500 });
   }
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { generateInjectedDocxBuffer } from "@/lib/server/docx-injector";
 import { generateAtsSafeDocxBuffer } from "@/lib/server/ats-docx-builder";
 import { applyVisibilityToContent, buildSafeContentDisposition } from "@/lib/server/export-options";
@@ -27,6 +29,17 @@ const DocxExportSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
+    const rl = await enforceRateLimit(req, {
+      scope: "export:docx",
+      limit: 80,
+      windowMs: 60_000,
+      keySuffix: auth.user.id,
+    });
+    if (!rl.ok) return rl.response;
+
     const MAX_EXPORT_BYTES = 4 * 1024 * 1024;
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_EXPORT_BYTES) {
@@ -76,25 +89,20 @@ export async function POST(req: NextRequest) {
           content: applyVisibilityToContent(d.content, d.visibility, d.sectionOrder),
         });
 
-    const baseName = (d.fileName || String(d.content?.name || "Farnavi_Document"))
-      .replace(/[^a-zA-Z0-9_\-\s]/g, "")
-      .trim()
-      .replace(/\s+/g, "_") || "Farnavi_Document";
-    const downloadName = `${baseName}_${d.kind}_${d.pageSize}${d.mode === "ats" ? "_ATS" : ""}.docx`;
-
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "Content-Disposition": buildSafeContentDisposition(d.fileName || String(d.content?.name || "Farnavi_Document"), `_${d.kind}_${d.pageSize}${d.mode === "ats" ? "_ATS" : ""}.docx`),
+        "Content-Disposition": buildSafeContentDisposition(
+          d.fileName || String(d.content?.name || "Farnavi_Document"),
+          `_${d.kind}_${d.pageSize}${d.mode === "ats" ? "_ATS" : ""}.docx`
+        ),
         "Cache-Control": "no-store",
       },
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to generate DOCX", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/export/docx]", err);
+    return NextResponse.json({ error: "Failed to generate DOCX" }, { status: 500 });
   }
 }

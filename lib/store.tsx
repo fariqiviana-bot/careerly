@@ -2668,8 +2668,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   // Legacy Platform State
   const [user, setUserState] = useState<UnifiedAppStore["user"]>({
-    name: "Viana Fariqi",
-    email: "fariqiviana@gmail.com",
+    name: "Guest User",
+    email: "",
     plan: "Free",
     target: "Product Designer",
     completion: 85,
@@ -3394,17 +3394,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const me = await apiGetMe();
         if (cancelled) return;
-        if (me.authenticated && me.user) {
-          setAuthenticated(true);
-          setUserState((prev) => ({
-            ...prev,
-            name: me.user!.name,
-            email: me.user!.email,
-            plan: (me.user!.plan === "Pro" ? "Pro" : "Free") as any,
-          }));
-        } else {
+        if (!me.authenticated || !me.user) {
           setAuthenticated(false);
+          return;
         }
+        setAuthenticated(true);
+        setUserState((prev) => ({
+          ...prev,
+          name: me.user!.name,
+          email: me.user!.email,
+          plan: (me.user!.plan === "Pro" ? "Pro" : "Free") as any,
+        }));
 
         const [dbTracks, dbInterviews, dbDocs] = await Promise.all([
           apiListTracker(),
@@ -3413,24 +3413,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         ]);
         if (cancelled) return;
 
-        if (me.authenticated) {
-          setTracker(dbTracks as TrackItem[]);
-          setInterviews(dbInterviews as Interview[]);
-          if (Array.isArray(dbDocs)) {
-            if (dbDocs.length > 0) {
-              dbDocs.forEach((rd) => upsertDocFromRemote(rd));
-              const dbIds = new Set(dbDocs.map((rd) => rd.id));
-              setDocuments((prev) => prev.filter((d) => dbIds.has(d.id)));
-            } else {
-              setDocuments([]);
-            }
-          }
-        } else {
-          if (dbTracks.length > 0) setTracker(dbTracks as TrackItem[]);
-          if (dbInterviews.length > 0) setInterviews(dbInterviews as Interview[]);
-          // Always hydrate demo workspace cards from DB so /documents matches /editor/[id] 1:1
-          if (Array.isArray(dbDocs) && dbDocs.length > 0) {
+        setTracker(dbTracks as TrackItem[]);
+        setInterviews(dbInterviews as Interview[]);
+        if (Array.isArray(dbDocs)) {
+          if (dbDocs.length > 0) {
             dbDocs.forEach((rd) => upsertDocFromRemote(rd));
+            const dbIds = new Set(dbDocs.map((rd) => rd.id));
+            setDocuments((prev) => prev.filter((d) => dbIds.has(d.id)));
+          } else {
+            setDocuments([]);
           }
         }
       } catch (err) {

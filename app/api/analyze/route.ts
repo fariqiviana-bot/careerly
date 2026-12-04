@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requireSessionUser } from "@/lib/server/auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
 
 export const runtime = "nodejs";
@@ -15,6 +17,17 @@ const AnalyzeRequestSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
+    const rl = await enforceRateLimit(req, {
+      scope: "analyze",
+      limit: 60,
+      windowMs: 60_000,
+      keySuffix: auth.user.id,
+    });
+    if (!rl.ok) return rl.response;
+
     const MAX_ANALYZE_BYTES = 2 * 1024 * 1024;
     const declaredLen = Number(req.headers.get("content-length") || 0);
     if (declaredLen > MAX_ANALYZE_BYTES) {
@@ -36,10 +49,8 @@ export async function POST(req: NextRequest) {
 
     const report = analyzeResume(parsed.data);
     return NextResponse.json(report);
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: "Failed to analyze resume", detail: err?.message },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("[POST /api/analyze]", err);
+    return NextResponse.json({ error: "Failed to analyze resume" }, { status: 500 });
   }
 }

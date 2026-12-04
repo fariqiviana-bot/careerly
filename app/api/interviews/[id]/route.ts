@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
-import { resolveWorkspaceUser } from "@/lib/server/auth";
+import { requireSessionUser } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 
@@ -16,9 +16,11 @@ const PatchInterviewSchema = z.object({
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
     const { id } = await context.params;
-    const user = await resolveWorkspaceUser();
-    const existing = await prisma.interviewSession.findFirst({ where: { id, userId: user.id } });
+    const existing = await prisma.interviewSession.findFirst({ where: { id, userId: auth.user.id } });
     if (!existing) {
       return NextResponse.json({ error: "Interview session not found" }, { status: 404 });
     }
@@ -38,7 +40,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       },
     });
     return NextResponse.json({ item: updated });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[PATCH /api/interviews/[id]]", err);
     return NextResponse.json({ error: "Failed to update interview" }, { status: 500 });
   }
@@ -46,15 +48,17 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
 
 export async function DELETE(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
     const { id } = await context.params;
-    const user = await resolveWorkspaceUser();
-    const existing = await prisma.interviewSession.findFirst({ where: { id, userId: user.id } });
+    const existing = await prisma.interviewSession.findFirst({ where: { id, userId: auth.user.id } });
     if (!existing) {
       return NextResponse.json({ error: "Interview session not found" }, { status: 404 });
     }
     await prisma.interviewSession.delete({ where: { id: existing.id } });
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
+  } catch (err) {
     console.error("[DELETE /api/interviews/[id]]", err);
     return NextResponse.json({ error: "Failed to delete interview" }, { status: 500 });
   }
