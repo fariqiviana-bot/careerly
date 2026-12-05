@@ -59,3 +59,5 @@ repo-snapshot.txt
 benchmarks/
 scripts/bench-part*.js
 tmp-visual-diff/
+# Local object storage uploads
+.farnavi-uploads/

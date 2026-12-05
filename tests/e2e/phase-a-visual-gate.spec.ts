@@ -266,6 +266,7 @@ test.describe("Phase A: Strict 1:1 Ink-Match Visual Lock Gate (Locked Templates)
         data: { name: "Strict Ink Auditor", email: `ink_lock_s${gate.sid}_${ts}@farnavi.test`, password: "FarnaviPass123!" },
       });
       expect(reg.status()).toBe(201);
+      expect((await page.request.post(`${BASE}/api/billing/trial/start`)).status()).toBe(200);
 
       const failDir = path.join("test-results", `ink-gate-failures-s${gate.sid}`);
 
@@ -359,6 +360,7 @@ test.describe("Phase A: Strict 1:1 Ink-Match Visual Lock Gate (Locked Templates)
         data: { name: "Real Content Auditor", email, password: "FarnaviPass123!" },
       });
       expect(reg.status()).toBe(201);
+      expect((await page.request.post(`${BASE}/api/billing/trial/start`)).status()).toBe(200);
 
       try {
         for (const pageSize of ["A4", "Letter"] as const) {

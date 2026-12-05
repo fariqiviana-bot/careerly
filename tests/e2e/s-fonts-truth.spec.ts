@@ -32,6 +32,7 @@ test.describe("Live Browser Font Truth & Template Switch Audit (All 8 Series)", 
       data: { name: "Font Auditor", email: `font_audit_${ts}@farnavi.test`, password: "FarnaviPass123!" },
     });
     expect(reg.status()).toBe(201);
+  expect((await page.request.post("/api/billing/trial/start")).status()).toBe(200);
 
     try {
       for (const sid of Object.keys(EXPECTED_FONTS)) {

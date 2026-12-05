@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
@@ -13,7 +13,7 @@ const ChatReqSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string(),
+        content: z.string().max(4000),
       })
     )
     .optional()
@@ -134,10 +134,7 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
-    if (!rl.ok) return rl.response;
-
-    const raw = await req.json();
+    const raw = await req.json().catch(() => null);
     const parsed = ChatReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -147,6 +144,14 @@ export async function POST(req: NextRequest) {
     }
 
     const { message, history, content, seriesId } = parsed.data;
+    const guard = await guardAiRequest({
+      req,
+      user: auth.user,
+      feature: "aiWriting",
+      estimatedWords: 120,
+      untrustedInputs: [message, ...history.slice(-6).map((h) => h.content), String(content?.summary || "")],
+    });
+    if (!guard.ok) return guard.response;
 
     const ai = await callAiJson<{ reply: string; patches?: AiChatPatch[] }>({
       temperature: 0.45,
@@ -154,7 +159,7 @@ export async function POST(req: NextRequest) {
       messages: [
         {
           role: "system",
-          content: `You are Farnavi AI Copilot, an expert career coach embedded inside a resume editor. Be concise, specific, and practical. ${ANTI_HALLUCINATION_RULE} When the user asks to edit, improve, or rewrite part of their resume, include actionable patches in JSON. Return strict JSON: { "reply": string, "patches": [{ "id": string, "label": string, "target": "summary"|"role"|"add-skills"|"replace-bullet", "expId"?: string, "bulletIndex"?: number, "value": string | string[] }] }.`,
+          content: `You are Farnavi AI Copilot, an expert career coach embedded inside a resume editor. Be concise, specific, and practical. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} When the user asks to edit, improve, or rewrite part of their resume, include actionable patches in JSON. Return strict JSON: { "reply": string, "patches": [{ "id": string, "label": string, "target": "summary"|"role"|"add-skills"|"replace-bullet", "expId"?: string, "bulletIndex"?: number, "value": string | string[] }] }.`,
         },
         {
           role: "user",
@@ -177,6 +182,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (ai.ok && ai.data?.reply) {
+      await recordAiWordUsage(auth.user.id, countWords(ai.data.reply) || 50);
       return NextResponse.json({
         reply: ai.data.reply,
         patches: Array.isArray(ai.data.patches) ? ai.data.patches : [],
@@ -187,6 +193,7 @@ export async function POST(req: NextRequest) {
     }
 
     const local = buildLocalCopilotReply(message, content, seriesId);
+    await recordAiWordUsage(auth.user.id, countWords(local.reply) || 40);
     return NextResponse.json({
       ...local,
       mode: "smart-local",

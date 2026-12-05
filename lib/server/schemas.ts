@@ -15,11 +15,21 @@ export function isSafeImageRef(val: unknown): boolean {
   const v = val.trim();
   if (!v) return true;
   if (v.length > 3_500_000) return false;
-  if (/^(javascript|vbscript):/i.test(v)) return false;
+  if (/^(javascript|vbscript|file):/i.test(v)) return false;
   if (/^data:/i.test(v)) {
-    return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(v);
+    return /^data:image\/(png|jpeg|jpg|webp);base64,[a-z0-9+/=\s]+$/i.test(v);
   }
-  return true;
+  // Allow only trusted internal asset paths (no directory traversal)
+  if (v.startsWith("/")) {
+    if (v.includes("..")) return false;
+    return /^\/(?:templates|api\/media)\/[a-zA-Z0-9/_.-]+$/.test(v);
+  }
+  // Allow configured object storage CDN origin over HTTPS
+  const pubBase = (process.env.STORAGE_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+  if (pubBase && v.startsWith(pubBase + "/") && !v.includes("..")) {
+    return /^https:\/\//i.test(v);
+  }
+  return false;
 }
 
 export const SafeSlugSchema = z

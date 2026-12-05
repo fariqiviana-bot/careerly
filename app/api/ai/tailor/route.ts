@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
@@ -150,10 +150,7 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
-    if (!rl.ok) return rl.response;
-
-    const raw = await req.json();
+    const raw = await req.json().catch(() => null);
     const parsed = TailorReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -163,6 +160,14 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    const guard = await guardAiRequest({
+      req,
+      user: auth.user,
+      feature: "jdTargeting",
+      estimatedWords: 220,
+      untrustedInputs: [d.jobTitle, d.company, d.jobDescription, String(d.content?.summary || "")],
+    });
+    if (!guard.ok) return guard.response;
     const local = buildLocalTailorProposals({
       content: d.content,
       jobTitle: d.jobTitle,
@@ -177,7 +182,7 @@ export async function POST(req: NextRequest) {
       messages: [
         {
           role: "system",
-          content: `You tailor resumes for a target job description at intensity "${d.level}" (conservative = light keyword polish; balanced = headline + summary + 2 bullets + skills; turbo = strong rewrite across headline, summary, skills, and 3-4 bullets). ${ANTI_HALLUCINATION_RULE} Return strict JSON: { "proposals": [{ "id": string, "target": "role"|"summary"|"skills"|"bullet", "label": string, "reason": string, "expId"?: string, "bulletIndex"?: number, "before": string, "after": string, "addedSkills"?: string[] }] }. For bullet proposals, preserve exact expId and 0-based bulletIndex from the input.`,
+          content: `You tailor resumes for a target job description at intensity "${d.level}" (conservative = light keyword polish; balanced = headline + summary + 2 bullets + skills; turbo = strong rewrite across headline, summary, skills, and 3-4 bullets). ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "proposals": [{ "id": string, "target": "role"|"summary"|"skills"|"bullet", "label": string, "reason": string, "expId"?: string, "bulletIndex"?: number, "before": string, "after": string, "addedSkills"?: string[] }] }. For bullet proposals, preserve exact expId and 0-based bulletIndex from the input.`,
         },
         {
           role: "user",
@@ -202,6 +207,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (ai.ok && Array.isArray(ai.data?.proposals) && ai.data.proposals.length > 0) {
+      await recordAiWordUsage(auth.user.id, countWords(ai.data.proposals.map((p) => p.after).join(" ")) || 150);
       return NextResponse.json({
         proposals: ai.data.proposals,
         beforeMatch: local.beforeMatch,
@@ -213,6 +219,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    await recordAiWordUsage(auth.user.id, countWords(local.proposals.map((p) => p.after).join(" ")) || 80);
     return NextResponse.json({
       ...local,
       level: d.level,

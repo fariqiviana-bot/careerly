@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
+import { buildProRequiredResponse, FREE_MAX_DOCUMENTS, getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
 import { serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
@@ -21,6 +22,22 @@ export async function POST(
     });
     if (!src) {
       return NextResponse.json({ error: "Source document not found" }, { status: 404 });
+    }
+
+    if (isProSeries(src.seriesId)) {
+      const tplCheck = requireEntitlement(user, "premiumTemplate");
+      if (!tplCheck.ok) return tplCheck.response;
+    }
+    const ent = getUserEntitlements(user);
+    if (ent.plan === "free") {
+      const activeCount = await prisma.document.count({ where: { userId: user.id, deletedAt: null } });
+      if (activeCount >= FREE_MAX_DOCUMENTS) {
+        return buildProRequiredResponse(
+          "premiumTemplate",
+          `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Upgrade to Pro to duplicate more documents.`,
+          { code: "DOCUMENT_LIMIT_REACHED", limit: FREE_MAX_DOCUMENTS, current: activeCount, canStartTrial: !user.trialStartedAt }
+        );
+      }
     }
 
     const copyId = `doc_${randomUUID().replace(/-/g, "").slice(0, 12)}`;

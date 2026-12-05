@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
+import { requireEntitlement } from "@/lib/server/entitlements";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { generateInjectedDocxBuffer } from "@/lib/server/docx-injector";
 import { generateAtsSafeDocxBuffer } from "@/lib/server/ats-docx-builder";
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
+    const ent = requireEntitlement(auth.user, "exportDocx");
+    if (!ent.ok) return ent.response;
 
     const rl = await enforceRateLimit(req, {
       scope: "export:docx",

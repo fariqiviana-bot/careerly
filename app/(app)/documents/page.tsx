@@ -58,11 +58,11 @@ function DocumentsInner() {
               variant="outline"
               size="sm"
               className="rounded-full text-xs"
-              onClick={() => setUser({ plan: user.plan === "Pro" ? "Free" : "Pro" })}
-              title="Toggle Free / Pro preview mode"
+              onClick={() => router.push("/pricing")}
+              title="Manage your Farnavi plan"
             >
               <Crown className="mr-1.5 h-3.5 w-3.5 text-accent-foreground" />
-              {user.plan === "Pro" ? "Pro Plan Active (Click for Free)" : "Free Plan (Click to test Pro)"}
+              {user.plan === "Pro" ? "Pro Plan Active" : "Upgrade to Pro"}
             </Button>
             <Button className="rounded-full" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" /> Create New

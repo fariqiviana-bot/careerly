@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 
@@ -57,10 +57,7 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
-    if (!rl.ok) return rl.response;
-
-    const raw = await req.json();
+    const raw = await req.json().catch(() => null);
     const parsed = SummaryReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -70,13 +67,21 @@ export async function POST(req: NextRequest) {
     }
 
     const { content, targetRole, highlightSkills } = parsed.data;
+    const guard = await guardAiRequest({
+      req,
+      user: auth.user,
+      feature: "aiWriting",
+      estimatedWords: 180,
+      untrustedInputs: [targetRole, String(content?.summary || ""), String(content?.role || ""), ...highlightSkills],
+    });
+    if (!guard.ok) return guard.response;
     const ai = await callAiJson<{ variants: SummaryVariant[] }>({
       temperature: 0.45,
       maxTokens: 900,
       messages: [
         {
           role: "system",
-          content: `Write 3 distinct ATS-optimized Professional Summary options (each 280-460 characters, no first-person pronouns I/My). ${ANTI_HALLUCINATION_RULE} Return strict JSON: { "variants": [{ "id": "impact"|"concise"|"executive", "label": string, "text": string }] }.`,
+          content: `Write 3 distinct ATS-optimized Professional Summary options (each 280-460 characters, no first-person pronouns I/My). ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "variants": [{ "id": "impact"|"concise"|"executive", "label": string, "text": string }] }.`,
         },
         {
           role: "user",
@@ -92,6 +97,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (ai.ok && Array.isArray(ai.data?.variants) && ai.data.variants.length > 0) {
+      await recordAiWordUsage(auth.user.id, countWords(ai.data.variants.map((v) => v.text).join(" ")) || 120);
       return NextResponse.json({
         variants: ai.data.variants,
         mode: "ai",
@@ -100,8 +106,10 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const localVariants = buildLocalSummaries(content, targetRole, highlightSkills);
+    await recordAiWordUsage(auth.user.id, countWords(localVariants.map((v) => v.text).join(" ")) || 90);
     return NextResponse.json({
-      variants: buildLocalSummaries(content, targetRole, highlightSkills),
+      variants: localVariants,
       mode: "smart-local",
       provider: "local",
       model: "summary-deterministic",

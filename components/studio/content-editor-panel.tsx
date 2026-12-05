@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { toast } from "sonner";
+import { apiUploadMedia } from "@/lib/api/media-client";
 import {
   useStore,
   uid,
@@ -122,7 +123,7 @@ export function ContentEditorPanel({
   const sectionIssues = (sec: string) => calc.issues.filter((i) => i.section === sec);
   const sectionStrengths = (sec: string) => calc.strengths.filter((s) => s.section === sec);
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -132,21 +133,17 @@ export function ContentEditorPanel({
       toast.error("Only PNG, JPG, or WebP images are allowed (SVG is blocked for security).");
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error("Please select an image under 2 MB.");
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Please select an image under 5 MB.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
-        toast.error("Invalid image file format.");
-        return;
-      }
-      patchContent({ photo: dataUrl, emblemType: "photo" });
-      toast.success("Profile photo updated on template");
-    };
-    reader.readAsDataURL(file);
+    try {
+      const asset = await apiUploadMedia(file, "photo", doc?.id);
+      patchContent({ photo: asset.url, photoUrl: asset.url, emblemType: "photo" });
+      toast.success("Profile photo uploaded & optimized");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not upload profile photo");
+    }
   };
 
   const phraseCategories = ["All", ...Array.from(new Set((PREWRITTEN_PHRASES[phraseModal || "summary"] || []).map((p) => p.role)))];

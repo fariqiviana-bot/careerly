@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { callAiJson } from "@/lib/server/ai-client";
 
@@ -15,10 +15,7 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
-    if (!rl.ok) return rl.response;
-
-    const raw = await req.json();
+    const raw = await req.json().catch(() => null);
     const parsed = TranslateReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -28,6 +25,14 @@ export async function POST(req: NextRequest) {
     }
 
     const { content, targetLanguage } = parsed.data;
+    const guard = await guardAiRequest({
+      req,
+      user: auth.user,
+      feature: "translate",
+      estimatedWords: 250,
+      untrustedInputs: [targetLanguage, String(content?.summary || ""), String(content?.role || "")],
+    });
+    if (!guard.ok) return guard.response;
 
     const ai = await callAiJson<{
       role?: string;
@@ -42,7 +47,7 @@ export async function POST(req: NextRequest) {
       messages: [
         {
           role: "system",
-          content: `Translate the resume content naturally and professionally into ${targetLanguage}. Preserve exact JSON structure and all IDs. Do NOT alter email addresses, URLs, phone numbers, company proper names, or numerical metrics. Return strict JSON with keys: role, summary, skills, technicalSkills, experience (array of {id, role, overview, bullets}), education (array of {id, degree}).`,
+          content: `Translate the resume content naturally and professionally into ${targetLanguage}. Preserve exact JSON structure and all IDs. Do NOT alter email addresses, URLs, phone numbers, company proper names, or numerical metrics. Return strict JSON with keys: role, summary, skills, technicalSkills, experience (array of {id, role, overview, bullets}), education (array of {id, degree}). ${PROMPT_INJECTION_DEFENSE}`,
         },
         {
           role: "user",
@@ -67,6 +72,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (ai.ok && ai.data) {
+      await recordAiWordUsage(auth.user.id, countWords(ai.data.summary || "") + 120);
       const t = ai.data;
       const merged = {
         ...content,

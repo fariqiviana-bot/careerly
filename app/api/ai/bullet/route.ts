@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 
@@ -55,10 +55,7 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
-    if (!rl.ok) return rl.response;
-
-    const raw = await req.json();
+    const raw = await req.json().catch(() => null);
     const parsed = BulletReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -68,13 +65,21 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    const guard = await guardAiRequest({
+      req,
+      user: auth.user,
+      feature: "aiWriting",
+      estimatedWords: 90,
+      untrustedInputs: [d.role, d.company, d.existingBullet, d.keyword],
+    });
+    if (!guard.ok) return guard.response;
     const ai = await callAiJson<{ bullets: string[] }>({
       temperature: 0.4,
       maxTokens: 700,
       messages: [
         {
           role: "system",
-          content: `You are an elite executive resume writer. Write ATS-friendly resume bullet points using the Google XYZ formula (Accomplished X, as measured by Y, by doing Z). Start every bullet with a strong past/present action verb. No first-person pronouns. Keep each bullet 12-26 words. ${ANTI_HALLUCINATION_RULE} Return strict JSON: { "bullets": string[] }.`,
+          content: `You are an elite executive resume writer. Write ATS-friendly resume bullet points using the Google XYZ formula (Accomplished X, as measured by Y, by doing Z). Start every bullet with a strong past/present action verb. No first-person pronouns. Keep each bullet 12-26 words. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "bullets": string[] }.`,
         },
         {
           role: "user",
@@ -91,20 +96,13 @@ export async function POST(req: NextRequest) {
     });
 
     if (ai.ok && Array.isArray(ai.data?.bullets) && ai.data.bullets.length > 0) {
-      return NextResponse.json({
-        bullets: ai.data.bullets.slice(0, d.count).map((b) => String(b).replace(/^[\u2022\-*]\s*/, "").trim()),
-        mode: "ai",
-        provider: ai.provider,
-        model: ai.model,
-      });
+      const cleaned = ai.data.bullets.slice(0, d.count).map((b) => String(b).replace(/^[\u2022\-*]\s*/, "").trim());
+      await recordAiWordUsage(auth.user.id, countWords(cleaned.join(" ")) || 40);
+      return NextResponse.json({ bullets: cleaned, mode: "ai", provider: ai.provider, model: ai.model });
     }
-
-    return NextResponse.json({
-      bullets: buildLocalBullets(d),
-      mode: "smart-local",
-      provider: "local",
-      model: "xyz-deterministic",
-    });
+    const localBullets = buildLocalBullets(d);
+    await recordAiWordUsage(auth.user.id, countWords(localBullets.join(" ")) || 30);
+    return NextResponse.json({ bullets: localBullets, mode: "smart-local", provider: "local", model: "xyz-deterministic" });
   } catch (err: any) {
     console.error("[app/api/ai/bullet/route.ts]", err);
     return NextResponse.json(

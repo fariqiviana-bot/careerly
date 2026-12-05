@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 
@@ -18,10 +18,7 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const rl = await enforceRateLimit(req, { scope: "ai", limit: 25, windowMs: 60_000, keySuffix: auth.user.id });
-    if (!rl.ok) return rl.response;
-
-    const raw = await req.json();
+    const raw = await req.json().catch(() => null);
     const parsed = CoverLetterReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -31,6 +28,14 @@ export async function POST(req: NextRequest) {
     }
 
     const { content, jobTitle, company, jobDescription, tone } = parsed.data;
+    const guard = await guardAiRequest({
+      req,
+      user: auth.user,
+      feature: "aiWriting",
+      estimatedWords: 250,
+      untrustedInputs: [jobTitle, company, jobDescription, String(content?.summary || "")],
+    });
+    if (!guard.ok) return guard.response;
     const fullName = String(content.name || content.fullName || "Candidate").trim();
     const role = jobTitle.trim() || String(content.role || "the open position").trim();
     const comp = company.trim() || "your team";
@@ -55,7 +60,7 @@ export async function POST(req: NextRequest) {
       messages: [
         {
           role: "system",
-          content: `Write a crisp, human, high-converting cover letter in a "${tone}" tone tailored to the job posting and candidate's actual experience. ${ANTI_HALLUCINATION_RULE} Return strict JSON: { "greeting": string, "openingParagraph": string, "bodyParagraph": string, "bulletHighlights": string[], "closingParagraph": string, "signOff": string }.`,
+          content: `Write a crisp, human, high-converting cover letter in a "${tone}" tone tailored to the job posting and candidate's actual experience. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "greeting": string, "openingParagraph": string, "bodyParagraph": string, "bulletHighlights": string[], "closingParagraph": string, "signOff": string }.`,
         },
         {
           role: "user",
@@ -73,6 +78,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (ai.ok && ai.data?.openingParagraph) {
+      await recordAiWordUsage(auth.user.id, countWords([ai.data.openingParagraph, ai.data.bodyParagraph, ai.data.closingParagraph].join(" ")) || 180);
       return NextResponse.json({
         coverLetter: {
           date: today,
@@ -106,6 +112,7 @@ export async function POST(req: NextRequest) {
 
     const latestRole = exp[0]?.role ? `${exp[0].role}${exp[0].company ? ` at ${exp[0].company}` : ""}` : role;
     const skillPhrase = skills.length > 0 ? skills.slice(0, 4).join(", ") : "strategic execution and collaboration";
+    await recordAiWordUsage(auth.user.id, 140);
 
     return NextResponse.json({
       coverLetter: {

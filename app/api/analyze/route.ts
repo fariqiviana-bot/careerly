@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { getUserEntitlements, requireEntitlement } from "@/lib/server/entitlements";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
 
 export const runtime = "nodejs";
@@ -47,7 +48,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (parsed.data.jobDescription && parsed.data.jobDescription.trim().length > 0) {
+      const jdCheck = requireEntitlement(auth.user, "jdTargeting");
+      if (!jdCheck.ok) return jdCheck.response;
+    }
+
     const report = analyzeResume(parsed.data);
+    const ent = getUserEntitlements(auth.user);
+
+    if (!ent.can.atsDeep) {
+      return NextResponse.json({
+        overallScore: report.overallScore,
+        grade: report.grade,
+        subscores: { ats: report.subscores.ats, impact: 0, language: 0, recruiter: 0 },
+        stats: report.stats,
+        checks: report.checks.slice(0, 4),
+        sectionAnalysis: [],
+        atsView: report.atsView,
+        analyzedAt: report.analyzedAt,
+        deepReportLocked: true,
+        upgradeReason: ent.reasonFor("atsDeep"),
+      });
+    }
+
     return NextResponse.json(report);
   } catch (err) {
     console.error("[POST /api/analyze]", err);

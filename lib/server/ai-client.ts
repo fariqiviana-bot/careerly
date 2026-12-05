@@ -27,6 +27,12 @@ export interface ChatMessage {
   content: string;
 }
 
+function resolveAiTimeoutMs(): number {
+  const raw = Number(process.env.AI_TIMEOUT_MS || 25_000);
+  if (!Number.isFinite(raw)) return 25_000;
+  return Math.min(45_000, Math.max(5_000, Math.floor(raw)));
+}
+
 export async function callAiJson<T = Record<string, any>>(params: {
   messages: ChatMessage[];
   temperature?: number;
@@ -35,12 +41,12 @@ export async function callAiJson<T = Record<string, any>>(params: {
   const status = getAiStatus();
   const apiKey = (process.env.AI_API_KEY || "").trim();
   if (!status.configured || !apiKey) {
-    return { ok: false, reason: "AI_API_KEY not configured" };
+    return { ok: false, reason: "AI provider not configured" };
   }
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 35000);
+    const timeout = setTimeout(() => controller.abort(), resolveAiTimeoutMs());
 
     const res = await fetch(`${status.baseUrl}/chat/completions`, {
       method: "POST",
@@ -51,7 +57,7 @@ export async function callAiJson<T = Record<string, any>>(params: {
       body: JSON.stringify({
         model: status.model,
         temperature: params.temperature ?? 0.35,
-        max_tokens: params.maxTokens ?? 1800,
+        max_tokens: Math.min(2400, params.maxTokens ?? 1600),
         response_format: { type: "json_object" },
         messages: params.messages,
       }),
@@ -61,8 +67,9 @@ export async function callAiJson<T = Record<string, any>>(params: {
     clearTimeout(timeout);
 
     if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return { ok: false, reason: `HTTP ${res.status}: ${errText.slice(0, 180)}` };
+      // Never propagate raw upstream error text to clients
+      console.warn(`[ai-client] Upstream HTTP ${res.status} from ${status.provider}`);
+      return { ok: false, reason: `Upstream HTTP ${res.status}` };
     }
 
     const json = await res.json();
@@ -79,7 +86,9 @@ export async function callAiJson<T = Record<string, any>>(params: {
     const parsed = JSON.parse(cleaned) as T;
     return { ok: true, data: parsed, provider: status.provider, model: status.model };
   } catch (err: any) {
-    return { ok: false, reason: err?.message || "AI request failed" };
+    const isAbort = err?.name === "AbortError";
+    console.warn(`[ai-client] ${isAbort ? "Request timed out" : "Request failed"}`);
+    return { ok: false, reason: isAbort ? "AI timeout" : "AI request failed" };
   }
 }
 

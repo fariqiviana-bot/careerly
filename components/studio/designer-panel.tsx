@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { toast } from "sonner";
+import { apiUploadMedia } from "@/lib/api/media-client";
 import { useStore, type Doc, type DocLayoutSettings } from "@/lib/store";
 import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
 import { getSeriesDesign } from "@/lib/editor/design-tokens";
@@ -263,9 +264,10 @@ export function DesignerPanel({
     toast.success(`Restored ${currentTpl.name} original typography & spacing`);
   };
 
-  const handleImageFile = (
+  const handleImageFile = async (
     file: File,
-    onDataUrl: (url: string) => void
+    kind: "photo" | "signature",
+    onUploadedUrl: (url: string) => void
   ) => {
     const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
     const lowerName = (file.name || "").toLowerCase();
@@ -273,19 +275,16 @@ export function DesignerPanel({
       toast.error("Only PNG, JPG, or WebP images are allowed (SVG is blocked for security).");
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error("Please select an image under 2 MB.");
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Please select an image under 5 MB.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string" && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(reader.result)) {
-        onDataUrl(reader.result);
-      } else {
-        toast.error("Invalid image file format.");
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const asset = await apiUploadMedia(file, kind, doc.id);
+      onUploadedUrl(asset.url);
+    } catch (err: any) {
+      toast.error(err?.message || "Image upload failed");
+    }
   };
 
   const cl: any = (doc.content as any).coverLetter || {};
@@ -910,11 +909,11 @@ export function DesignerPanel({
                   const f = e.target.files?.[0];
                   e.target.value = "";
                   if (!f) return;
-                  handleImageFile(f, (dataUrl) => {
+                  handleImageFile(f, "signature", (url) => {
                     updateDoc(doc.id, {
                       content: {
                         ...doc.content,
-                        coverLetter: { ...cl, signatureImage: dataUrl },
+                        coverLetter: { ...cl, signatureImage: url },
                       } as any,
                     });
                     toast.success("Signature image uploaded");
@@ -1000,9 +999,9 @@ export function DesignerPanel({
                     const f = e.target.files?.[0];
                     e.target.value = "";
                     if (!f) return;
-                    handleImageFile(f, (dataUrl) => {
+                    handleImageFile(f, "photo", (url) => {
                       updateDoc(doc.id, {
-                        content: { ...doc.content, photo: dataUrl, photoUrl: dataUrl } as any,
+                        content: { ...doc.content, photo: url, photoUrl: url } as any,
                       });
                       toast.success("Profile photo updated");
                     });

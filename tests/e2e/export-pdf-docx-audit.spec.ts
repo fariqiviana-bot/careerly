@@ -151,6 +151,7 @@ test("Generate real PDF, Visual DOCX, ATS DOCX, and ZIP exports for all 8 series
     data: { name: "Export Auditor", email: `export_audit_${ts}@farnavi.test`, password: "FarnaviPass123!" },
   });
   expect(reg.status()).toBe(201);
+  expect((await page.request.post("/api/billing/trial/start")).status()).toBe(200);
 
   const manifest: any = { pdfs: [], docxs: [], zips: [], errors: [] };
 

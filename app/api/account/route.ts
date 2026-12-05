@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { clearSessionCookie, requireSessionUser, verifyPassword } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { cleanupUserMediaAssets } from "@/lib/server/media";
 
 export const runtime = "nodejs";
 
@@ -44,6 +45,7 @@ export async function DELETE(req: NextRequest) {
       }
     }
 
+    await cleanupUserMediaAssets(auth.user.id).catch(() => {});
     await prisma.user.delete({ where: { id: auth.user.id } });
 
     const res = NextResponse.json(

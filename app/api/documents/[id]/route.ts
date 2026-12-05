@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
+import { isProSeries, requireEntitlement } from "@/lib/server/entitlements";
+import { cleanupDocumentMediaAssets } from "@/lib/server/media";
 import { UpdateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
 import { CURRENT_CONTENT_SCHEMA_VERSION, migrateDocumentContent } from "@/lib/server/content-migration";
 import { MAX_VERSIONS_PER_DOC, serializeDocument } from "@/lib/server/workspace";
@@ -90,6 +92,11 @@ export async function PATCH(
           { status: 409 }
         );
       }
+    }
+
+    if (d.seriesId && isProSeries(d.seriesId) && (!existing || existing.seriesId !== d.seriesId)) {
+      const tplCheck = requireEntitlement(user, "premiumTemplate");
+      if (!tplCheck.ok) return tplCheck.response;
     }
 
     const data: Record<string, any> = {};
@@ -208,6 +215,7 @@ export async function DELETE(
     }
 
     if (permanent) {
+      await cleanupDocumentMediaAssets(user.id, id).catch(() => {});
       await prisma.$transaction([
         prisma.jobApplication.updateMany({ where: { userId: user.id, resumeId: id }, data: { resumeId: null } }),
         prisma.jobApplication.updateMany({ where: { userId: user.id, coverId: id }, data: { coverId: null } }),

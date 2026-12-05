@@ -141,6 +141,7 @@ test.describe("Phase 2 Gate (Auth Cycle, GDPR, Pagination, Soft Delete, Schema M
         data: { name: "Data Architect", email: `p2_data_${ts}@farnavi.test`, password: "StrongPassword123!" },
       });
       expect(reg.status()).toBe(201);
+      expect((await ctx.request.post("/api/billing/trial/start")).status()).toBe(200);
 
       // Create 5 documents for pagination check
       const createdIds: string[] = [];

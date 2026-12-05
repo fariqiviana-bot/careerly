@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
+import { requireEntitlement } from "@/lib/server/entitlements";
 import { MAX_VERSIONS_PER_DOC, pruneDocumentVersions, serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
@@ -12,6 +13,8 @@ export async function POST(
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
+    const ent = requireEntitlement(auth.user, "versionHistory");
+    if (!ent.ok) return ent.response;
 
     const { id, versionId } = await context.params;
     const doc = await prisma.document.findFirst({
