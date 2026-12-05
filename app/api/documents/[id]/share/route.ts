@@ -19,7 +19,7 @@ export async function GET(
       select: { id: true },
     });
     if (!doc) {
-      return NextResponse.json({ share: null });
+      return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
     const share = await prisma.shareLink.findFirst({

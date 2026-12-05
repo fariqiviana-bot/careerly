@@ -2749,8 +2749,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (signingOutRef.current) return;
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/login")) return;
-    const stripLargeDataUri = (val: any) =>
-      typeof val === "string" && val.startsWith("data:image/") && val.length > 4096 ? "" : val;
+    const stripAnyDataUri = (val: any) =>
+      typeof val === "string" && val.startsWith("data:image/") ? "" : val;
     const lightDocs = documents.map((d) => {
       const c: any = d.content || {};
       const cl: any = c.coverLetter;
@@ -2758,26 +2758,31 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         ...d,
         content: {
           ...c,
-          photoUrl: stripLargeDataUri(c.photoUrl),
-          photo: stripLargeDataUri(c.photo),
+          photoUrl: stripAnyDataUri(c.photoUrl),
+          photo: stripAnyDataUri(c.photo),
           ...(cl && typeof cl === "object"
-            ? { coverLetter: { ...cl, signatureImage: stripLargeDataUri(cl.signatureImage) } }
+            ? { coverLetter: { ...cl, signatureImage: stripAnyDataUri(cl.signatureImage) } }
             : {}),
         },
       };
     });
     const payload = JSON.stringify({ documents: lightDocs, activeDocId, user, tracker, interviews });
     try {
-      localStorage.setItem(STORAGE_KEY, payload);
+      // Never write >1.5MB payloads into localStorage; DB is source of truth for authenticated users
+      if (payload.length <= 1_500_000) {
+        localStorage.setItem(STORAGE_KEY, payload);
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeDocId, user }));
+      }
     } catch {
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
           if (k && k.startsWith("farnavi_print_snapshot_")) localStorage.removeItem(k);
         }
-        localStorage.setItem(STORAGE_KEY, payload);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeDocId, user }));
       } catch (retryErr) {
-        console.warn("[store] localStorage quota exceeded:", retryErr);
+        console.warn("[store] localStorage quota exceeded; continuing with server state:", retryErr);
       }
     }
   }, [documents, activeDocId, user, tracker, interviews]);

@@ -20,7 +20,7 @@ export async function GET(
       select: { id: true },
     });
     if (!doc) {
-      return NextResponse.json({ versions: [] });
+      return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
     const versions = await prisma.documentVersion.findMany({

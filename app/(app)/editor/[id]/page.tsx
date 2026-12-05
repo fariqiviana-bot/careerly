@@ -171,6 +171,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   // Backend persistence state
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
   const [dbVersions, setDbVersions] = useState<BackendVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState("");
@@ -617,6 +618,30 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       }
     }
   }, []);
+
+  useEffect(() => {
+    const onOffline = () => {
+      setSaveState("offline");
+    };
+    const onOnline = () => {
+      retryAttemptRef.current = 0;
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (pendingSaveRef.current && pendingSaveRef.current.sig !== lastSavedSigRef.current) {
+        flushAutosave();
+      } else {
+        setSaveState("saved");
+      }
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [flushAutosave]);
 
   useEffect(() => {
     if (!doc?.id || hydratedDocRef.current !== doc.id) return;
@@ -1170,31 +1195,54 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
             className="h-8 w-44 border-transparent bg-transparent px-2 text-sm font-semibold hover:border-border focus:border-border focus:bg-background sm:w-52"
           />
-          <span
-            className={cn(
-              "hidden items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium sm:inline-flex",
-              saveState === "saved" && "bg-[#e6f0e8] text-[#33613d]",
-              (saveState === "saving" || saveState === "syncing") && "bg-amber-50 text-amber-800",
-              saveState === "offline" && "bg-muted text-muted-foreground",
-              saveState === "conflict" && "bg-red-50 text-red-700",
-              saveState === "conflict" && "bg-red-50 text-red-700"
-            )}
-          >
-            {saveState === "saving" || saveState === "syncing" ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin" />
-                {saveState === "syncing" ? "Syncing..." : "Saving..."}
-              </>
-            ) : saveState === "saved" ? (
-              <>
-                <Check className="h-3 w-3" /> Saved
-              </>
-            ) : (
-              <>
-                <Database className="h-3 w-3" /> Local
-              </>
-            )}
-          </span>
+          {saveState === "offline" ? (
+            <button
+              type="button"
+              data-testid="save-retry-btn"
+              onClick={() => {
+                retryAttemptRef.current = 0;
+                if (retryTimerRef.current) {
+                  clearTimeout(retryTimerRef.current);
+                  retryTimerRef.current = null;
+                }
+                flushAutosave();
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-200"
+              title="Connection lost or save failed. Click to retry saving."
+            >
+              <Database className="h-3 w-3" /> Offline · Retry
+            </button>
+          ) : saveState === "conflict" ? (
+            <button
+              type="button"
+              data-testid="save-conflict-reload-btn"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-semibold text-red-800 hover:bg-red-200"
+              title="Updated in another tab. Click to reload latest version."
+            >
+              <Database className="h-3 w-3" /> Conflict · Reload
+            </button>
+          ) : (
+            <span
+              data-testid="save-status-badge"
+              className={cn(
+                "hidden items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium sm:inline-flex",
+                saveState === "saved" && "bg-[#e6f0e8] text-[#33613d]",
+                (saveState === "saving" || saveState === "syncing") && "bg-amber-50 text-amber-800"
+              )}
+            >
+              {saveState === "saving" || saveState === "syncing" ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  {saveState === "syncing" ? "Syncing..." : "Saving..."}
+                </>
+              ) : (
+                <>
+                  <Check className="h-3 w-3" /> Saved
+                </>
+              )}
+            </span>
+          )}
         </div>
 
         {/* Center: 4 Primary Studio Mode Tabs */}
@@ -1326,15 +1374,43 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         </div>
       </div>
 
+      {/* Mobile-only Edit / Preview Switcher */}
+      <div className="flex items-center justify-center lg:hidden" data-testid="mobile-pane-switcher">
+        <div className="inline-flex w-full max-w-xs items-center rounded-full border border-border bg-muted p-1 text-xs">
+          <button
+            type="button"
+            data-testid="mobile-pane-edit"
+            onClick={() => setMobilePane("edit")}
+            className={cn(
+              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all",
+              mobilePane === "edit" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+            )}
+          >
+            <FileText className="h-3.5 w-3.5" /> Editor
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-pane-preview"
+            onClick={() => setMobilePane("preview")}
+            className={cn(
+              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all",
+              mobilePane === "preview" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+            )}
+          >
+            <Eye className="h-3.5 w-3.5" /> Live Preview
+          </button>
+        </div>
+      </div>
+
       {/* MAIN SPLIT-SCREEN STUDIO WORKSPACE */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className="space-y-3.5 lg:col-span-6 xl:col-span-5">
+        <div className={cn("space-y-3.5 lg:col-span-6 xl:col-span-5", mobilePane === "preview" && "hidden lg:block")}>
           {studioTab === "content" && (
             <ContentEditorPanel
               doc={doc}
               activeSection={activeSection}
               onSelectSection={setActiveSection}
-              onRequestUpgrade={() => toast.info("All studio features are unlocked")}
+              onRequestUpgrade={() => router.push("/pricing")}
             />
           )}
 
@@ -1345,7 +1421,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               customLabels={customLabels}
               onHeaderFooterChange={setHeaderFooter}
               onCustomLabelsChange={setCustomLabels}
-              onRequestUpgrade={() => toast.info("All studio features are unlocked")}
+              onRequestUpgrade={() => router.push("/pricing")}
             />
           )}
 
@@ -1353,7 +1429,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             <AnalyzerTailorPanel
               doc={doc}
               mode={studioTab}
-              onRequestUpgrade={() => toast.info("All studio features are unlocked")}
+              onRequestUpgrade={() => router.push("/pricing")}
               onJumpToSection={(sec) => {
                 if (sec === "designer") {
                   setStudioTab("designer");
@@ -1366,7 +1442,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           )}
         </div>
 
-        <div className="space-y-2.5 lg:sticky lg:top-28 lg:col-span-6 xl:col-span-7">
+        <div className={cn("space-y-2.5 lg:sticky lg:top-28 lg:col-span-6 xl:col-span-7", mobilePane === "edit" && "hidden lg:block")}>
           {/* Recruiter View vs What ATS Sees Toggle (Enhancv Pattern — 100% non-invasive to templates) */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3 py-1.5 shadow-xs">
             <div className="inline-flex items-center gap-1 rounded-full bg-muted p-0.5 text-xs">

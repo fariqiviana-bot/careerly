@@ -1,0 +1,16 @@
+.git
+.github
+.next
+.farnavi-storage
+node_modules
+npm-debug.log*
+.env
+.env.*
+!.env.example
+prisma/dev.db
+prisma/dev.db-*
+test-results
+playwright-report
+tmp-*
+audit-report.json
+*.log

@@ -1,0 +1,102 @@
+name: Farnavi Production CI Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Prisma, Build & E2E Security/Feature Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      DATABASE_URL: "file:./ci-test.db"
+      APP_URL: "http://127.0.0.1:3000"
+      COOKIE_SECURE: "false"
+      ALLOW_DEMO_AUTH: "false"
+      BILLING_WEBHOOK_SECRET: "whsec_ci_gate_secret_key"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Git Hygiene Check (no secrets, DB, or test artifacts tracked)
+        run: |
+          BAD=$(git ls-files | grep -E '(^\.env($|\.)|prisma/dev\.db|audit-report\.json|^test-results/|^playwright-report/|^\.farnavi-storage/)' | grep -v '^\.env\.example$' || true)
+          if [ -n "$BAD" ]; then
+            echo "ERROR: Forbidden files tracked in Git:"
+            echo "$BAD"
+            exit 1
+          fi
+          echo "Git hygiene OK."
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate PostgreSQL Prisma Schema
+        env:
+          DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
+          DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
+        run: npm run db:validate:postgres
+
+      - name: Generate Prisma Client & Init CI SQLite DB
+        run: |
+          npx prisma generate
+          npx prisma db push --skip-generate
+
+      - name: TypeScript Strict Check
+        run: npm run typecheck
+
+      - name: Production Next.js Build
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Production Server & E2E Gates (Parallel Workers)
+        run: |
+          npx next start -p 3000 -H 127.0.0.1 > /tmp/next-ci.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "Server healthy!"
+              break
+            fi
+            sleep 1
+          done
+          npx playwright test \
+            tests/e2e/phase2-lifecycle-gate.spec.ts \
+            tests/e2e/phase3-paywall-media-billing-gate.spec.ts \
+            tests/e2e/phase4-export-import-gate.spec.ts \
+            tests/e2e/phase5-production-gate.spec.ts \
+            tests/e2e/s-fonts-truth.spec.ts \
+            --workers=4 --reporter=list && \
+          npx playwright test \
+            tests/e2e/auth-and-db.spec.ts \
+            tests/e2e/phase1-security-gate.spec.ts \
+            --workers=1 --reporter=list
+          EXIT_CODE=$?
+          kill $SERVER_PID || true
+          exit $EXIT_CODE
+
+      - name: Upload Playwright Failure Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
