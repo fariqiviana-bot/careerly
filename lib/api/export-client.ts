@@ -125,3 +125,36 @@ export async function apiUpsertShareLink(
   if (!res.ok) throw new Error(data?.error || "Could not update share link");
   return data.share;
 }
+
+export interface ExportVectorPdfPayload {
+  documentId?: string;
+  seriesId: string;
+  mode?: "resume" | "cover" | "references" | "combined";
+  pageSize: "A4" | "Letter";
+  pageCount?: 1 | 2 | 3;
+  fileName?: string;
+  accent?: string;
+  font?: string;
+  language?: string;
+  content: Record<string, any>;
+  settings?: Record<string, any>;
+  visibility?: Record<string, boolean>;
+  sectionOrder?: any[];
+  customLabels?: Record<string, string>;
+  headerFooter?: Record<string, any>;
+}
+
+export async function apiDownloadVectorPdf(payload: ExportVectorPdfPayload): Promise<void> {
+  const res = await fetch("/api/export/pdf", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `PDF export failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const safeBase = (payload.fileName || "Farnavi_Resume").replace(/[^a-zA-Z0-9_\-]/g, "_");
+  triggerBlobDownload(blob, `${safeBase}_${payload.mode || "resume"}_${payload.pageSize}.pdf`);
+}

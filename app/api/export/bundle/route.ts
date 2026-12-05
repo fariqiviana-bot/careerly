@@ -17,6 +17,7 @@ const BundleExportSchema = z.object({
   visibility: z.record(z.boolean()).optional(),
   sectionOrder: z.array(z.any()).optional(),
   customLabels: z.record(z.string()).optional(),
+  language: z.string().optional(),
   content: z
     .record(z.any())
     .refine((c) => Object.keys(c).length > 0, { message: "Resume content is required" })
@@ -79,6 +80,8 @@ export async function POST(req: NextRequest) {
       visibility: d.visibility,
       sectionOrder: d.sectionOrder,
       customLabels: d.customLabels,
+      language: d.language,
+      userId: auth.user.id,
     });
 
     return new NextResponse(new Uint8Array(buffer), {

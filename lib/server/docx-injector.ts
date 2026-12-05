@@ -1,6 +1,9 @@
 import fs from "fs";
 import path from "path";
 import JSZip from "jszip";
+import sharp from "sharp";
+import { prisma } from "@/lib/server/prisma";
+import { getStorageObject } from "@/lib/server/storage";
 import {
   type ExportLayoutOptions,
   applyVisibilityToContent,
@@ -17,6 +20,10 @@ export interface DocxInjectInput {
   pageSize: "A4" | "Letter";
   pageCount?: 1 | 2 | 3;
   content: Record<string, any>;
+  customLabels?: Record<string, string>;
+  sectionOrder?: ExportLayoutOptions["sectionOrder"];
+  language?: string;
+  userId?: string;
 }
 
 const MAX_PAGES_BY_SERIES: Record<string, number> = {
@@ -484,6 +491,26 @@ function runInjectionPass(
       inReferences = /REFERENCES/.test(h);
       s24CertSlot = -1;
       if (inSkills) inTechSkills = false;
+
+      const secKey =
+        h.startsWith("&") ? null
+        : inSummary ? "summary"
+        : inExperience ? "experience"
+        : inSkills ? "skills"
+        : inReferences ? "references"
+        : /^EDUCATION/.test(h) ? "education"
+        : /CERTIFICATION|LICENSE/.test(h) ? "certifications"
+        : /COURSE|DEVELOPMENT|CONTINUING/.test(h) ? "courses"
+        : /AWARD|ACHIEVEMENT/.test(h) ? "awards"
+        : /VOLUNTEER|COMMUNITY/.test(h) ? "volunteering"
+        : null;
+
+      if (secKey && input.customLabels?.[secKey]?.trim()) {
+        const baseTitle = input.customLabels[secKey].trim();
+        const finalTitle = h.includes("CONTINUED") ? `${baseTitle} Continued` : baseTitle;
+        const isAllCaps = t === t.toUpperCase() && /[A-Z]/.test(t);
+        return replaceParagraphText(seg.xml, isAllCaps ? finalTitle.toUpperCase() : finalTitle);
+      }
       return seg.xml;
     }
 
@@ -850,6 +877,50 @@ function normalizeDocxBulletParagraphIndents(docXml: string): string {
   });
 }
 
+function isRtlLanguage(lang: string | undefined): boolean {
+  const l = String(lang || "English").trim().toLowerCase();
+  return /persian|farsi|arabic|hebrew|urdu|\bfa\b|\bar\b|\bhe\b/.test(l);
+}
+
+export function sanitizeLtrWordXml(xml: string): string {
+  return xml
+    .replace(/w:bidi="fa-IR"/gi, 'w:bidi="en-US"')
+    .replace(/w:val="fa-IR"/gi, 'w:val="en-US"')
+    .replace(/w:eastAsia="fa-IR"/gi, 'w:eastAsia="en-US"')
+    .replace(/<w:rtl(?:\s+w:val="[^"]*")?\s*\/>/gi, "")
+    .replace(/<w:bidi(?:\s+w:val="(?:1|true|on)")?\s*\/>/gi, "");
+}
+
+async function resolveSafeUserPhotoJpeg(photoRef: string, userId?: string): Promise<Buffer | null> {
+  const ref = String(photoRef || "").trim();
+  if (!ref) return null;
+
+  let rawBuf: Buffer | null = null;
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(ref)) {
+    const b64 = ref.split(",")[1] || "";
+    if (!b64 || b64.length > 4_000_000) return null;
+    rawBuf = Buffer.from(b64, "base64");
+  } else if (/^\/api\/media\/(med_[a-f0-9]{24})$/i.test(ref)) {
+    const assetId = ref.split("/").pop()!;
+    const asset = await prisma.mediaAsset.findUnique({ where: { id: assetId } });
+    if (!asset) return null;
+    if (userId && asset.userId !== userId) return null;
+    rawBuf = await getStorageObject(asset.storageKey);
+  }
+
+  if (!rawBuf || rawBuf.length < 12) return null;
+  try {
+    return await sharp(rawBuf, { limitInputPixels: 25_000_000, failOn: "error" })
+      .rotate()
+      .resize(600, 600, { fit: "cover", position: "attention" })
+      .jpeg({ quality: 88, mozjpeg: true })
+      .toBuffer();
+  } catch (err) {
+    console.warn("[docx-injector] User photo JPEG conversion skipped:", err instanceof Error ? err.message : "unknown");
+    return null;
+  }
+}
+
 export async function generateInjectedDocxBuffer(input: DocxInjectInput): Promise<{
   buffer: Buffer;
   templateFile: string;
@@ -863,8 +934,31 @@ export async function generateInjectedDocxBuffer(input: DocxInjectInput): Promis
     throw new Error("Master template missing word/document.xml");
   }
   const origXml = await docEntry.async("string");
-  const injectedXml = normalizeDocxBulletParagraphIndents(injectDocumentXml(origXml, input));
+  let injectedXml = normalizeDocxBulletParagraphIndents(injectDocumentXml(origXml, input));
+  const ltrClean = !isRtlLanguage(input.language);
+  if (ltrClean) {
+    injectedXml = sanitizeLtrWordXml(injectedXml);
+  }
   zip.file("word/document.xml", injectedXml);
+
+  if (ltrClean) {
+    for (const partName of Object.keys(zip.files)) {
+      if (/^word\/(?:styles|header\d*|footer\d*)\.xml$/i.test(partName)) {
+        const partXml = await zip.files[partName].async("string");
+        zip.file(partName, sanitizeLtrWordXml(partXml));
+      }
+    }
+  }
+
+  if (input.seriesId === "22" && zip.files["word/media/image1.jpeg"]) {
+    const userPhotoRef = String(input.content?.photoUrl || input.content?.photo || "").trim();
+    if (userPhotoRef && !userPhotoRef.startsWith("/templates/")) {
+      const jpegBuf = await resolveSafeUserPhotoJpeg(userPhotoRef, input.userId);
+      if (jpegBuf) {
+        zip.file("word/media/image1.jpeg", jpegBuf);
+      }
+    }
+  }
   const numEntry = zip.files["word/numbering.xml"];
   if (numEntry) {
     const origNumXml = await numEntry.async("string");
@@ -954,6 +1048,42 @@ export function buildPlainTextExport(content: Record<string, any>, opts?: Export
         heading("languages", "Languages");
         lines.push(clean.join(", "));
       }
+    } else if (sec === "courses") {
+      const items: any[] = Array.isArray(c.courses) ? c.courses : [];
+      if (items.length > 0) {
+        heading("courses", "Courses");
+        for (const cr of items) {
+          const txt = [cr.title || cr.name, cr.institution, cr.date].filter(Boolean).join(" \u2014 ");
+          if (txt.trim()) lines.push(`- ${txt.trim()}`);
+        }
+      }
+    } else if (sec === "awards") {
+      const items: any[] = Array.isArray(c.awards) ? c.awards : [];
+      if (items.length > 0) {
+        heading("awards", "Awards & Achievements");
+        for (const aw of items) {
+          const txt = [aw.title || aw.name, aw.issuer, aw.date].filter(Boolean).join(" \u2014 ");
+          if (txt.trim()) lines.push(`- ${txt.trim()}`);
+        }
+      }
+    } else if (sec === "volunteering") {
+      const items: any[] = Array.isArray(c.volunteering) ? c.volunteering : [];
+      if (items.length > 0) {
+        heading("volunteering", "Volunteering");
+        for (const vl of items) {
+          const txt = [vl.role || vl.title, vl.organization, vl.period || vl.date].filter(Boolean).join(" \u2014 ");
+          if (txt.trim()) lines.push(`- ${txt.trim()}`);
+        }
+      }
+    } else if (sec === "publications") {
+      const items: any[] = Array.isArray(c.publications) ? c.publications : [];
+      if (items.length > 0) {
+        heading("publications", "Publications");
+        for (const pb of items) {
+          const txt = [pb.title || pb.name, pb.publisher || pb.journal, pb.date].filter(Boolean).join(" \u2014 ");
+          if (txt.trim()) lines.push(`- ${txt.trim()}`);
+        }
+      }
     }
   }
 
@@ -969,6 +1099,8 @@ export async function generateBundleZipBuffer(input: {
   visibility?: ExportLayoutOptions["visibility"];
   sectionOrder?: ExportLayoutOptions["sectionOrder"];
   customLabels?: ExportLayoutOptions["customLabels"];
+  language?: string;
+  userId?: string;
 }): Promise<Buffer> {
   const filteredContent = applyVisibilityToContent(input.content, input.visibility, input.sectionOrder);
   const safeBase = input.baseFileName.replace(/[^a-zA-Z0-9_\-]/g, "_") || "Farnavi_Resume";
@@ -982,6 +1114,10 @@ export async function generateBundleZipBuffer(input: {
       pageSize: input.pageSize,
       pageCount: input.pageCount,
       content: filteredContent,
+      customLabels: input.customLabels,
+      sectionOrder: input.sectionOrder,
+      language: input.language,
+      userId: input.userId,
     }),
     generateInjectedDocxBuffer({
       seriesId: input.seriesId,
@@ -989,6 +1125,9 @@ export async function generateBundleZipBuffer(input: {
       pageSize: input.pageSize,
       pageCount: 1,
       content: input.content,
+      customLabels: input.customLabels,
+      language: input.language,
+      userId: input.userId,
     }),
     generateInjectedDocxBuffer({
       seriesId: input.seriesId,
@@ -996,6 +1135,9 @@ export async function generateBundleZipBuffer(input: {
       pageSize: input.pageSize,
       pageCount: 1,
       content: input.content,
+      customLabels: input.customLabels,
+      language: input.language,
+      userId: input.userId,
     }),
   ]);
 

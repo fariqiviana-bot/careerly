@@ -19,6 +19,7 @@ import {
   apiDownloadInjectedDocx,
   apiDownloadZipBundle,
   apiDownloadTxt,
+  apiDownloadVectorPdf,
   apiGetShareLink,
   apiUpsertShareLink,
   type ShareLinkRecord,
@@ -989,28 +990,51 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   };
 
   const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume") => {
-    try {
-      localStorage.setItem(
-        `farnavi_print_snapshot_${doc.id}`,
-        JSON.stringify({ ...doc, customLabels, headerFooter, series: sId, seriesId: sId, template: sId, _snapAt: Date.now() })
-      );
-    } catch {}
-    const printUrl = `/print/${encodeURIComponent(doc.id)}?mode=${mode}&series=${encodeURIComponent(sId)}&autoprint=1`;
-    const popup = window.open("about:blank", "_blank");
     setExportBusy(`pdf-${mode}`);
-    await flushSaveBeforeExternal();
-    setExportBusy(null);
-    setExportOpen(false);
-    if (popup && !popup.closed) {
-      popup.location.href = printUrl;
-    } else {
-      window.open(printUrl, "_blank");
+    try {
+      await flushSaveBeforeExternal();
+      const pageSize = (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter";
+      const pageCount = (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3;
+      await apiDownloadVectorPdf({
+        documentId: doc.id,
+        seriesId: sId,
+        mode,
+        pageSize,
+        pageCount,
+        fileName: doc.content.name || doc.title,
+        accent: doc.accent || "#202124",
+        font: doc.font || "Merriweather",
+        language: doc.language || "English",
+        content: doc.content,
+        settings: doc.settings || {},
+        visibility: doc.visibility || {},
+        sectionOrder: doc.sectionOrder || [],
+        customLabels,
+        headerFooter,
+      });
+      setExportOpen(false);
+      toast.success(
+        mode === "combined"
+          ? "Vector PDF (Resume + Cover Letter) downloaded!"
+          : "High-resolution 1:1 Vector PDF downloaded!"
+      );
+    } catch (err: any) {
+      if (String(err?.message || "").includes("PRO") || String(err?.message || "").includes("Pro")) {
+        toast.error(err.message);
+      } else {
+        try {
+          localStorage.setItem(
+            `farnavi_print_snapshot_${doc.id}`,
+            JSON.stringify({ ...doc, customLabels, headerFooter, series: sId, seriesId: sId, template: sId, _snapAt: Date.now() })
+          );
+        } catch {}
+        const printUrl = `/print/${encodeURIComponent(doc.id)}?mode=${mode}&series=${encodeURIComponent(sId)}&autoprint=1`;
+        window.open(printUrl, "_blank");
+        toast.info("Opened Vector PDF print view");
+      }
+    } finally {
+      setExportBusy(null);
     }
-    toast.success(
-      mode === "combined"
-        ? "Opened Combined Resume + Cover Letter Vector PDF print view"
-        : "Opened 1:1 Vector PDF print view"
-    );
   };
 
   const handleExportLiveDocx = async (

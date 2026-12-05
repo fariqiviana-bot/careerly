@@ -21,6 +21,7 @@ const DocxExportSchema = z.object({
   visibility: z.record(z.boolean()).optional(),
   sectionOrder: z.array(z.any()).optional(),
   customLabels: z.record(z.string()).optional(),
+  language: z.string().optional(),
   content: z
     .record(z.any())
     .refine((c) => Object.keys(c).length > 0, { message: "Resume content is required" })
@@ -90,6 +91,10 @@ export async function POST(req: NextRequest) {
           pageSize: d.pageSize,
           pageCount: d.pageCount,
           content: applyVisibilityToContent(d.content, d.visibility, d.sectionOrder),
+          customLabels: d.customLabels,
+          sectionOrder: d.sectionOrder,
+          language: d.language,
+          userId: auth.user.id,
         });
 
     return new NextResponse(new Uint8Array(buffer), {

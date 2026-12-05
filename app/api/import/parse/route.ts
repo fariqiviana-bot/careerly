@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { getUserEntitlements } from "@/lib/server/entitlements";
+import { detectPromptInjection } from "@/lib/server/ai-guard";
 import {
   extractLinesFromDocxBuffer,
   extractLinesFromPdfBuffer,
@@ -12,6 +14,7 @@ import {
 export const runtime = "nodejs";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_PASTE_BYTES = 250 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,6 +28,17 @@ export async function POST(req: NextRequest) {
       keySuffix: auth.user.id,
     });
     if (!rl.ok) return rl.response;
+
+    const ent = getUserEntitlements(auth.user);
+    const runSafeEnhance = async (
+      rawText: string,
+      base: ReturnType<typeof parseResumeTextDeterministic>
+    ) => {
+      if (!ent.can.aiWriting || detectPromptInjection([rawText])) {
+        return base;
+      }
+      return maybeEnhanceWithAI(rawText, base);
+    };
 
     const contentType = req.headers.get("content-type") || "";
 
@@ -120,11 +134,26 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const finalResult = await maybeEnhanceWithAI(rawText, base);
+      const finalResult = await runSafeEnhance(rawText, base);
       return NextResponse.json(finalResult);
     }
 
-    const body = await req.json().catch(() => null);
+    const declaredLen = Number(req.headers.get("content-length") || 0);
+    if (declaredLen > MAX_PASTE_BYTES) {
+      return NextResponse.json({ error: "Pasted text exceeds the 250 KB limit." }, { status: 413 });
+    }
+    const rawBody = await req.text();
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_PASTE_BYTES) {
+      return NextResponse.json({ error: "Pasted text exceeds the 250 KB limit." }, { status: 413 });
+    }
+
+    let body: any = null;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
+
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     const sourceType = body?.sourceType === "linkedin" ? "linkedin" : "paste";
     const linkedinUrl = typeof body?.linkedinUrl === "string" ? body.linkedinUrl.trim() : "";
@@ -145,7 +174,7 @@ export async function POST(req: NextRequest) {
     if (linkedinUrl && !base.parsed.linkedin) {
       base.parsed.linkedin = linkedinUrl.replace(/^https?:\/\/(www\.)?/i, "");
     }
-    const finalResult = await maybeEnhanceWithAI(text, base);
+    const finalResult = await runSafeEnhance(text, base);
     return NextResponse.json(finalResult);
   } catch (err) {
     console.error("[POST /api/import/parse]", err);

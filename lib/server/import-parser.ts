@@ -248,8 +248,8 @@ function extractParasFromXmlFragment(xmlFragment: string): ExtractedLine[] {
     const isWordBullet = /<w:numPr\b/.test(inner);
 
     const withDelims = inner
-      .replace(/<w:tab(?:\s[^>]*)?\/>/g, "  |  ")
-      .replace(/<w:(?:br|cr)(?:\s[^>]*)?\/>/g, "\n");
+      .replace(/<w:(?:tab|ptab)(?:\s[^>]*)?\/>/g, "<w:t>  |  </w:t>")
+      .replace(/<w:(?:br|cr)(?:\s[^>]*)?\/>/g, "<w:t>\n</w:t>");
 
     const texts: string[] = [];
     const tRegex = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g;

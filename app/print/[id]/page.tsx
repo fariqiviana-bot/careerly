@@ -160,6 +160,8 @@ export default function VectorPrintPage() {
   const mode = sp.get("mode") || "resume"; // resume | cover | references | combined
   const autoprint = sp.get("autoprint") === "1";
   const querySeries = sp.get("series") || "";
+  const renderToken = sp.get("renderToken") || "";
+  const [showFreeBranding, setShowFreeBranding] = useState(false);
 
   const [doc, setDoc] = useState<Doc | null>(null);
   const [ready, setReady] = useState(false);
@@ -167,6 +169,21 @@ export default function VectorPrintPage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // 0. Server-side PDF renderer single-use loopback snapshot
+      if (renderToken) {
+        try {
+          const r = await fetch(`/api/export/pdf/snapshot/${encodeURIComponent(renderToken)}`, { cache: "no-store" });
+          if (r.ok) {
+            const data = await r.json();
+            if (!cancelled && data?.snapshot) {
+              setShowFreeBranding(Boolean(data.snapshot.showFreeBranding));
+              setDoc(data.snapshot);
+              setReady(true);
+              return;
+            }
+          }
+        } catch {}
+      }
       // 1. Fresh live snapshot from Editor (guarantees exact current template & unsaved edits)
       try {
         const snapRaw = localStorage.getItem(`farnavi_print_snapshot_${params.id}`);
@@ -189,7 +206,7 @@ export default function VectorPrintPage() {
       } catch (err) { console.warn("[print] fallback to local store:", err); }
       // 3. Hydrated localStorage store (avoids unhydrated seed fallback to Series 2)
       try {
-        const storeRaw = localStorage.getItem("farnavi_store_v35");
+        const storeRaw = localStorage.getItem("farnavi_store_v36");
         if (storeRaw) {
           const parsed = JSON.parse(storeRaw);
           const found = Array.isArray(parsed?.docs) ? parsed.docs.find((d: any) => d.id === params.id) : null;
@@ -206,6 +223,32 @@ export default function VectorPrintPage() {
       cancelled = true;
     };
   }, [params.id]);
+
+  useEffect(() => {
+    if (!ready || !doc) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        const imgs = Array.from(document.querySelectorAll("img"));
+        await Promise.all(
+          imgs.map((img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise<void>((res) => {
+                  img.addEventListener("load", () => res(), { once: true });
+                  img.addEventListener("error", () => res(), { once: true });
+                  setTimeout(() => res(), 3000);
+                })
+          )
+        );
+      } catch {}
+      if (!cancelled) {
+        (window as any).__FARNAVI_PRINT_READY = true;
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [ready, doc]);
 
   useEffect(() => {
     if (!ready || !doc || !autoprint) return;
@@ -330,6 +373,23 @@ export default function VectorPrintPage() {
             style={{ width: pageWidth, height: pageHeight }}
           >
             {node}
+            {showFreeBranding && (
+              <div
+                data-farnavi-free-branding="1"
+                style={{
+                  position: "absolute",
+                  bottom: "5mm",
+                  right: "8mm",
+                  fontSize: "7.5pt",
+                  color: "#9AA0A6",
+                  fontFamily: "system-ui, -apple-system, sans-serif",
+                  letterSpacing: "0.02em",
+                  pointerEvents: "none",
+                }}
+              >
+                Created with farnavi.com
+              </div>
+            )}
           </div>
         ))}
       </div>

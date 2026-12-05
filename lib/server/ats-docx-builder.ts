@@ -411,6 +411,74 @@ export async function generateAtsSafeDocxBuffer(options: AtsDocxOptions): Promis
             })
           );
         }
+      } else if (secKey === "courses") {
+        const items = Array.isArray(c.courses) ? c.courses : [];
+        if (items.length) {
+          blocks.push(sectionHeading(lbl("courses", "Courses & Training"), accent, font));
+          for (const cr of items) {
+            const line = [cr.title || cr.name, cr.institution, cr.date].filter(Boolean).join(" \u2014 ");
+            if (line.trim()) {
+              blocks.push(
+                paraXml(
+                  runXml("\u2022  ", { bold: true, size: 20, color: accent, font }) +
+                    runXml(line.trim(), { size: 20, color: darkText, font }),
+                  { spaceBefore: 10, spaceAfter: 35, indentLeft: 280, hanging: 160 }
+                )
+              );
+            }
+          }
+        }
+      } else if (secKey === "awards") {
+        const items = Array.isArray(c.awards) ? c.awards : [];
+        if (items.length) {
+          blocks.push(sectionHeading(lbl("awards", "Awards & Achievements"), accent, font));
+          for (const aw of items) {
+            const line = [aw.title || aw.name, aw.issuer, aw.date].filter(Boolean).join(" \u2014 ");
+            if (line.trim()) {
+              blocks.push(
+                paraXml(
+                  runXml("\u2022  ", { bold: true, size: 20, color: accent, font }) +
+                    runXml(line.trim(), { size: 20, color: darkText, font }),
+                  { spaceBefore: 10, spaceAfter: 35, indentLeft: 280, hanging: 160 }
+                )
+              );
+            }
+          }
+        }
+      } else if (secKey === "volunteering") {
+        const items = Array.isArray(c.volunteering) ? c.volunteering : [];
+        if (items.length) {
+          blocks.push(sectionHeading(lbl("volunteering", "Volunteering"), accent, font));
+          for (const vl of items) {
+            const line = [vl.role || vl.title, vl.organization, vl.period || vl.date].filter(Boolean).join(" \u2014 ");
+            if (line.trim()) {
+              blocks.push(
+                paraXml(
+                  runXml("\u2022  ", { bold: true, size: 20, color: accent, font }) +
+                    runXml(line.trim(), { size: 20, color: darkText, font }),
+                  { spaceBefore: 10, spaceAfter: 35, indentLeft: 280, hanging: 160 }
+                )
+              );
+            }
+          }
+        }
+      } else if (secKey === "publications") {
+        const items = Array.isArray(c.publications) ? c.publications : [];
+        if (items.length) {
+          blocks.push(sectionHeading(lbl("publications", "Publications"), accent, font));
+          for (const pb of items) {
+            const line = [pb.title || pb.name, pb.publisher || pb.journal, pb.date].filter(Boolean).join(" \u2014 ");
+            if (line.trim()) {
+              blocks.push(
+                paraXml(
+                  runXml("\u2022  ", { bold: true, size: 20, color: accent, font }) +
+                    runXml(line.trim(), { size: 20, color: darkText, font }),
+                  { spaceBefore: 10, spaceAfter: 35, indentLeft: 280, hanging: 160 }
+                )
+              );
+            }
+          }
+        }
       }
     }
   }

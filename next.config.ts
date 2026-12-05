@@ -31,6 +31,7 @@ const commonHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["playwright", "playwright-core", "sharp"],
   allowedDevOrigins: ["10.10.1.1", "localhost"],
   async headers() {
     return [

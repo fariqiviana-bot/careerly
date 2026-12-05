@@ -23,6 +23,10 @@ export const DEFAULT_RESUME_SECTIONS = [
   "skills",
   "certifications",
   "projects",
+  "courses",
+  "awards",
+  "volunteering",
+  "publications",
   "languages",
 ] as const;
 
