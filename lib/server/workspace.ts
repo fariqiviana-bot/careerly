@@ -30,6 +30,11 @@ export async function pruneDocumentVersions(documentId: string): Promise<void> {
 
 export async function purgeExpiredTrashForUser(userId: string): Promise<number> {
   const cutoff = new Date(Date.now() - TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  const expired = await prisma.document.findFirst({
+    where: { userId, deletedAt: { lt: cutoff } },
+    select: { id: true },
+  });
+  if (!expired) return 0;
   const res = await prisma.document.deleteMany({
     where: { userId, deletedAt: { lt: cutoff } },
   });

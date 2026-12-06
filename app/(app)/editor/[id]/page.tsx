@@ -1071,11 +1071,21 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         toast.error(err.message);
       } else {
         try {
-          localStorage.setItem(
-            `farnavi_print_snapshot_${doc.id}`,
-            JSON.stringify({ ...doc, customLabels, headerFooter, series: sId, seriesId: sId, template: sId, _snapAt: Date.now() })
+          const snapPayload = JSON.stringify(
+            { ...doc, customLabels, headerFooter, series: sId, seriesId: sId, template: sId, _snapAt: Date.now() },
+            (_k, v) => (typeof v === "string" && v.startsWith("data:image/") ? "" : v)
           );
-        } catch {}
+          if (snapPayload.length <= 500_000) {
+            localStorage.setItem(`farnavi_print_snapshot_${doc.id}`, snapPayload);
+          }
+        } catch {
+          try {
+            for (let i = localStorage.length - 1; i >= 0; i--) {
+              const k = localStorage.key(i);
+              if (k && k.startsWith("farnavi_print_snapshot_")) localStorage.removeItem(k);
+            }
+          } catch {}
+        }
         const printUrl = `/print/${encodeURIComponent(doc.id)}?mode=${mode}&series=${encodeURIComponent(sId)}&autoprint=1`;
         window.open(printUrl, "_blank");
         toast.info("Opened Vector PDF print view");

@@ -4,6 +4,8 @@ import { prisma } from "@/lib/server/prisma";
 import { clearSessionCookie, requireSessionUser, verifyPassword } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { cleanupUserMediaAssets } from "@/lib/server/media";
+import { cancelBillingSubscriptionForUser } from "@/lib/server/billing-webhook";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
@@ -37,7 +39,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     if (auth.user.passwordHash) {
-      if (!parsed.data.password || !verifyPassword(parsed.data.password, auth.user.passwordHash)) {
+      if (!parsed.data.password || !(await verifyPassword(parsed.data.password, auth.user.passwordHash))) {
         return NextResponse.json(
           { error: "Current password is required to permanently delete your account" },
           { status: 403 }
@@ -45,17 +47,44 @@ export async function DELETE(req: NextRequest) {
       }
     }
 
-    await cleanupUserMediaAssets(auth.user.id).catch(() => {});
+    // Fail-closed: cancel any active recurring subscription BEFORE erasing account records
+    const cancelRes = await cancelBillingSubscriptionForUser({
+      id: auth.user.id,
+      plan: auth.user.plan,
+      proUntil: auth.user.proUntil,
+      billingProvider: auth.user.billingProvider,
+      billingSubscriptionId: auth.user.billingSubscriptionId,
+      billingStatus: auth.user.billingStatus,
+    });
+    if (!cancelRes.ok) {
+      logger.error("account.delete.subscription_cancel_failed", {
+        userId: auth.user.id,
+        action: cancelRes.action,
+        reason: cancelRes.reason,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Could not automatically cancel your active Pro subscription. To prevent future charges, please cancel your subscription in the Billing Portal first or contact support.",
+          code: "SUBSCRIPTION_CANCEL_REQUIRED",
+        },
+        { status: cancelRes.action === "gateway_unconfigured" ? 503 : 502, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    await cleanupUserMediaAssets(auth.user.id).catch((err) => {
+      logger.warn("account.delete.media_cleanup_warning", { userId: auth.user.id, error: err });
+    });
     await prisma.user.delete({ where: { id: auth.user.id } });
 
     const res = NextResponse.json(
-      { ok: true, deleted: true },
+      { ok: true, deleted: true, subscriptionAction: cancelRes.action },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
     clearSessionCookie(res, req);
     return res;
   } catch (err) {
-    console.error("[DELETE /api/account]", err);
+    logger.error("account.delete.failed", { error: err });
     return NextResponse.json({ error: "Failed to delete account" }, { status: 500 });
   }
 }

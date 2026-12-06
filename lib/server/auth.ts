@@ -23,18 +23,27 @@ export function hashToken(rawToken: string): string {
 
 export const hashSessionToken = hashToken;
 
-export function hashPassword(password: string): string {
+function scryptAsync(password: string, salt: string, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  const derived = (await scryptAsync(password, salt, 64)).toString("hex");
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
+export async function verifyPassword(password: string, storedHash: string | null | undefined): Promise<boolean> {
   if (!storedHash || !storedHash.includes(":")) return false;
   const [salt, expectedHex] = storedHash.split(":");
   if (!salt || !expectedHex) return false;
   try {
-    const derivedBuf = crypto.scryptSync(password, salt, 64);
+    const derivedBuf = await scryptAsync(password, salt, 64);
     const expectedBuf = Buffer.from(expectedHex, "hex");
     if (derivedBuf.length !== expectedBuf.length) return false;
     return crypto.timingSafeEqual(derivedBuf, expectedBuf);

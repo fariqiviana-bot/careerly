@@ -196,3 +196,117 @@ export async function processNormalizedBillingEvent(
     throw err;
   }
 }
+
+export interface CancelSubscriptionResult {
+  ok: boolean;
+  action: "none" | "canceled" | "already_canceled" | "failed" | "gateway_unconfigured";
+  reason?: string;
+}
+
+/**
+ * Provider-agnostic subscription cancellation invoked before permanent account deletion.
+ * Fails closed when an active paid subscription cannot be canceled so users are never billed after erasure.
+ */
+export async function cancelBillingSubscriptionForUser(user: {
+  id: string;
+  plan: string;
+  proUntil: Date | null;
+  billingProvider: string | null;
+  billingSubscriptionId: string | null;
+  billingStatus: string | null;
+}): Promise<CancelSubscriptionResult> {
+  const subId = (user.billingSubscriptionId || "").trim();
+  const status = (user.billingStatus || "").trim().toLowerCase();
+  const hasActivePaidTerm =
+    user.plan === "pro" &&
+    Boolean(subId) &&
+    status !== "canceled" &&
+    status !== "cancelled" &&
+    status !== "expired" &&
+    (!user.proUntil || user.proUntil.getTime() > Date.now());
+
+  if (!hasActivePaidTerm) {
+    return { ok: true, action: subId ? "already_canceled" : "none" };
+  }
+
+  const provider = (user.billingProvider || "stripe").trim().toLowerCase();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12_000);
+
+  try {
+    if (provider === "stripe") {
+      const key = (process.env.STRIPE_SECRET_KEY || "").trim();
+      if (!key) {
+        return {
+          ok: false,
+          action: "gateway_unconfigured",
+          reason: "Active paid subscription must be canceled before account deletion, but Stripe API key is not configured.",
+        };
+      }
+      const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subId)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${key}` },
+        signal: ctrl.signal,
+      });
+      if (res.ok || res.status === 404) {
+        return { ok: true, action: "canceled" };
+      }
+      return { ok: false, action: "failed", reason: `Stripe cancellation returned HTTP ${res.status}` };
+    }
+
+    if (provider === "paddle") {
+      const key = (process.env.PADDLE_API_KEY || "").trim();
+      if (!key) {
+        return {
+          ok: false,
+          action: "gateway_unconfigured",
+          reason: "Active Paddle subscription must be canceled before deletion, but PADDLE_API_KEY is not configured.",
+        };
+      }
+      const base = (process.env.PADDLE_API_BASE || "https://api.paddle.com").replace(/\/+$/, "");
+      const res = await fetch(`${base}/subscriptions/${encodeURIComponent(subId)}/cancel`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ effective_from: "immediately" }),
+        signal: ctrl.signal,
+      });
+      if (res.ok || res.status === 404) return { ok: true, action: "canceled" };
+      return { ok: false, action: "failed", reason: `Paddle cancellation returned HTTP ${res.status}` };
+    }
+
+    if (provider === "lemonsqueezy") {
+      const key = (process.env.LEMONSQUEEZY_API_KEY || "").trim();
+      if (!key) {
+        return {
+          ok: false,
+          action: "gateway_unconfigured",
+          reason: "Active LemonSqueezy subscription must be canceled before deletion, but LEMONSQUEEZY_API_KEY is not configured.",
+        };
+      }
+      const res = await fetch(`https://api.lemonsqueezy.com/v1/subscriptions/${encodeURIComponent(subId)}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          Accept: "application/vnd.api+json",
+        },
+        signal: ctrl.signal,
+      });
+      if (res.ok || res.status === 404) return { ok: true, action: "canceled" };
+      return { ok: false, action: "failed", reason: `LemonSqueezy cancellation returned HTTP ${res.status}` };
+    }
+
+    return {
+      ok: false,
+      action: "gateway_unconfigured",
+      reason: `Unsupported billing provider "${provider}" for automatic subscription cancellation.`,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      action: "failed",
+      reason: err?.name === "AbortError" ? "Billing cancellation request timed out" : "Billing cancellation failed",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

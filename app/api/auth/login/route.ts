@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+    if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
       await recordRateLimitHit(rlKey, LOGIN_WINDOW_MS);
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }

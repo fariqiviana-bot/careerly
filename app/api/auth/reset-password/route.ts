@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     await prisma.user.update({
       where: { id: consumed.userId },
-      data: { passwordHash: hashPassword(parsed.data.password) },
+      data: { passwordHash: await hashPassword(parsed.data.password) },
     });
 
     const revokedSessions = await revokeAllUserSessions(consumed.userId);

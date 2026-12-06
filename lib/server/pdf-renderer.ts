@@ -35,6 +35,18 @@ function getMaxQueue(): number {
   return Number.isFinite(n) && n >= 1 ? Math.min(32, Math.floor(n)) : DEFAULT_MAX_QUEUED_RENDERS;
 }
 
+export function getPdfRendererStats() {
+  return {
+    active: g.__farnaviPdfActive ?? 0,
+    queued: g.__farnaviPdfQueue?.length ?? 0,
+    maxConcurrent: MAX_CONCURRENT_RENDERS,
+    maxQueued: getMaxQueue(),
+    rendersSinceLaunch: g.__farnaviPdfRenderCount ?? 0,
+    recycleThreshold: MAX_RENDERS_PER_BROWSER,
+    browserWarm: Boolean(g.__farnaviPdfBrowserPromise),
+  };
+}
+
 export async function closePdfBrowserGracefully(): Promise<void> {
   if (g.__farnaviPdfIdleTimer) {
     clearTimeout(g.__farnaviPdfIdleTimer);

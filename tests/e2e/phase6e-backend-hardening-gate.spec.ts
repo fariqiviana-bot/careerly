@@ -14,7 +14,9 @@ async function createUserCtx(browser: any, prefix: string, password = "StrongPas
   const ts = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
   const email = `${prefix}_${ts}@farnavi.test`;
   const ctx = await browser.newContext();
+  const simIp = `10.${70 + Math.floor(Math.random() * 150)}.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`;
   const res = await ctx.request.post("/api/auth/register", {
+    headers: { "X-Real-IP": simIp },
     data: { name: "Phase6E User", email, password },
   });
   expect(res.status()).toBe(201);

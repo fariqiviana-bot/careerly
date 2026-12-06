@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { logger } from "@/lib/server/logger";
+import { getPdfRendererStats } from "@/lib/server/pdf-renderer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,10 @@ export async function GET() {
   const mem = process.memoryUsage();
   const status = dbOk ? "ok" : "degraded";
   const httpStatus = dbOk ? 200 : 503;
+  const hasRedis = Boolean(
+    (process.env.UPSTASH_REDIS_REST_URL || "").trim() &&
+      (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim()
+  );
 
   return NextResponse.json(
     {
@@ -37,11 +42,12 @@ export async function GET() {
           driver: process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID ? "s3" : "local",
         },
         rateLimit: {
-          driver:
-            process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
-              ? "upstash-redis"
-              : "memory",
+          driver: hasRedis ? "upstash-redis" : "memory",
         },
+        concurrencyLock: {
+          driver: hasRedis ? "upstash-redis+db" : "local+db",
+        },
+        pdfRenderer: getPdfRendererStats(),
         observability: {
           sentryConfigured: Boolean((process.env.SENTRY_DSN || "").trim()),
         },

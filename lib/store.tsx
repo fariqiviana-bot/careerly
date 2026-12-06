@@ -2754,12 +2754,23 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     const lightDocs = documents.map((d) => {
       const c: any = d.content || {};
       const cl: any = c.coverLetter;
+      const pers: any = c.personal;
       return {
         ...d,
         content: {
           ...c,
           photoUrl: stripAnyDataUri(c.photoUrl),
           photo: stripAnyDataUri(c.photo),
+          signatureImage: stripAnyDataUri(c.signatureImage),
+          ...(pers && typeof pers === "object"
+            ? {
+                personal: {
+                  ...pers,
+                  photoUrl: stripAnyDataUri(pers.photoUrl),
+                  photo: stripAnyDataUri(pers.photo),
+                },
+              }
+            : {}),
           ...(cl && typeof cl === "object"
             ? { coverLetter: { ...cl, signatureImage: stripAnyDataUri(cl.signatureImage) } }
             : {}),

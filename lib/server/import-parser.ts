@@ -632,11 +632,11 @@ const DATE_RANGE_RE =
 const SINGLE_YEAR_RE = /\b(?:19|20)\d{2}\b/;
 
 function cleanBullet(line: string): string {
-  return line.replace(/^[\u2022\u25cf\u25aa\u25ab\u25e6\u2023\u2043\-*\u2013\u2014]\s*/, "").trim();
+  return line.replace(/^[\u2022\u25cf\u25aa\u25ab\u25e6\u2023\u2043\u25c6\u25c7\u2756\u27a4\u27a2\u25b8\u2713\u2714\-*\u2013\u2014]\s*/, "").trim();
 }
 
 function isBulletLine(line: string): boolean {
-  return /^[\u2022\u25cf\u25aa\u25ab\u25e6\u2023\u2043\-*]\s+/.test(line.trim());
+  return /^[\u2022\u25cf\u25aa\u25ab\u25e6\u2023\u2043\u25c6\u25c7\u2756\u27a4\u27a2\u25b8\u2713\u2714\-*\u2013\u2014]\s+/.test(line.trim());
 }
 
 function parseExperienceBlock(lines: string[]): ImportedExperience[] {
@@ -904,7 +904,7 @@ function parseCategorizedSkills(
   const seenTech = new Set<string>();
 
   const pushItems = (text: string, target: "pro" | "tech") => {
-    const parts = text.split(/\s*(?:,|\u2022|\u00b7|\||;|\s+[-\u2013\u2014]\s+)\s*/);
+    const parts = text.split(/\s*(?:,|\u2022|\u00b7|\u25cf|\u25aa|\u25ab|\u25e6|\u25c6|\u25c7|\u2756|\u27a4|\u25b8|\||;|\s+[-\u2013\u2014]\s+)\s*/);
     for (const part of parts) {
       const s = part.trim();
       if (!s || s.length < 2 || s.length > 48) continue;

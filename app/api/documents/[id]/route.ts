@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
-import { isProSeries, requireEntitlement } from "@/lib/server/entitlements";
+import { withKeyLock } from "@/lib/server/concurrency";
+import { buildProRequiredResponse, FREE_MAX_DOCUMENTS, getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
 import { cleanupDocumentMediaAssets } from "@/lib/server/media";
 import { UpdateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
 import { CURRENT_CONTENT_SCHEMA_VERSION, migrateDocumentContent } from "@/lib/server/content-migration";
@@ -75,6 +76,7 @@ export async function PATCH(
 
     const existing = await prisma.document.findFirst({
       where: { id, userId: user.id, deletedAt: null },
+      select: { id: true, seriesId: true, updatedAt: true },
     });
 
     const d = parsed.data;
@@ -82,12 +84,13 @@ export async function PATCH(
       const expectedMs = Date.parse(d.expectedUpdatedAt);
       const actualMs = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
       if (Number.isFinite(expectedMs) && actualMs > expectedMs + 50) {
+        const fullExisting = await prisma.document.findUnique({ where: { id } });
         return NextResponse.json(
           {
             error: "Document was updated in another session or tab",
             code: "CONFLICT",
             serverUpdatedAt: existing.updatedAt,
-            document: serializeDocument(existing),
+            document: fullExisting ? serializeDocument(fullExisting) : undefined,
           },
           { status: 409 }
         );
@@ -143,35 +146,78 @@ export async function PATCH(
       if (req.nextUrl.searchParams.get("upsert") !== "1") {
         return NextResponse.json({ error: "Document not found" }, { status: 404 });
       }
-      const existingAny = await prisma.document.findUnique({ where: { id }, select: { userId: true } });
-      if (existingAny && existingAny.userId !== user.id) {
-        return NextResponse.json({ error: "Document not found" }, { status: 404 });
-      }
       const { content: migrated } = migrateDocumentContent(d.content ?? {}, CURRENT_CONTENT_SCHEMA_VERSION);
-      saved = await prisma.document.upsert({
-        where: { id },
-        update: { ...data, deletedAt: null },
-        create: {
-          id,
-          userId: user.id,
-          schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-          type: d.type ?? "resume",
-          title: d.title ?? "Untitled Resume",
-          seriesId: d.seriesId ?? "11",
-          activeTab: d.activeTab ?? "resume",
-          language: d.language ?? "English",
-          accent: d.accent ?? "#202124",
-          font: d.font ?? "Merriweather",
-          score: d.score ?? 0,
-          pinned: d.pinned ?? false,
-          contentJson: JSON.stringify(migrated),
-          settingsJson: JSON.stringify(d.settings ?? {}),
-          visibilityJson: JSON.stringify(d.visibility ?? {}),
-          sectionOrderJson: JSON.stringify(d.sectionOrder ?? []),
-          customLabelsJson: JSON.stringify(d.customLabels ?? {}),
-          headerFooterJson: JSON.stringify(d.headerFooter ?? { headerText: "", footerText: "", pageNumbering: "none" }),
-        },
+      type UpsertOutcome = { ok: true; saved: any } | { ok: false; response: NextResponse };
+      const upsertOutcome: UpsertOutcome = await withKeyLock(`doc-cap:${user.id}`, async () => {
+        return prisma.$transaction(async (tx) => {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { updatedAt: new Date() },
+            select: { id: true },
+          });
+
+          const existingAny = await tx.document.findUnique({
+            where: { id },
+            select: { userId: true, deletedAt: true },
+          });
+          if (existingAny && existingAny.userId !== user.id) {
+            return {
+              ok: false,
+              response: NextResponse.json({ error: "Document not found" }, { status: 404 }),
+            };
+          }
+
+          if (!existingAny || existingAny.deletedAt !== null) {
+            const ent = getUserEntitlements(user);
+            if (ent.plan === "free") {
+              const activeCount = await tx.document.count({ where: { userId: user.id, deletedAt: null } });
+              if (activeCount >= FREE_MAX_DOCUMENTS) {
+                return {
+                  ok: false,
+                  response: buildProRequiredResponse(
+                    "premiumTemplate",
+                    `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Start a 7-day free trial or upgrade to Pro for unlimited documents.`,
+                    {
+                      code: "DOCUMENT_LIMIT_REACHED",
+                      limit: FREE_MAX_DOCUMENTS,
+                      current: activeCount,
+                      canStartTrial: !user.trialStartedAt,
+                    }
+                  ),
+                };
+              }
+            }
+          }
+
+          const row = await tx.document.upsert({
+            where: { id },
+            update: { ...data, deletedAt: null },
+            create: {
+              id,
+              userId: user.id,
+              schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+              type: d.type ?? "resume",
+              title: d.title ?? "Untitled Resume",
+              seriesId: d.seriesId ?? "11",
+              activeTab: d.activeTab ?? "resume",
+              language: d.language ?? "English",
+              accent: d.accent ?? "#202124",
+              font: d.font ?? "Merriweather",
+              score: d.score ?? 0,
+              pinned: d.pinned ?? false,
+              contentJson: JSON.stringify(migrated),
+              settingsJson: JSON.stringify(d.settings ?? {}),
+              visibilityJson: JSON.stringify(d.visibility ?? {}),
+              sectionOrderJson: JSON.stringify(d.sectionOrder ?? []),
+              customLabelsJson: JSON.stringify(d.customLabels ?? {}),
+              headerFooterJson: JSON.stringify(d.headerFooter ?? { headerText: "", footerText: "", pageNumbering: "none" }),
+            },
+          });
+          return { ok: true, saved: row };
+        });
       });
+      if (!upsertOutcome.ok) return upsertOutcome.response;
+      saved = upsertOutcome.saved;
     } else {
       saved = await prisma.document.update({
         where: { id },

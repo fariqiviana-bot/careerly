@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
         email,
         name: parsed.data.name,
         plan: "free",
-        passwordHash: hashPassword(parsed.data.password),
+        passwordHash: await hashPassword(parsed.data.password),
       },
     });
 
