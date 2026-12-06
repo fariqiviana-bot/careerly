@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { migrateDocumentContent } from "@/lib/server/content-migration";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
@@ -9,8 +10,7 @@ function safeParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
     return JSON.parse(raw) as T;
-  } catch (err) {
-    console.warn("[api/cv] JSON parse fallback:", err);
+  } catch {
     return fallback;
   }
 }
@@ -21,7 +21,13 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
     if (!rl.ok) return rl.response;
 
     const { slug } = await context.params;
-    const cleanSlug = decodeURIComponent(slug || "").trim().toLowerCase();
+    let decoded = "";
+    try {
+      decoded = decodeURIComponent(slug || "");
+    } catch {
+      return NextResponse.json({ error: "Malformed slug encoding" }, { status: 400 });
+    }
+    const cleanSlug = decoded.trim().toLowerCase();
     if (!cleanSlug || cleanSlug.length > 120) {
       return NextResponse.json({ error: "Invalid slug" }, { status: 400 });
     }
@@ -35,35 +41,41 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
     });
 
     if (!doc) {
-      return NextResponse.json({ error: "Personal website not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Personal website not found" },
+        { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const { content } = migrateDocumentContent(safeParse(doc.contentJson, {}), doc.schemaVersion ?? 1);
 
-    return NextResponse.json({
-      document: {
-        id: doc.id,
-        slug: doc.slug || cleanSlug,
-        type: "website",
-        title: doc.title,
-        series: doc.seriesId,
-        seriesId: doc.seriesId,
-        template: doc.seriesId,
-        activeTab: doc.activeTab,
-        language: doc.language,
-        accent: doc.accent,
-        font: doc.font,
-        score: doc.score,
-        content,
-        settings: safeParse(doc.settingsJson, {}),
-        visibility: safeParse(doc.visibilityJson, {}),
-        sectionOrder: safeParse(doc.sectionOrderJson, []),
-        updatedAt: doc.updatedAt.toISOString(),
-        createdAt: doc.createdAt.toISOString(),
+    return NextResponse.json(
+      {
+        document: {
+          id: doc.id,
+          slug: doc.slug || cleanSlug,
+          type: "website",
+          title: doc.title,
+          series: doc.seriesId,
+          seriesId: doc.seriesId,
+          template: doc.seriesId,
+          activeTab: doc.activeTab,
+          language: doc.language,
+          accent: doc.accent,
+          font: doc.font,
+          score: doc.score,
+          content,
+          settings: safeParse(doc.settingsJson, {}),
+          visibility: safeParse(doc.visibilityJson, {}),
+          sectionOrder: safeParse(doc.sectionOrderJson, []),
+          updatedAt: doc.updatedAt.toISOString(),
+          createdAt: doc.createdAt.toISOString(),
+        },
       },
-    });
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err) {
-    console.error("[GET /api/cv/[slug]]", err);
+    logger.error("public.cv.failed", { error: err });
     return NextResponse.json({ error: "Failed to load personal website" }, { status: 500 });
   }
 }

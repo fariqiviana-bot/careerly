@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
     if (!stripeKey || !priceId) {
       return NextResponse.json(
         {
-          error: "Online billing gateway is not configured yet. Start a 7-day free trial or configure STRIPE_SECRET_KEY.",
+          error: "Online billing gateway is not configured yet. Start a 7-day free trial or configure your billing gateway.",
           code: "BILLING_NOT_CONFIGURED",
         },
         { status: 503 }
@@ -51,31 +52,44 @@ export async function POST(req: NextRequest) {
       mode: "subscription",
       "line_items[0][price]": priceId,
       "line_items[0][quantity]": "1",
-      customer_email: auth.user.email,
       client_reference_id: auth.user.id,
       "metadata[userId]": auth.user.id,
+      "subscription_data[metadata][userId]": auth.user.id,
       success_url: `${baseUrl}/pricing?checkout=success`,
       cancel_url: `${baseUrl}/pricing?checkout=canceled`,
     });
+    if (auth.user.billingCustomerId && auth.user.billingProvider === "stripe") {
+      params.set("customer", auth.user.billingCustomerId);
+    } else {
+      params.set("customer_email", auth.user.email);
+    }
 
-    const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${stripeKey}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: params,
-    });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12_000);
+    let stripeRes: Response;
+    try {
+      stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${stripeKey}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: params,
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (!stripeRes.ok) {
-      console.error("[billing/checkout] Stripe HTTP error:", stripeRes.status);
+      logger.error("billing.checkout.upstream_error", { status: stripeRes.status, userId: auth.user.id });
       return NextResponse.json({ error: "Could not initialize checkout session" }, { status: 502 });
     }
 
     const session = await stripeRes.json();
     return NextResponse.json({ url: session.url, sessionId: session.id });
   } catch (err) {
-    console.error("[POST /api/billing/checkout]", err);
+    logger.error("billing.checkout.failed", { error: err });
     return NextResponse.json({ error: "Checkout initialization failed" }, { status: 500 });
   }
 }

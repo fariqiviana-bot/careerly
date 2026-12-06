@@ -1,8 +1,14 @@
 import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import { logger } from "@/lib/server/logger";
 
-const LOCAL_UPLOAD_ROOT = path.resolve(process.cwd(), ".farnavi-uploads");
+const LOCAL_STORAGE_ROOT = path.resolve(
+  process.cwd(),
+  (process.env.LOCAL_STORAGE_DIR || ".farnavi-storage").trim()
+);
+const LEGACY_UPLOAD_ROOT = path.resolve(process.cwd(), ".farnavi-uploads");
+const S3_TIMEOUT_MS = 15_000;
 
 interface S3Config {
   endpoint: string;
@@ -84,10 +90,20 @@ function buildSigV4Headers(
   return { url: urlObj.toString(), headers };
 }
 
-function resolveLocalPath(storageKey: string): string {
+async function fetchS3(url: string, init: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), S3_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function resolveLocalPath(root: string, storageKey: string): string {
   const safe = storageKey.replace(/[^a-zA-Z0-9/_.-]/g, "_").replace(/\.\./g, "");
-  const full = path.resolve(LOCAL_UPLOAD_ROOT, safe);
-  if (!full.startsWith(LOCAL_UPLOAD_ROOT + path.sep)) {
+  const full = path.resolve(root, safe);
+  if (!full.startsWith(root + path.sep)) {
     throw new Error("Invalid storage path");
   }
   return full;
@@ -101,7 +117,7 @@ export async function putStorageObject(
   const s3 = getS3Config();
   if (s3) {
     const { url, headers } = buildSigV4Headers(s3, "PUT", storageKey, buffer, contentType);
-    const res = await fetch(url, { method: "PUT", headers, body: new Uint8Array(buffer) });
+    const res = await fetchS3(url, { method: "PUT", headers, body: new Uint8Array(buffer) });
     if (!res.ok) {
       throw new Error(`Object storage upload failed (HTTP ${res.status})`);
     }
@@ -109,7 +125,7 @@ export async function putStorageObject(
     return { driver: "s3", publicUrl };
   }
 
-  const fullPath = resolveLocalPath(storageKey);
+  const fullPath = resolveLocalPath(LOCAL_STORAGE_ROOT, storageKey);
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
   await fs.writeFile(fullPath, buffer);
   return { driver: "local", publicUrl: null };
@@ -119,17 +135,18 @@ export async function getStorageObject(storageKey: string): Promise<Buffer | nul
   const s3 = getS3Config();
   if (s3) {
     const { url, headers } = buildSigV4Headers(s3, "GET", storageKey, Buffer.alloc(0));
-    const res = await fetch(url, { method: "GET", headers });
+    const res = await fetchS3(url, { method: "GET", headers });
     if (!res.ok) return null;
     return Buffer.from(await res.arrayBuffer());
   }
 
-  try {
-    const fullPath = resolveLocalPath(storageKey);
-    return await fs.readFile(fullPath);
-  } catch {
-    return null;
+  for (const root of [LOCAL_STORAGE_ROOT, LEGACY_UPLOAD_ROOT]) {
+    try {
+      const fullPath = resolveLocalPath(root, storageKey);
+      return await fs.readFile(fullPath);
+    } catch {}
   }
+  return null;
 }
 
 export async function deleteStorageObject(storageKey: string): Promise<void> {
@@ -137,17 +154,17 @@ export async function deleteStorageObject(storageKey: string): Promise<void> {
   if (s3) {
     try {
       const { url, headers } = buildSigV4Headers(s3, "DELETE", storageKey, Buffer.alloc(0));
-      await fetch(url, { method: "DELETE", headers });
+      await fetchS3(url, { method: "DELETE", headers });
     } catch (err) {
-      console.warn("[storage] S3 delete warning:", err instanceof Error ? err.message : "unknown");
+      logger.warn("storage.s3_delete_warning", { error: err });
     }
     return;
   }
 
-  try {
-    const fullPath = resolveLocalPath(storageKey);
-    await fs.unlink(fullPath);
-  } catch {
-    // Ignore missing local files
+  for (const root of [LOCAL_STORAGE_ROOT, LEGACY_UPLOAD_ROOT]) {
+    try {
+      const fullPath = resolveLocalPath(root, storageKey);
+      await fs.unlink(fullPath);
+    } catch {}
   }
 }

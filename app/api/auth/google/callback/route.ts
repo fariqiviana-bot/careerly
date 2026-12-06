@@ -1,10 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/server/prisma";
-import { attachSessionCookie, createSessionForUser, GOOGLE_STATE_COOKIE, shouldUseSecureCookie } from "@/lib/server/auth";
+import {
+  attachSessionCookie,
+  createSessionForUser,
+  GOOGLE_STATE_COOKIE,
+  revokeAllUserSessions,
+  shouldUseSecureCookie,
+} from "@/lib/server/auth";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 10_000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function GET(req: NextRequest) {
   const baseUrl = getAppBaseUrl(req);
@@ -24,7 +41,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(new URL("/login?error=oauth_state_mismatch", baseUrl));
     }
 
-    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    const tokenRes = await fetchWithTimeout("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -44,7 +61,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(new URL("/login?error=oauth_missing_token", baseUrl));
     }
 
-    const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+    const userRes = await fetchWithTimeout("https://www.googleapis.com/oauth2/v3/userinfo", {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!userRes.ok) {
@@ -63,11 +80,26 @@ export async function GET(req: NextRequest) {
       user = await prisma.user.create({
         data: { email, name, googleId, plan: "free", emailVerifiedAt: new Date() },
       });
-    } else if (!user.googleId || !user.emailVerifiedAt) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: { googleId: user.googleId ?? googleId, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
-      });
+    } else if (user.googleId && user.googleId !== googleId) {
+      logger.warn("auth.google.id_conflict", { userId: user.id });
+      return NextResponse.redirect(new URL("/login?error=oauth_account_conflict", baseUrl));
+    } else {
+      // Pre-Account Takeover defense: if an unverified password account existed for this email,
+      // wipe its unverified password and revoke all prior sessions before attaching Google OAuth.
+      const hadUnverifiedPassword = Boolean(user.passwordHash && !user.emailVerifiedAt && !user.googleId);
+      if (hadUnverifiedPassword) {
+        await revokeAllUserSessions(user.id);
+      }
+      if (!user.googleId || !user.emailVerifiedAt || hadUnverifiedPassword) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            googleId: user.googleId ?? googleId,
+            emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+            ...(hadUnverifiedPassword ? { passwordHash: null } : {}),
+          },
+        });
+      }
     }
 
     const { token, expiresAt } = await createSessionForUser(user.id);
@@ -82,7 +114,7 @@ export async function GET(req: NextRequest) {
     });
     return res;
   } catch (err) {
-    console.error("[auth/google/callback]", err);
+    logger.error("auth.google.callback_failed", { error: err });
     return NextResponse.redirect(new URL("/login?error=oauth_failed", baseUrl));
   }
 }

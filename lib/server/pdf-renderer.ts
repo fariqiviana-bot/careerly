@@ -4,6 +4,8 @@ const MAX_CONCURRENT_RENDERS = 2;
 const DEFAULT_MAX_QUEUED_RENDERS = 8;
 const RENDER_TIMEOUT_MS = 28_000;
 const QUEUE_WAIT_TIMEOUT_MS = 20_000;
+const MAX_RENDERS_PER_BROWSER = 40;
+const BROWSER_IDLE_TTL_MS = 5 * 60_000;
 
 export class PdfBusyError extends Error {
   code = "PDF_QUEUE_FULL";
@@ -23,11 +25,51 @@ const g = globalThis as unknown as {
   __farnaviPdfBrowserPromise?: Promise<Browser> | null;
   __farnaviPdfActive?: number;
   __farnaviPdfQueue?: QueueItem[];
+  __farnaviPdfRenderCount?: number;
+  __farnaviPdfIdleTimer?: ReturnType<typeof setTimeout> | null;
+  __farnaviPdfShutdownHooked?: boolean;
 };
 
 function getMaxQueue(): number {
   const n = Number(process.env.PDF_MAX_QUEUE || DEFAULT_MAX_QUEUED_RENDERS);
   return Number.isFinite(n) && n >= 1 ? Math.min(32, Math.floor(n)) : DEFAULT_MAX_QUEUED_RENDERS;
+}
+
+export async function closePdfBrowserGracefully(): Promise<void> {
+  if (g.__farnaviPdfIdleTimer) {
+    clearTimeout(g.__farnaviPdfIdleTimer);
+    g.__farnaviPdfIdleTimer = null;
+  }
+  const bp = g.__farnaviPdfBrowserPromise;
+  g.__farnaviPdfBrowserPromise = null;
+  g.__farnaviPdfRenderCount = 0;
+  if (bp) {
+    try {
+      const b = await bp;
+      await b.close();
+    } catch {}
+  }
+}
+
+function ensureShutdownHooks() {
+  if (g.__farnaviPdfShutdownHooked) return;
+  g.__farnaviPdfShutdownHooked = true;
+  const onSignal = () => {
+    void closePdfBrowserGracefully();
+  };
+  process.once("SIGTERM", onSignal);
+  process.once("SIGINT", onSignal);
+}
+
+function scheduleIdleRecycle() {
+  if (g.__farnaviPdfIdleTimer) clearTimeout(g.__farnaviPdfIdleTimer);
+  const timer = setTimeout(() => {
+    if ((g.__farnaviPdfActive ?? 0) === 0 && (g.__farnaviPdfQueue?.length ?? 0) === 0) {
+      void closePdfBrowserGracefully();
+    }
+  }, BROWSER_IDLE_TTL_MS);
+  if (typeof (timer as any).unref === "function") (timer as any).unref();
+  g.__farnaviPdfIdleTimer = timer;
 }
 
 function acquireSlot(): Promise<void> {
@@ -61,10 +103,19 @@ function releaseSlot(): void {
     clearTimeout(next.timer);
     g.__farnaviPdfActive++;
     next.resolve();
+    return;
+  }
+  if (g.__farnaviPdfActive === 0) {
+    if ((g.__farnaviPdfRenderCount ?? 0) >= MAX_RENDERS_PER_BROWSER) {
+      void closePdfBrowserGracefully();
+    } else {
+      scheduleIdleRecycle();
+    }
   }
 }
 
 async function getBrowser(): Promise<Browser> {
+  ensureShutdownHooks();
   if (g.__farnaviPdfBrowserPromise) {
     try {
       const existing = await g.__farnaviPdfBrowserPromise;
@@ -74,6 +125,7 @@ async function getBrowser(): Promise<Browser> {
     }
   }
 
+  g.__farnaviPdfRenderCount = 0;
   g.__farnaviPdfBrowserPromise = (async () => {
     const pw = await import("playwright-core").catch(() => import("playwright"));
     const baseArgs = [
@@ -107,6 +159,7 @@ async function getBrowser(): Promise<Browser> {
     }
     browser.on("disconnected", () => {
       g.__farnaviPdfBrowserPromise = null;
+      g.__farnaviPdfRenderCount = 0;
     });
     return browser;
   })();
@@ -127,7 +180,6 @@ export async function renderVectorPdfFromLoopback(params: {
   pageSize: "A4" | "Letter";
   renderToken: string;
 }): Promise<Buffer> {
-  // Strict loopback origin enforcement (anti-SSRF)
   const parsedOrigin = new URL(params.origin);
   if (!["127.0.0.1", "localhost"].includes(parsedOrigin.hostname)) {
     throw new Error("PDF renderer strictly requires a loopback origin");
@@ -147,13 +199,13 @@ export async function renderVectorPdfFromLoopback(params: {
   let context: any = null;
   try {
     const browser = await getBrowser();
+    g.__farnaviPdfRenderCount = (g.__farnaviPdfRenderCount ?? 0) + 1;
     context = await browser.newContext({
       viewport: { width: 1200, height: 1600 },
       deviceScaleFactor: 2,
     });
     const page = await context.newPage();
 
-    // Block all external outbound requests during render (anti-SSRF + faster deterministic render)
     await page.route("**/*", (route: any) => {
       const url = route.request().url();
       if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("about:")) {

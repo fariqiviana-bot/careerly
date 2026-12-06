@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 12_000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,18 +38,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Look up Stripe customer by email
-    const custRes = await fetch(
-      `https://api.stripe.com/v1/customers?email=${encodeURIComponent(auth.user.email)}&limit=1`,
-      { headers: { Authorization: `Bearer ${stripeKey}` } }
-    );
-    const custData = custRes.ok ? await custRes.json() : null;
-    const customerId = custData?.data?.[0]?.id;
+    let customerId =
+      auth.user.billingProvider === "stripe" && auth.user.billingCustomerId
+        ? auth.user.billingCustomerId
+        : null;
+
+    if (!customerId) {
+      const custRes = await fetchWithTimeout(
+        `https://api.stripe.com/v1/customers?email=${encodeURIComponent(auth.user.email)}&limit=1`,
+        { headers: { Authorization: `Bearer ${stripeKey}` } }
+      );
+      const custData = custRes.ok ? await custRes.json() : null;
+      customerId = custData?.data?.[0]?.id || null;
+      if (customerId) {
+        await prisma.user
+          .update({
+            where: { id: auth.user.id },
+            data: { billingProvider: "stripe", billingCustomerId: customerId },
+          })
+          .catch(() => {});
+      }
+    }
+
     if (!customerId) {
       return NextResponse.json({ error: "No active billing profile found for this account" }, { status: 404 });
     }
 
-    const portalRes = await fetch("https://api.stripe.com/v1/billing_portal/sessions", {
+    const portalRes = await fetchWithTimeout("https://api.stripe.com/v1/billing_portal/sessions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${stripeKey}`,
@@ -49,12 +76,13 @@ export async function POST(req: NextRequest) {
       }),
     });
     if (!portalRes.ok) {
+      logger.error("billing.portal.upstream_error", { status: portalRes.status, userId: auth.user.id });
       return NextResponse.json({ error: "Could not open billing portal" }, { status: 502 });
     }
     const portal = await portalRes.json();
     return NextResponse.json({ url: portal.url });
   } catch (err) {
-    console.error("[POST /api/billing/portal]", err);
+    logger.error("billing.portal.failed", { error: err });
     return NextResponse.json({ error: "Billing portal failed" }, { status: 500 });
   }
 }

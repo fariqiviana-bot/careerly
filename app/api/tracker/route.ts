@@ -2,14 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
+
+const SafeOptionalUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((val) => {
+    if (!val) return true;
+    try {
+      const u = new URL(val.includes("://") ? val : `https://${val}`);
+      return (u.protocol === "http:" || u.protocol === "https:") && !/^(javascript|data|vbscript):/i.test(val);
+    } catch {
+      return false;
+    }
+  }, "URL must use http:// or https://");
 
 const CreateTrackSchema = z.object({
   id: z.string().min(1).max(120).optional(),
   title: z.string().trim().min(1, "Job title is required").max(200),
   company: z.string().trim().min(1, "Company name is required").max(200),
-  url: z.string().max(500).optional().default(""),
+  url: SafeOptionalUrl.optional().default(""),
   status: z.enum(["recommended", "shortlist", "auto", "saved", "applied", "interviewing", "offer", "rejected", "archived"]).optional().default("shortlist"),
   location: z.string().max(160).optional().default("Remote"),
   salary: z.string().max(120).optional().default(""),
@@ -30,7 +45,7 @@ export async function GET() {
     });
     return NextResponse.json({ items: rows });
   } catch (err) {
-    console.error("[GET /api/tracker]", err);
+    logger.error("tracker.list.failed", { error: err });
     return NextResponse.json({ error: "Failed to load tracker items" }, { status: 500 });
   }
 }
@@ -77,7 +92,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ item }, { status: 201 });
   } catch (err) {
-    console.error("[POST /api/tracker]", err);
+    logger.error("tracker.create.failed", { error: err });
     return NextResponse.json({ error: "Failed to save job application" }, { status: 500 });
   }
 }

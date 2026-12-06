@@ -20,6 +20,10 @@ model User {
   trialStartedAt  DateTime?
   trialEndsAt     DateTime?
   proUntil        DateTime?
+  billingProvider       String?
+  billingCustomerId     String?            @unique
+  billingSubscriptionId String?            @unique
+  billingStatus         String?
   aiWordsUsed     Int                @default(0)
   aiQuotaResetAt  DateTime?
 

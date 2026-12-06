@@ -3,6 +3,7 @@ import { prisma } from "@/lib/server/prisma";
 
 export const PAYMENT_GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000; // 3-day grace period on failed invoice
 const SIGNATURE_TOLERANCE_SEC = 300; // 5-minute replay protection
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 export function computeStripeSignatureHeader(rawBody: string, secret: string, timestampSec?: number): string {
   const t = timestampSec ?? Math.floor(Date.now() / 1000);
@@ -19,7 +20,6 @@ export function verifyWebhookSignature(params: {
   const { rawBody, stripeHeader, genericHeader, secret } = params;
   if (!secret) return { ok: false, reason: "Webhook secret not configured" };
 
-  // 1. Stripe-style "t=...,v1=..." HMAC-SHA256 verification with replay window
   if (stripeHeader) {
     const parts = stripeHeader.split(",").map((p) => p.trim());
     const tPart = parts.find((p) => p.startsWith("t="));
@@ -43,7 +43,6 @@ export function verifyWebhookSignature(params: {
     return { ok: false, reason: "Signature mismatch" };
   }
 
-  // 2. Generic HMAC-SHA256 header ("sha256=<hex>" or "<hex>") for Paddle / LemonSqueezy / custom gateways
   if (genericHeader) {
     const clean = genericHeader.replace(/^sha256=/i, "").trim();
     if (!/^[0-9a-f]{64}$/i.test(clean)) return { ok: false, reason: "Malformed signature" };
@@ -61,13 +60,15 @@ export interface NormalizedWebhookEvent {
   eventType: string;
   userId?: string;
   userEmail?: string;
+  customerId?: string;
+  subscriptionId?: string;
+  subscriptionStatus?: string;
   periodEndIso?: string;
 }
 
 export async function processNormalizedBillingEvent(
   ev: NormalizedWebhookEvent
 ): Promise<{ ok: true; duplicate?: boolean; action: string }> {
-  // Atomic Idempotency Claim: duplicate eventId fails P2002 and is safely ignored
   try {
     await prisma.billingWebhookEvent.create({
       data: {
@@ -85,11 +86,16 @@ export async function processNormalizedBillingEvent(
   }
 
   try {
-    const user = ev.userId
-      ? await prisma.user.findUnique({ where: { id: ev.userId } })
-      : ev.userEmail
-      ? await prisma.user.findUnique({ where: { email: ev.userEmail.toLowerCase() } })
-      : null;
+    let user = ev.userId ? await prisma.user.findUnique({ where: { id: ev.userId } }) : null;
+    if (!user && ev.customerId) {
+      user = await prisma.user.findUnique({ where: { billingCustomerId: ev.customerId } });
+    }
+    if (!user && ev.subscriptionId) {
+      user = await prisma.user.findUnique({ where: { billingSubscriptionId: ev.subscriptionId } });
+    }
+    if (!user && ev.userEmail) {
+      user = await prisma.user.findUnique({ where: { email: ev.userEmail.toLowerCase() } });
+    }
 
     if (!user) {
       await prisma.billingWebhookEvent.update({
@@ -100,56 +106,83 @@ export async function processNormalizedBillingEvent(
     }
 
     const now = Date.now();
-    const defaultPeriodEnd = new Date(now + 31 * 24 * 60 * 60 * 1000);
-    const parsedEnd = ev.periodEndIso && !Number.isNaN(Date.parse(ev.periodEndIso))
-      ? new Date(ev.periodEndIso)
-      : defaultPeriodEnd;
+    const defaultPeriodEnd = new Date(now + 31 * ONE_DAY_MS);
+    const parsedEnd =
+      ev.periodEndIso && !Number.isNaN(Date.parse(ev.periodEndIso))
+        ? new Date(ev.periodEndIso)
+        : defaultPeriodEnd;
 
-    let action = "noop";
+    const linkFields: Record<string, any> = {
+      billingProvider: ev.provider,
+      ...(ev.customerId ? { billingCustomerId: ev.customerId } : {}),
+      ...(ev.subscriptionId ? { billingSubscriptionId: ev.subscriptionId } : {}),
+    };
+
     const t = ev.eventType;
+    const subStatus = (ev.subscriptionStatus || "").trim().toLowerCase();
+    let action = "noop";
 
-    if (
+    const isGraceEvent =
+      t === "invoice.payment_failed" ||
+      t === "subscription.past_due" ||
+      ((t === "customer.subscription.updated" || t === "subscription.updated") &&
+        (subStatus === "past_due" || subStatus === "unpaid" || subStatus === "paused"));
+
+    const isCancelEvent =
+      t === "customer.subscription.deleted" ||
+      t === "subscription.canceled" ||
+      t === "subscription.expired" ||
+      ((t === "customer.subscription.updated" || t === "subscription.updated") &&
+        (subStatus === "canceled" || subStatus === "cancelled" || subStatus === "incomplete_expired" || subStatus === "expired"));
+
+    const isNewCycleEvent =
       t === "checkout.session.completed" ||
       t === "invoice.paid" ||
       t === "customer.subscription.created" ||
-      t === "customer.subscription.updated" ||
-      t === "subscription.activated"
-    ) {
+      t === "subscription.activated";
+
+    const isActiveUpdateEvent =
+      (t === "customer.subscription.updated" || t === "subscription.updated") &&
+      (!subStatus || subStatus === "active" || subStatus === "trialing");
+
+    if (isCancelEvent) {
       await prisma.user.update({
         where: { id: user.id },
         data: {
-          plan: "pro",
-          proUntil: parsedEnd,
-          aiWordsUsed: 0,
-          aiQuotaResetAt: parsedEnd,
-        },
-      });
-      action = "upgraded-pro";
-    } else if (t === "invoice.payment_failed" || t === "subscription.past_due") {
-      const graceEnd = new Date(
-        Math.max(user.proUntil?.getTime() ?? 0, now + PAYMENT_GRACE_PERIOD_MS)
-      );
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          plan: "pro",
-          proUntil: graceEnd,
-        },
-      });
-      action = "grace-period-applied";
-    } else if (
-      t === "customer.subscription.deleted" ||
-      t === "subscription.canceled" ||
-      t === "subscription.expired"
-    ) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
+          ...linkFields,
           plan: "free",
           proUntil: null,
+          billingStatus: "canceled",
         },
       });
       action = "downgraded-free";
+    } else if (isGraceEvent) {
+      const graceEnd = new Date(Math.max(user.proUntil?.getTime() ?? 0, now + PAYMENT_GRACE_PERIOD_MS));
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          ...linkFields,
+          plan: "pro",
+          proUntil: graceEnd,
+          billingStatus: subStatus || "past_due",
+        },
+      });
+      action = "grace-period-applied";
+    } else if (isNewCycleEvent || isActiveUpdateEvent) {
+      const periodAdvanced =
+        !user.aiQuotaResetAt || parsedEnd.getTime() > user.aiQuotaResetAt.getTime() + ONE_DAY_MS;
+      const shouldResetQuota = isNewCycleEvent || periodAdvanced;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          ...linkFields,
+          plan: "pro",
+          proUntil: parsedEnd,
+          billingStatus: subStatus || "active",
+          ...(shouldResetQuota ? { aiWordsUsed: 0, aiQuotaResetAt: parsedEnd } : {}),
+        },
+      });
+      action = shouldResetQuota ? "upgraded-pro" : "synced-pro";
     }
 
     await prisma.billingWebhookEvent.update({
@@ -159,7 +192,6 @@ export async function processNormalizedBillingEvent(
 
     return { ok: true, action };
   } catch (err) {
-    // Release idempotency claim on unexpected failure so payment gateway retry can recover
     await prisma.billingWebhookEvent.delete({ where: { eventId: ev.eventId } }).catch(() => {});
     throw err;
   }

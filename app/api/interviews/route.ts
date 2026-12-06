@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
+const MAX_ANSWERS_BYTES = 100_000;
 
 const CreateInterviewSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -12,13 +14,13 @@ const CreateInterviewSchema = z.object({
   seniority: z.string().max(60).optional().default("Mid"),
   mode: z.string().max(60).optional().default("Basic"),
   resumeId: z.string().nullable().optional(),
-  answers: z.array(z.any()).optional(),
+  answers: z.array(z.any()).max(50, "Maximum 50 interview answers allowed").optional(),
   score: z.number().int().min(0).max(100).optional().default(0),
 });
 
 function serializeInterview(row: any) {
   let answers: any[] = [];
-  try { answers = JSON.parse(row.answersJson || "[]"); } catch (err) { console.warn("[interviews] parse:", err); }
+  try { answers = JSON.parse(row.answersJson || "[]"); } catch {}
   return {
     id: row.id,
     title: row.title,
@@ -43,7 +45,7 @@ export async function GET() {
     });
     return NextResponse.json({ items: rows.map(serializeInterview) });
   } catch (err) {
-    console.error("[GET /api/interviews]", err);
+    logger.error("interviews.list.failed", { error: err });
     return NextResponse.json({ error: "Failed to load interviews" }, { status: 500 });
   }
 }
@@ -64,6 +66,11 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    const answersJson = JSON.stringify(d.answers || []);
+    if (Buffer.byteLength(answersJson, "utf8") > MAX_ANSWERS_BYTES) {
+      return NextResponse.json({ error: "Interview answers payload exceeds 100 KB limit" }, { status: 400 });
+    }
+
     if (d.resumeId) {
       const refDoc = await prisma.document.findUnique({ where: { id: d.resumeId }, select: { userId: true } });
       if (refDoc && refDoc.userId !== user.id) {
@@ -79,13 +86,13 @@ export async function POST(req: NextRequest) {
         seniority: d.seniority,
         mode: d.mode,
         resumeId: d.resumeId ?? null,
-        answersJson: JSON.stringify(d.answers || []),
+        answersJson,
         score: d.score,
       },
     });
     return NextResponse.json({ item: serializeInterview(row) }, { status: 201 });
   } catch (err) {
-    console.error("[POST /api/interviews]", err);
+    logger.error("interviews.create.failed", { error: err });
     return NextResponse.json({ error: "Failed to create interview" }, { status: 500 });
   }
 }

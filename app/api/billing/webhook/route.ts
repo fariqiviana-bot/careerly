@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processNormalizedBillingEvent, verifyWebhookSignature } from "@/lib/server/billing-webhook";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
     const sigCheck = verifyWebhookSignature({
       rawBody,
       stripeHeader: req.headers.get("stripe-signature"),
-      genericHeader: req.headers.get("x-farnavi-signature"),
+      genericHeader: req.headers.get("x-farnavi-signature") || req.headers.get("x-signature"),
       secret,
     });
     if (!sigCheck.ok) {
@@ -32,38 +33,83 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON webhook payload" }, { status: 400 });
     }
 
-    const eventId = String(payload?.id || payload?.event_id || "").trim();
-    const eventType = String(payload?.type || payload?.event_type || "").trim();
+    const eventId = String(payload?.id || payload?.event_id || payload?.meta?.event_name || "").trim();
+    const eventType = String(payload?.type || payload?.event_type || payload?.meta?.event_name || "").trim();
     if (!eventId || !eventType) {
       return NextResponse.json({ error: "Missing event id or type" }, { status: 400 });
     }
 
-    const obj = payload?.data?.object || payload?.data || {};
-    const userId = String(obj?.client_reference_id || obj?.metadata?.userId || payload?.userId || "").trim() || undefined;
+    const obj = payload?.data?.object || payload?.data?.attributes || payload?.data || {};
+    const custom = payload?.meta?.custom_data || obj?.custom_data || obj?.metadata || {};
+    const userId =
+      String(obj?.client_reference_id || custom?.userId || payload?.userId || "").trim() || undefined;
     const userEmail =
-      String(obj?.customer_email || obj?.customer_details?.email || obj?.metadata?.email || payload?.email || "").trim() ||
-      undefined;
+      String(
+        obj?.customer_email ||
+          obj?.customer_details?.email ||
+          obj?.user_email ||
+          custom?.email ||
+          payload?.email ||
+          ""
+      ).trim() || undefined;
+
+    const rawCust = obj?.customer ?? obj?.customer_id ?? payload?.customerId;
+    const customerId =
+      typeof rawCust === "string"
+        ? rawCust.trim() || undefined
+        : typeof rawCust === "number"
+        ? String(rawCust)
+        : typeof rawCust?.id === "string"
+        ? rawCust.id.trim() || undefined
+        : undefined;
+
+    const rawSub =
+      obj?.subscription ??
+      obj?.subscription_id ??
+      (eventType.includes("subscription") ? obj?.id : undefined) ??
+      payload?.subscriptionId;
+    const subscriptionId =
+      typeof rawSub === "string"
+        ? rawSub.trim() || undefined
+        : typeof rawSub === "number"
+        ? String(rawSub)
+        : typeof rawSub?.id === "string"
+        ? rawSub.id.trim() || undefined
+        : undefined;
+
+    const subscriptionStatus =
+      String(obj?.status || payload?.status || "").trim().toLowerCase() || undefined;
 
     let periodEndIso: string | undefined;
     if (typeof obj?.current_period_end === "number") {
       periodEndIso = new Date(obj.current_period_end * 1000).toISOString();
+    } else if (typeof obj?.renews_at === "string") {
+      periodEndIso = obj.renews_at;
     } else if (typeof obj?.periodEnd === "string") {
       periodEndIso = obj.periodEnd;
     }
 
-    const provider = req.headers.get("stripe-signature") ? "stripe" : "paddle";
+    const provider = req.headers.get("stripe-signature")
+      ? "stripe"
+      : req.headers.get("x-signature")
+      ? "lemonsqueezy"
+      : "paddle";
+
     const result = await processNormalizedBillingEvent({
       provider,
       eventId,
       eventType,
       userId,
       userEmail,
+      customerId,
+      subscriptionId,
+      subscriptionStatus,
       periodEndIso,
     });
 
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
-    console.error("[POST /api/billing/webhook]", err);
+    logger.error("billing.webhook.failed", { error: err });
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }
