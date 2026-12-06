@@ -14,3 +14,4 @@ playwright-report
 tmp-*
 audit-report.json
 *.log
+.farnavi-uploads

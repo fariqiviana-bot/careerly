@@ -7,6 +7,7 @@ import { getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/serv
 import { createPdfRenderToken, deletePdfRenderToken } from "@/lib/server/pdf-render-store";
 import { renderVectorPdfFromLoopback } from "@/lib/server/pdf-renderer";
 import { serializeDocument } from "@/lib/server/workspace";
+import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
@@ -142,7 +143,7 @@ export async function POST(req: NextRequest) {
       );
     }
     if (token) deletePdfRenderToken(token);
-    console.error("[POST /api/export/pdf]", err);
+    logger.error("export.pdf.failed", { error: err });
     return NextResponse.json(
       { error: "Server PDF generation failed", code: "PDF_RENDER_FAILED" },
       { status: 500 }
