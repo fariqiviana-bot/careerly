@@ -1,10 +1,22 @@
 import type { Browser } from "playwright";
 
 const MAX_CONCURRENT_RENDERS = 2;
+const DEFAULT_MAX_QUEUED_RENDERS = 8;
 const RENDER_TIMEOUT_MS = 28_000;
+const QUEUE_WAIT_TIMEOUT_MS = 20_000;
+
+export class PdfBusyError extends Error {
+  code = "PDF_QUEUE_FULL";
+  constructor(message = "PDF renderer is busy. Please retry in a few seconds.") {
+    super(message);
+    this.name = "PdfBusyError";
+  }
+}
 
 interface QueueItem {
   resolve: () => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 const g = globalThis as unknown as {
@@ -13,6 +25,11 @@ const g = globalThis as unknown as {
   __farnaviPdfQueue?: QueueItem[];
 };
 
+function getMaxQueue(): number {
+  const n = Number(process.env.PDF_MAX_QUEUE || DEFAULT_MAX_QUEUED_RENDERS);
+  return Number.isFinite(n) && n >= 1 ? Math.min(32, Math.floor(n)) : DEFAULT_MAX_QUEUED_RENDERS;
+}
+
 function acquireSlot(): Promise<void> {
   g.__farnaviPdfActive = g.__farnaviPdfActive ?? 0;
   g.__farnaviPdfQueue = g.__farnaviPdfQueue ?? [];
@@ -20,8 +37,20 @@ function acquireSlot(): Promise<void> {
     g.__farnaviPdfActive++;
     return Promise.resolve();
   }
-  return new Promise((resolve) => {
-    g.__farnaviPdfQueue!.push({ resolve });
+  if (g.__farnaviPdfQueue.length >= getMaxQueue()) {
+    return Promise.reject(new PdfBusyError());
+  }
+  return new Promise((resolve, reject) => {
+    const item: QueueItem = {
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = g.__farnaviPdfQueue?.indexOf(item) ?? -1;
+        if (idx >= 0) g.__farnaviPdfQueue!.splice(idx, 1);
+        reject(new PdfBusyError("PDF render queue wait timed out. Please retry."));
+      }, QUEUE_WAIT_TIMEOUT_MS),
+    };
+    g.__farnaviPdfQueue!.push(item);
   });
 }
 
@@ -29,6 +58,7 @@ function releaseSlot(): void {
   g.__farnaviPdfActive = Math.max(0, (g.__farnaviPdfActive ?? 1) - 1);
   const next = g.__farnaviPdfQueue?.shift();
   if (next) {
+    clearTimeout(next.timer);
     g.__farnaviPdfActive++;
     next.resolve();
   }

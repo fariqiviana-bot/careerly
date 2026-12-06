@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err: any) {
+    if ((err as any)?.code === "PDF_QUEUE_FULL") {
+      return NextResponse.json(
+        { error: "PDF renderer is temporarily busy. Please retry in a few seconds.", code: "PDF_QUEUE_FULL" },
+        { status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } }
+      );
+    }
     if (token) deletePdfRenderToken(token);
     console.error("[POST /api/export/pdf]", err);
     return NextResponse.json(

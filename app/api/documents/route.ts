@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
+import { withKeyLock } from "@/lib/server/concurrency";
 import { requireSessionUser } from "@/lib/server/auth";
 import { buildProRequiredResponse, FREE_MAX_DOCUMENTS, getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
 import { CreateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
@@ -132,44 +133,13 @@ export async function POST(req: NextRequest) {
     const d = parsed.data;
     const id = d.id || `doc_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
-    const existingOwner = await prisma.document.findUnique({ where: { id }, select: { userId: true } });
-    if (existingOwner && existingOwner.userId !== user.id) {
-      return NextResponse.json({ error: "Document belongs to another user" }, { status: 403 });
-    }
-
-    // Server-side Paywall enforcement (#25)
+    // Server-side template entitlement check before locking
     if (isProSeries(d.seriesId)) {
       const tplCheck = requireEntitlement(user, "premiumTemplate");
       if (!tplCheck.ok) return tplCheck.response;
     }
-    if (!existingOwner) {
-      const ent = getUserEntitlements(user);
-      if (ent.plan === "free") {
-        const activeCount = await prisma.document.count({ where: { userId: user.id, deletedAt: null } });
-        if (activeCount >= FREE_MAX_DOCUMENTS) {
-          return buildProRequiredResponse(
-            "premiumTemplate",
-            `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Start a 7-day free trial or upgrade to Pro for unlimited documents.`,
-            { code: "DOCUMENT_LIMIT_REACHED", limit: FREE_MAX_DOCUMENTS, current: activeCount, canStartTrial: !user.trialStartedAt }
-          );
-        }
-      }
-    }
 
     const normalizedSlug = d.slug !== undefined ? (d.slug ? d.slug.toLowerCase() : null) : undefined;
-    if (normalizedSlug) {
-      const slugOwner = await prisma.document.findFirst({
-        where: { slug: normalizedSlug, NOT: { id } },
-        select: { id: true },
-      });
-      if (slugOwner) {
-        return NextResponse.json(
-          { error: "This public URL slug is already taken. Please choose another one." },
-          { status: 409 }
-        );
-      }
-    }
-
     const { content: migratedContent } = migrateDocumentContent(d.content, CURRENT_CONTENT_SCHEMA_VERSION);
     const contentStr = JSON.stringify(migratedContent);
     const settingsStr = JSON.stringify(d.settings);
@@ -178,59 +148,120 @@ export async function POST(req: NextRequest) {
     const customLabelsStr = JSON.stringify(d.customLabels);
     const headerFooterStr = JSON.stringify(d.headerFooter);
 
-    const saved = await prisma.document.upsert({
-      where: { id },
-      update: {
-        userId: user.id,
-        deletedAt: null,
-        schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-        type: d.type,
-        ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
-        title: d.title,
-        seriesId: d.seriesId,
-        activeTab: d.activeTab,
-        language: d.language,
-        accent: d.accent,
-        font: d.font,
-        score: d.score,
-        pinned: d.pinned,
-        label: d.label ?? null,
-        targetJobTitle: d.targetJobTitle ?? null,
-        targetCompany: d.targetCompany ?? null,
-        targetJd: d.targetJd ?? null,
-        contentJson: contentStr,
-        settingsJson: settingsStr,
-        visibilityJson: visibilityStr,
-        sectionOrderJson: sectionOrderStr,
-        customLabelsJson: customLabelsStr,
-        headerFooterJson: headerFooterStr,
-      },
-      create: {
-        id,
-        userId: user.id,
-        schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-        type: d.type,
-        ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
-        title: d.title,
-        seriesId: d.seriesId,
-        activeTab: d.activeTab,
-        language: d.language,
-        accent: d.accent,
-        font: d.font,
-        score: d.score,
-        pinned: d.pinned,
-        label: d.label ?? null,
-        targetJobTitle: d.targetJobTitle ?? null,
-        targetCompany: d.targetCompany ?? null,
-        targetJd: d.targetJd ?? null,
-        contentJson: contentStr,
-        settingsJson: settingsStr,
-        visibilityJson: visibilityStr,
-        sectionOrderJson: sectionOrderStr,
-        customLabelsJson: customLabelsStr,
-        headerFooterJson: headerFooterStr,
-      },
+    type TxOutcome =
+      | { ok: true; saved: any }
+      | { ok: false; response: NextResponse };
+
+    const txOutcome: TxOutcome = await withKeyLock(`doc-cap:${user.id}`, async () => {
+      return prisma.$transaction(async (tx) => {
+        // Acquire exclusive write lock on User row (serializes concurrent Free-cap checks across PostgreSQL replicas)
+        await tx.user.update({
+          where: { id: user.id },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+
+        const existingOwner = await tx.document.findUnique({ where: { id }, select: { userId: true } });
+        if (existingOwner && existingOwner.userId !== user.id) {
+          return {
+            ok: false,
+            response: NextResponse.json({ error: "Document belongs to another user" }, { status: 403 }),
+          };
+        }
+
+        if (!existingOwner) {
+          const ent = getUserEntitlements(user);
+          if (ent.plan === "free") {
+            const activeCount = await tx.document.count({ where: { userId: user.id, deletedAt: null } });
+            if (activeCount >= FREE_MAX_DOCUMENTS) {
+              return {
+                ok: false,
+                response: buildProRequiredResponse(
+                  "premiumTemplate",
+                  `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Start a 7-day free trial or upgrade to Pro for unlimited documents.`,
+                  { code: "DOCUMENT_LIMIT_REACHED", limit: FREE_MAX_DOCUMENTS, current: activeCount, canStartTrial: !user.trialStartedAt }
+                ),
+              };
+            }
+          }
+        }
+
+        if (normalizedSlug) {
+          const slugOwner = await tx.document.findFirst({
+            where: { slug: normalizedSlug, NOT: { id } },
+            select: { id: true },
+          });
+          if (slugOwner) {
+            return {
+              ok: false,
+              response: NextResponse.json(
+                { error: "This public URL slug is already taken. Please choose another one." },
+                { status: 409 }
+              ),
+            };
+          }
+        }
+
+        const saved = await tx.document.upsert({
+          where: { id },
+          update: {
+            userId: user.id,
+            deletedAt: null,
+            schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+            type: d.type,
+            ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
+            title: d.title,
+            seriesId: d.seriesId,
+            activeTab: d.activeTab,
+            language: d.language,
+            accent: d.accent,
+            font: d.font,
+            score: d.score,
+            pinned: d.pinned,
+            label: d.label ?? null,
+            targetJobTitle: d.targetJobTitle ?? null,
+            targetCompany: d.targetCompany ?? null,
+            targetJd: d.targetJd ?? null,
+            contentJson: contentStr,
+            settingsJson: settingsStr,
+            visibilityJson: visibilityStr,
+            sectionOrderJson: sectionOrderStr,
+            customLabelsJson: customLabelsStr,
+            headerFooterJson: headerFooterStr,
+          },
+          create: {
+            id,
+            userId: user.id,
+            schemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+            type: d.type,
+            ...(d.slug !== undefined ? { slug: d.slug ? d.slug.toLowerCase() : null } : {}),
+            title: d.title,
+            seriesId: d.seriesId,
+            activeTab: d.activeTab,
+            language: d.language,
+            accent: d.accent,
+            font: d.font,
+            score: d.score,
+            pinned: d.pinned,
+            label: d.label ?? null,
+            targetJobTitle: d.targetJobTitle ?? null,
+            targetCompany: d.targetCompany ?? null,
+            targetJd: d.targetJd ?? null,
+            contentJson: contentStr,
+            settingsJson: settingsStr,
+            visibilityJson: visibilityStr,
+            sectionOrderJson: sectionOrderStr,
+            customLabelsJson: customLabelsStr,
+            headerFooterJson: headerFooterStr,
+          },
+        });
+
+        return { ok: true, saved };
+      });
     });
+
+    if (!txOutcome.ok) return txOutcome.response;
+    const saved = txOutcome.saved;
 
     const existingCount = await prisma.documentVersion.count({
       where: { documentId: saved.id },

@@ -30,7 +30,7 @@ export interface ChatMessage {
 function resolveAiTimeoutMs(): number {
   const raw = Number(process.env.AI_TIMEOUT_MS || 25_000);
   if (!Number.isFinite(raw)) return 25_000;
-  return Math.min(45_000, Math.max(5_000, Math.floor(raw)));
+  return Math.min(45_000, Math.max(500, Math.floor(raw)));
 }
 
 export async function callAiJson<T = Record<string, any>>(params: {

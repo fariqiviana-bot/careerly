@@ -43,7 +43,20 @@ export async function POST(req: NextRequest) {
     const contentType = req.headers.get("content-type") || "";
 
     if (contentType.includes("multipart/form-data")) {
-      const form = await req.formData();
+      const declaredMultipartLen = Number(req.headers.get("content-length") || 0);
+      if (declaredMultipartLen > MAX_FILE_BYTES + 64 * 1024) {
+        return NextResponse.json({ error: "File exceeds the 10 MB limit." }, { status: 413 });
+      }
+      let form: FormData;
+      try {
+        form = await req.formData();
+      } catch (formErr: any) {
+        const msg = String(formErr?.message || "").toLowerCase();
+        if (msg.includes("size") || msg.includes("limit") || msg.includes("exceeded") || msg.includes("too large") || msg.includes("body")) {
+          return NextResponse.json({ error: "File exceeds the 10 MB limit." }, { status: 413 });
+        }
+        return NextResponse.json({ error: "Invalid multipart form upload." }, { status: 400 });
+      }
       const file = form.get("file");
 
       if (!file || !(file instanceof File)) {
@@ -57,7 +70,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Uploaded file is empty." }, { status: 400 });
       }
       if (file.size > MAX_FILE_BYTES) {
-        return NextResponse.json({ error: "File exceeds the 10 MB limit." }, { status: 400 });
+        return NextResponse.json({ error: "File exceeds the 10 MB limit." }, { status: 413 });
       }
 
       const fileName = file.name || "resume";

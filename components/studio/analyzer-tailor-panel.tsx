@@ -65,7 +65,8 @@ export function AnalyzerTailorPanel({
   onRequestUpgrade?: (reason: string) => void;
   onJumpToSection: (sec: string) => void;
 }) {
-  const { updateDoc, jobs } = useStore();
+  const { updateDoc, jobs, user } = useStore();
+  const canUseJdTargeting = String(user?.plan || "free").toLowerCase() !== "free";
   const c = doc.content;
   const sId = String(doc.series || doc.template || "11");
 
@@ -117,12 +118,13 @@ export function AnalyzerTailorPanel({
       : { id: "default", title: c.role || "Target Role", company: "Company", summary: "" };
   }, [useCustomJd, customTitle, customCompany, customJd, jobs, selectedJobId, c.role]);
 
+  const sendJd = mode === "tailor" && canUseJdTargeting;
   const analysisSig = JSON.stringify({
     content: c,
     seriesId: sId,
     pageCount: doc.settings?.pageCount || 1,
-    jd: mode === "tailor" ? activeJob.summary : "",
-    jt: mode === "tailor" ? activeJob.title : "",
+    jd: sendJd ? activeJob.summary : "",
+    jt: sendJd ? activeJob.title : "",
   });
 
   useEffect(() => {
@@ -134,9 +136,9 @@ export function AnalyzerTailorPanel({
           content: c,
           seriesId: sId,
           settings: doc.settings || {},
-          jobTitle: mode === "tailor" ? activeJob.title : undefined,
-          jobCompany: mode === "tailor" ? activeJob.company : undefined,
-          jobDescription: mode === "tailor" ? activeJob.summary : undefined,
+          jobTitle: sendJd ? activeJob.title : undefined,
+          jobCompany: sendJd ? activeJob.company : undefined,
+          jobDescription: sendJd ? activeJob.summary : undefined,
         });
         if (!cancelled) setReport(res);
       } catch (err) { console.warn("[analyzer-tailor-panel]", err); } finally {

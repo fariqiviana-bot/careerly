@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { User } from "@prisma/client";
 import type { FeatureId } from "@/lib/billing";
 import { prisma } from "@/lib/server/prisma";
+import { withKeyLock } from "@/lib/server/concurrency";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { AI_WORDS, requireEntitlement } from "@/lib/server/entitlements";
 
@@ -92,49 +93,65 @@ export async function guardAiRequest(params: {
     };
   }
 
-  // 4. Monthly AI word quota enforcement (with automatic 30-day cycle reset)
-  const now = new Date();
-  let wordsUsed = user.aiWordsUsed ?? 0;
-  if (!user.aiQuotaResetAt || user.aiQuotaResetAt.getTime() <= now.getTime()) {
-    wordsUsed = 0;
-    await prisma.user.update({
-      where: { id: user.id },
+  // 4. Atomic monthly AI word quota enforcement (prevents TOCTOU bypass under concurrent bursts)
+  const quota = AI_WORDS[plan];
+  const reserve = Math.max(1, Math.min(5000, Math.round(estimatedWords)));
+
+  const quotaOutcome = await withKeyLock(`ai-quota:${user.id}`, async () => {
+    const now = new Date();
+    // Conditional cycle reset (safe even across multiple Postgres replicas)
+    await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        OR: [{ aiQuotaResetAt: null }, { aiQuotaResetAt: { lte: now } }],
+      },
       data: {
         aiWordsUsed: 0,
         aiQuotaResetAt: new Date(now.getTime() + AI_QUOTA_WINDOW_MS),
       },
     });
-  }
 
-  const quota = AI_WORDS[plan];
-  const remaining = Math.max(0, quota - wordsUsed);
-  if (remaining <= 0 || wordsUsed + Math.max(1, estimatedWords) > quota) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          error: `AI word quota exhausted (${wordsUsed}/${quota} words used this cycle).`,
-          code: "AI_QUOTA_EXCEEDED",
-          quota,
-          wordsUsed,
-          remainingWords: remaining,
-        },
-        { status: 429, headers: { "Cache-Control": "no-store" } }
-      ),
-    };
-  }
+    // Atomic conditional increment: only succeeds if aiWordsUsed + reserve <= quota
+    const claimed = await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        aiWordsUsed: { lte: quota - reserve },
+      },
+      data: {
+        aiWordsUsed: { increment: reserve },
+      },
+    });
 
-  return { ok: true, plan, remainingWords: remaining };
+    const latest = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { aiWordsUsed: true },
+    });
+    const currentUsed = latest?.aiWordsUsed ?? quota;
+    const remaining = Math.max(0, quota - currentUsed);
+
+    if (claimed.count === 0) {
+      return {
+        ok: false as const,
+        response: NextResponse.json(
+          {
+            error: `AI word quota exhausted (${currentUsed}/${quota} words used this cycle).`,
+            code: "AI_QUOTA_EXCEEDED",
+            quota,
+            wordsUsed: currentUsed,
+            remainingWords: remaining,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store" } }
+        ),
+      };
+    }
+
+    return { ok: true as const, remaining };
+  });
+
+  if (!quotaOutcome.ok) return quotaOutcome;
+  return { ok: true, plan, remainingWords: quotaOutcome.remaining };
 }
 
-export async function recordAiWordUsage(userId: string, words: number): Promise<void> {
-  const safeWords = Math.max(1, Math.min(5000, Math.round(words)));
-  await prisma.user
-    .update({
-      where: { id: userId },
-      data: { aiWordsUsed: { increment: safeWords } },
-    })
-    .catch((err) => {
-      console.warn("[ai-guard] usage increment failed:", err instanceof Error ? err.message : "unknown");
-    });
+export async function recordAiWordUsage(_userId: string, _words: number): Promise<void> {
+  // Quota is atomically reserved upfront inside guardAiRequest() to prevent concurrent TOCTOU bypass.
 }

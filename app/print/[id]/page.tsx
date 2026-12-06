@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { FREE_PDF_BRANDING } from "@/lib/billing/branding";
 import { useParams, useSearchParams } from "next/navigation";
 import { useStore, type Doc, type ResumeContent, type DocumentStyleSettings } from "@/lib/store";
 import { apiGetDocument } from "@/lib/api/documents-client";
@@ -374,21 +375,64 @@ export default function VectorPrintPage() {
           >
             {node}
             {showFreeBranding && (
-              <div
+              <a
+                href={FREE_PDF_BRANDING.linkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 data-farnavi-free-branding="1"
+                aria-label={FREE_PDF_BRANDING.wordmark}
                 style={{
                   position: "absolute",
-                  bottom: "5mm",
+                  bottom: `${FREE_PDF_BRANDING.baselineFromBottomMm}mm`,
                   right: "8mm",
-                  fontSize: "7.5pt",
-                  color: "#9AA0A6",
-                  fontFamily: "system-ui, -apple-system, sans-serif",
-                  letterSpacing: "0.02em",
-                  pointerEvents: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  textDecoration: "none",
+                  lineHeight: 0,
+                  zIndex: 40,
                 }}
               >
-                Created with farnavi.com
-              </div>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 101 16"
+                  style={{ height: "2.8mm", width: "17.7mm", display: "block" }}
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M2.2 13.2 C2.0 7.4 5.2 3.2 9.8 2.2 C9.4 7.4 6.6 11.2 2.2 13.2 Z"
+                    fill={FREE_PDF_BRANDING.colorHex}
+                    opacity="0.9"
+                  />
+                  <path
+                    d="M2.0 13.4 L7.2 6.0"
+                    stroke="#FFFFFF"
+                    strokeWidth="0.7"
+                    strokeLinecap="round"
+                  />
+                  <g
+                    stroke={FREE_PDF_BRANDING.colorHex}
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M19.8 3.0 C18.2 2.6 17.2 3.4 17.2 5.0 L17.2 12.5 M15.2 6.5 L19.4 6.5" />
+                    <path d="M27.6 6.2 L27.6 12.5" />
+                    <ellipse cx="24.7" cy="9.3" rx="2.9" ry="3.1" />
+                    <path d="M31.2 6.2 L31.2 12.5 M31.2 8.6 C31.6 6.8 32.8 6.1 34.8 6.2" />
+                    <path d="M37.5 6.2 L37.5 12.5 M37.5 8.5 C38.0 6.7 39.2 6.0 40.8 6.0 C42.4 6.0 43.3 7.0 43.3 8.8 L43.3 12.5" />
+                    <path d="M52.3 6.2 L52.3 12.5" />
+                    <ellipse cx="49.4" cy="9.3" rx="2.9" ry="3.1" />
+                    <path d="M55.2 6.2 L58.2 12.5 L61.2 6.2" />
+                    <path d="M64.2 6.2 L64.2 12.5" />
+                    <path d="M76.3 7.4 C75.7 6.4 74.7 6.0 73.6 6.0 C71.9 6.0 70.8 7.4 70.8 9.3 C70.8 11.2 71.9 12.6 73.6 12.6 C74.7 12.6 75.7 12.1 76.3 11.1" />
+                    <ellipse cx="82.2" cy="9.3" rx="3.0" ry="3.2" />
+                    <path d="M88.2 6.2 L88.2 12.5 M88.2 8.4 C88.6 6.7 89.6 6.0 90.9 6.0 C92.2 6.0 93.2 6.9 93.4 8.3 L93.4 12.5 M93.4 8.4 C93.8 6.7 94.8 6.0 96.1 6.0 C97.5 6.0 98.4 7.0 98.4 8.8 L98.4 12.5" />
+                  </g>
+                  <circle cx="64.2" cy="3.4" r="0.78" fill={FREE_PDF_BRANDING.colorHex} />
+                  <circle cx="67.6" cy="12.1" r="0.82" fill={FREE_PDF_BRANDING.colorHex} />
+                </svg>
+              </a>
             )}
           </div>
         ))}

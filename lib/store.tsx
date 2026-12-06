@@ -2515,7 +2515,7 @@ function mapResumeDocToLegacyDoc(d: ResumeDocument): Doc {
       name: src.fullName || "",
       firstName: src.firstName,
       lastName: src.lastName,
-      role: src.profession || src.title || "",
+      role: src.profession ?? src.title ?? "",
       email: src.email || "",
       phone: src.phone || "",
       location: src.location || "",
@@ -2530,7 +2530,7 @@ function mapResumeDocToLegacyDoc(d: ResumeDocument): Doc {
       sectionOrder: (d.sectionOrder || []).map((s: any) => (typeof s === "string" ? s : s?.id)).filter(Boolean),
       experience: (Array.isArray(src.experience) ? src.experience : []).map((e: any) => ({
         id: e.id,
-        role: e.title || e.role || "",
+        role: e.title ?? e.role ?? "",
         company: e.company || "",
         location: e.location || "",
         period: e.period || "",
@@ -2544,7 +2544,7 @@ function mapResumeDocToLegacyDoc(d: ResumeDocument): Doc {
         degree: ed.degree || "",
         school: ed.school || "",
         location: ed.location || "",
-        period: ed.date || ed.period || "",
+        period: ed.date ?? ed.period ?? "",
       })),
       certifications: Array.isArray(src.certifications) ? src.certifications : [],
       courses: Array.isArray(src.courses) ? src.courses : [],
@@ -3228,6 +3228,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
               firstName: nextFirstName,
               lastName: nextLastName,
               profession: c.role ?? nextContent.profession,
+              ...(c.role !== undefined ? { title: c.role } : {}),
+              ...((nextContent as any).personal
+                ? {
+                    personal: {
+                      ...(nextContent as any).personal,
+                      fullName: nextFullName,
+                      ...(c.role !== undefined ? { title: c.role } : {}),
+                      ...(c.email !== undefined ? { email: c.email } : {}),
+                      ...(c.phone !== undefined ? { phone: c.phone } : {}),
+                      ...(c.location !== undefined ? { location: c.location } : {}),
+                      ...(c.linkedin !== undefined ? { linkedin: c.linkedin } : {}),
+                    },
+                  }
+                : {}),
               email: c.email ?? nextContent.email,
               phone: c.phone ?? nextContent.phone,
               location: c.location ?? nextContent.location,

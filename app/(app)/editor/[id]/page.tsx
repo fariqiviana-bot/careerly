@@ -405,6 +405,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         if (remoteDoc && !opts?.keepalive) {
           try {
             const base = lastSyncedSnapshotRef.current || {};
+            let hasTrueConflict = false;
             const isPlainObject = (v: any): v is Record<string, any> =>
               Boolean(v) && typeof v === "object" && !Array.isArray(v);
             const eqJson = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
@@ -456,7 +457,15 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 arr.every((x) => x === null || (typeof x !== "object" && typeof x !== "function"));
               if (isPrimArr(bArr) && isPrimArr(rArr) && isPrimArr(lArr)) {
                 if (bArr.length === rArr.length && rArr.length === lArr.length) {
-                  return rArr.map((rVal, idx) => (!eqJson(lArr[idx], bArr[idx]) ? lArr[idx] : rVal));
+                  return rArr.map((rVal, idx) => {
+                    const localChanged = !eqJson(lArr[idx], bArr[idx]);
+                    const remoteChanged = !eqJson(rVal, bArr[idx]);
+                    if (localChanged && remoteChanged && !eqJson(lArr[idx], rVal)) {
+                      hasTrueConflict = true;
+                      return rVal;
+                    }
+                    return localChanged ? lArr[idx] : rVal;
+                  });
                 }
                 const lSet = new Set(lArr);
                 const bSet = new Set(bArr);
@@ -487,6 +496,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             };
 
             const merge3Way = (b: any, r: any, l: any): any => {
+              if (eqJson(l, r)) return r;
               if (eqJson(l, b)) return r;
               if (eqJson(r, b)) return l;
               if (Array.isArray(r) && Array.isArray(l)) {
@@ -507,22 +517,35 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 }
                 return out;
               }
-              return l;
+              // Both tabs modified the exact same scalar field to different values -> true conflict!
+              hasTrueConflict = true;
+              return r;
+            };
+
+            const mergeScalarField = (bVal: any, rVal: any, lVal: any) => {
+              if (eqJson(lVal, rVal)) return rVal ?? lVal;
+              if (eqJson(lVal, bVal)) return rVal ?? lVal;
+              if (eqJson(rVal, bVal)) return lVal;
+              hasTrueConflict = true;
+              return rVal ?? lVal;
             };
 
             const mergedContent = merge3Way(base.content || {}, remoteDoc.content || {}, pending.payload.content || {});
             const mergedSettings = merge3Way(base.settings || {}, remoteDoc.settings || {}, pending.payload.settings || {});
             const mergedVisibility = merge3Way(base.visibility || {}, remoteDoc.visibility || {}, pending.payload.visibility || {});
-            const mergedTitle =
-              pending.payload.title !== base.title ? pending.payload.title : remoteDoc.title ?? pending.payload.title;
-            const mergedSeries =
-              pending.payload.seriesId !== base.seriesId
-                ? pending.payload.seriesId
-                : remoteDoc.seriesId ?? pending.payload.seriesId;
-            const mergedTab =
-              pending.payload.activeTab !== base.activeTab
-                ? pending.payload.activeTab
-                : remoteDoc.activeTab ?? pending.payload.activeTab;
+            const mergedTitle = mergeScalarField(base.title, remoteDoc.title, pending.payload.title);
+            const mergedSeries = mergeScalarField(base.seriesId, remoteDoc.seriesId, pending.payload.seriesId);
+            const mergedTab = mergeScalarField(base.activeTab, remoteDoc.activeTab, pending.payload.activeTab);
+
+            if (hasTrueConflict) {
+              // Abort auto-merge so we NEVER silently overwrite another tab's conflicting edit
+              pendingSaveRef.current = null;
+              setSaveState("conflict");
+              toast.error("Updated in another tab. Refresh to avoid overwriting newer edits.", {
+                id: "doc-conflict",
+              });
+              return;
+            }
 
             const mergedPayload: Record<string, any> = {
               ...pending.payload,
@@ -1191,6 +1214,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <Input
+            data-testid="editor-title-input"
             value={doc.title}
             onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
             className="h-8 w-44 border-transparent bg-transparent px-2 text-sm font-semibold hover:border-border focus:border-border focus:bg-background sm:w-52"

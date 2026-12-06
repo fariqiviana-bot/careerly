@@ -84,78 +84,83 @@ export async function processNormalizedBillingEvent(
     throw err;
   }
 
-  const user = ev.userId
-    ? await prisma.user.findUnique({ where: { id: ev.userId } })
-    : ev.userEmail
-    ? await prisma.user.findUnique({ where: { email: ev.userEmail.toLowerCase() } })
-    : null;
+  try {
+    const user = ev.userId
+      ? await prisma.user.findUnique({ where: { id: ev.userId } })
+      : ev.userEmail
+      ? await prisma.user.findUnique({ where: { email: ev.userEmail.toLowerCase() } })
+      : null;
 
-  if (!user) {
+    if (!user) {
+      await prisma.billingWebhookEvent.update({
+        where: { eventId: ev.eventId },
+        data: { status: "ignored_unknown_user" },
+      });
+      return { ok: true, action: "unknown-user" };
+    }
+
+    const now = Date.now();
+    const defaultPeriodEnd = new Date(now + 31 * 24 * 60 * 60 * 1000);
+    const parsedEnd = ev.periodEndIso && !Number.isNaN(Date.parse(ev.periodEndIso))
+      ? new Date(ev.periodEndIso)
+      : defaultPeriodEnd;
+
+    let action = "noop";
+    const t = ev.eventType;
+
+    if (
+      t === "checkout.session.completed" ||
+      t === "invoice.paid" ||
+      t === "customer.subscription.created" ||
+      t === "customer.subscription.updated" ||
+      t === "subscription.activated"
+    ) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          plan: "pro",
+          proUntil: parsedEnd,
+          aiWordsUsed: 0,
+          aiQuotaResetAt: parsedEnd,
+        },
+      });
+      action = "upgraded-pro";
+    } else if (t === "invoice.payment_failed" || t === "subscription.past_due") {
+      const graceEnd = new Date(
+        Math.max(user.proUntil?.getTime() ?? 0, now + PAYMENT_GRACE_PERIOD_MS)
+      );
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          plan: "pro",
+          proUntil: graceEnd,
+        },
+      });
+      action = "grace-period-applied";
+    } else if (
+      t === "customer.subscription.deleted" ||
+      t === "subscription.canceled" ||
+      t === "subscription.expired"
+    ) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          plan: "free",
+          proUntil: null,
+        },
+      });
+      action = "downgraded-free";
+    }
+
     await prisma.billingWebhookEvent.update({
       where: { eventId: ev.eventId },
-      data: { status: "ignored_unknown_user" },
+      data: { status: `processed:${action}` },
     });
-    return { ok: true, action: "unknown-user" };
+
+    return { ok: true, action };
+  } catch (err) {
+    // Release idempotency claim on unexpected failure so payment gateway retry can recover
+    await prisma.billingWebhookEvent.delete({ where: { eventId: ev.eventId } }).catch(() => {});
+    throw err;
   }
-
-  const now = Date.now();
-  const defaultPeriodEnd = new Date(now + 31 * 24 * 60 * 60 * 1000);
-  const parsedEnd = ev.periodEndIso && !Number.isNaN(Date.parse(ev.periodEndIso))
-    ? new Date(ev.periodEndIso)
-    : defaultPeriodEnd;
-
-  let action = "noop";
-  const t = ev.eventType;
-
-  if (
-    t === "checkout.session.completed" ||
-    t === "invoice.paid" ||
-    t === "customer.subscription.created" ||
-    t === "customer.subscription.updated" ||
-    t === "subscription.activated"
-  ) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        plan: "pro",
-        proUntil: parsedEnd,
-        aiWordsUsed: 0,
-        aiQuotaResetAt: parsedEnd,
-      },
-    });
-    action = "upgraded-pro";
-  } else if (t === "invoice.payment_failed" || t === "subscription.past_due") {
-    // Grace Period: preserve Pro access for 3 days so user can update payment method without edit lockout
-    const graceEnd = new Date(
-      Math.max(user.proUntil?.getTime() ?? 0, now + PAYMENT_GRACE_PERIOD_MS)
-    );
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        plan: "pro",
-        proUntil: graceEnd,
-      },
-    });
-    action = "grace-period-applied";
-  } else if (
-    t === "customer.subscription.deleted" ||
-    t === "subscription.canceled" ||
-    t === "subscription.expired"
-  ) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        plan: "free",
-        proUntil: null,
-      },
-    });
-    action = "downgraded-free";
-  }
-
-  await prisma.billingWebhookEvent.update({
-    where: { eventId: ev.eventId },
-    data: { status: `processed:${action}` },
-  });
-
-  return { ok: true, action };
 }

@@ -176,6 +176,28 @@ function replaceAfterColonRun(pXml: string, prefixLabel: string, listText: strin
   return replaceParagraphText(pXml, listText ? `${prefixLabel}: ${listText}` : "");
 }
 
+function fitLongHeaderName(pXml: string, personaLen: number, newNameLen: number): string {
+  const budget = Math.max(personaLen + 2, 12);
+  if (newNameLen <= budget) return pXml;
+  const ratio = Math.max(0.56, Math.min(0.95, budget / newNameLen));
+  return pXml
+    .replace(/<w:(sz|szCs)\s+w:val="(\d+)"\s*\/>/g, (full, tag, valStr) => {
+      const val = Number(valStr);
+      if (!Number.isFinite(val) || val < 32) return full;
+      const nextVal = Math.max(28, Math.round((val * ratio) / 2) * 2);
+      return `<w:${tag} w:val="${nextVal}"/>`;
+    })
+    .replace(/<w:rPr>([\s\S]*?)<\/w:rPr>/g, (_full, inner) => {
+      const updated = inner.replace(/<w:spacing\s+w:val="(\d+)"\s*\/>/g, (m: string, valStr: string) => {
+        const val = Number(valStr);
+        if (!Number.isFinite(val) || val <= 20) return m;
+        const nextVal = Math.max(20, Math.round(val * ratio * 0.8));
+        return `<w:spacing w:val="${nextVal}"/>`;
+      });
+      return `<w:rPr>${updated}</w:rPr>`;
+    });
+}
+
 function replaceTwoToneName(pXml: string, firstName: string, lastName: string): string {
   const tMatches = [...pXml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)];
   if (tMatches.length < 2) {
@@ -401,21 +423,22 @@ function runInjectionPass(
       return outXml;
     };
 
+    const fitName = (xml: string) => fitLongHeaderName(xml, persona.fullName.length, upperName.length);
     if (sId === "14" && upper.includes(persona.fullName) && upper.includes("YOUR PROFESSION")) {
-      return wrapPageBreakIfRepeated(replaceSeries14Header(seg.xml, firstName, lastName, upperRole));
+      return wrapPageBreakIfRepeated(fitName(replaceSeries14Header(seg.xml, firstName, lastName, upperRole)));
     }
     if (sId === "14" && upper.includes(persona.fullName)) {
       // Series 14 Page 2 header also uses 2-tone runs (firstName black 14pt + lastName #8496B0 14pt)
-      return wrapPageBreakIfRepeated(replaceTwoToneName(seg.xml, firstName, lastName));
+      return wrapPageBreakIfRepeated(fitName(replaceTwoToneName(seg.xml, firstName, lastName)));
     }
     if (sId === "3" && upper.includes(persona.fullName)) {
-      return wrapPageBreakIfRepeated(replacePipeFramedName(seg.xml, upperName));
+      return wrapPageBreakIfRepeated(fitName(replacePipeFramedName(seg.xml, upperName)));
     }
     if (sId === "4" && upper.includes(persona.fullName)) {
-      return wrapPageBreakIfRepeated(replaceTwoToneName(seg.xml, firstName, lastName));
+      return wrapPageBreakIfRepeated(fitName(replaceTwoToneName(seg.xml, firstName, lastName)));
     }
     if (upper === persona.fullName || (upper.includes(persona.fullName) && t.length <= persona.fullName.length + 6)) {
-      return wrapPageBreakIfRepeated(replaceParagraphText(seg.xml, upperName));
+      return wrapPageBreakIfRepeated(fitName(replaceParagraphText(seg.xml, upperName)));
     }
     // Series 24 exact 4-slot CERTIFICATION & LICENSES mapping (handles both mc:Choice & mc:Fallback cleanly)
     if (sId === "24") {

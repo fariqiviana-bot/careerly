@@ -168,7 +168,7 @@ function collapseSpacedLetters(line: string): string {
   const s = line.trim();
   const tokens = s.split(/\s+/);
   if (tokens.length < 4) return s;
-  const singleLetters = tokens.filter((t) => /^[A-Za-z&]$/.test(t)).length;
+  const singleLetters = tokens.filter((t) => /^[A-Za-z&-]$/.test(t)).length;
   if (singleLetters / tokens.length < 0.75) return s;
   // Preserve multi-space word breaks as single spaces, join single-space letters
   return s
@@ -404,12 +404,24 @@ function groupAtomsIntoLines(atoms: PdfTextAtom[], pageNum: number, pageH: numbe
   return rows
     .map((row) => {
       row.sort((a, b) => a.x - b.x);
+      const isTrackedAtom = (val: string, minTokens: number) => {
+        const tr = val.trim();
+        if (!tr) return false;
+        const toks = tr.split(" ");
+        return toks.length >= minTokens && toks.every((tok) => /^[A-Za-z0-9&\-'.]$/.test(tok));
+      };
+      const rowHasTrackedAtom = row.some((it) => isTrackedAtom(normalizeText(it.str), 3));
       let out = "";
       let prevEnd = -1;
       let maxFs = 0;
       for (const item of row) {
-        const s = normalizeText(item.str);
+        let s = normalizeText(item.str);
         if (!s) continue;
+        if (isTrackedAtom(s, rowHasTrackedAtom ? 2 : 3)) {
+          const lead = s.startsWith(" ") ? " " : "";
+          const trail = s.endsWith(" ") ? " " : "";
+          s = lead + s.trim().split(/\s*&\s*/).map((p) => p.replace(/\s+/g, "")).filter(Boolean).join(" & ") + trail;
+        }
         if (item.fs > maxFs) maxFs = item.fs;
         if (prevEnd >= 0) {
           const gap = item.x - prevEnd;
@@ -997,6 +1009,12 @@ function splitFirstLast(fullName: string): { firstName: string; lastName: string
   return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
 }
 
+function healWrappedContacts(text: string): string {
+  return text
+    .replace(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+-)\s*\n\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "$1$2")
+    .replace(/([A-Za-z]-)\s*\n\s*([A-Za-z])/g, "$1$2");
+}
+
 export function parseResumeLinesDeterministic(
   extractedLines: ExtractedLine[],
   meta: { sourceType: ImportParseResult["stats"]["sourceType"]; fileName?: string }
@@ -1090,12 +1108,21 @@ export function parseResumeLinesDeterministic(
     return words.length >= 2 && words.length <= 4;
   };
 
+  const isSquashedDisplayName = (x: ExtractedLine) => {
+    if (x.page !== 1 || x.yRatio > 0.18 || x.fontSize < 15) return false;
+    const s = x.text.replace(/^[\|\s]+|[\|\s]+$/g, "").trim();
+    if (s.length < 6 || s.length > 44 || /\s/.test(s)) return false;
+    if (/\d|@|http|\.com|\bresume\b|\bcv\b|\|/i.test(s)) return false;
+    if (detectSectionHeading(s) || looksLikeJobTitle(s)) return false;
+    return /^[A-Za-z][A-Za-z\-']+$/.test(s);
+  };
+
   // 1. Detect Person Name cleanly (supports academic titles, credentials, and "Name | Role" lines)
   const headerNonContact = buckets.header.filter((x) => !isContactLine(x.text));
   const topCandidates: Array<{ item: ExtractedLine; name: string; role: string }> = [];
   for (const x of cleanLines) {
     if (x.page !== 1 || x.yRatio > 0.35 || isContactLine(x.text)) continue;
-    if (isValidPersonName(x.text)) {
+    if (isValidPersonName(x.text) || isSquashedDisplayName(x)) {
       topCandidates.push({
         item: x,
         name: x.text.replace(/^[\|\s]+|[\|\s]+$/g, "").trim(),
@@ -1354,6 +1381,16 @@ export function parseResumeLinesDeterministic(
   if (skills.length + technicalSkills.length > 0) confidence += 10;
 
   const bulletCount = experience.reduce((acc, e) => acc + e.bullets.length, 0);
+  if (name && !/\s/.test(name) && email) {
+    const localTokens = email.split("@")[0].toLowerCase().split(/[._\-+0-9]+/).filter((t) => t.length >= 3);
+    const lowerName = name.toLowerCase();
+    for (const tok of localTokens) {
+      if (lowerName.startsWith(tok) && name.length > tok.length + 2) {
+        name = name.slice(0, tok.length) + " " + name.slice(tok.length);
+        break;
+      }
+    }
+  }
   const { firstName, lastName } = splitFirstLast(name);
 
   return {
