@@ -228,6 +228,7 @@ test.describe("Phase 5 Production Gate (Healthcheck, PII-Safe Logger, 22-Route A
       const initialUpdatedAt = (await createRes.json()).document.updatedAt;
 
       // 3a. Verify 409 Conflict detection on stale expectedUpdatedAt (two-tab edit conflict)
+      await new Promise((r) => setTimeout(r, 80));
       const tab1Update = await ctx.request.patch(`/api/documents/${docId}`, {
         data: { title: "Tab 1 Updated Title", expectedUpdatedAt: initialUpdatedAt },
       });

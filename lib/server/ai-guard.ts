@@ -7,6 +7,7 @@ import { enforceRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
   AI_WORDS,
   ENTITLEMENT_POLICY,
+  PRO_VISION_IMPORTS_MONTHLY_LIMIT,
   assertFeature,
   assertLimit,
   buildPaywallResponse,
@@ -451,4 +452,159 @@ export async function guardAiRequest(params: {
 
 export async function recordAiWordUsage(_userId: string, _words: number): Promise<void> {
   // Quota is atomically reserved upfront inside guardAiRequest() and reconciled via guard.reconcile().
+}
+
+/**
+ * Checks whether the user is eligible to consume a Vision import credit without mutating DB counters.
+ * Used when Vision is explicitly requested while checking paywall/email rules before external API calls.
+ */
+export function checkVisionImportEligibility(user: User):
+  | { ok: true; tier: "free" | "pro" }
+  | { ok: false; response: NextResponse } {
+  const ent = getUserEntitlements(user);
+  if (ent.tier === "free") {
+    const overrides = getUserEntitlementOverrides(user);
+    const requireVerified =
+      typeof overrides.requireVerifiedEmailForFreeVision === "boolean"
+        ? overrides.requireVerifiedEmailForFreeVision
+        : ENTITLEMENT_POLICY.requireVerifiedEmailForFreeVision;
+    if (requireVerified && !user.emailVerifiedAt) {
+      return {
+        ok: false,
+        response: buildPaywallResponse({
+          code: "PAYWALL_FEATURE_LOCKED",
+          feature: "visionImport",
+          reason: "Please verify your email address before using free Vision resume imports.",
+          extra: { emailVerificationRequired: true },
+        }),
+      };
+    }
+
+    const limits = getUserLimits(user);
+    const used = user.freeVisionImportsUsed ?? 0;
+    const limCheck = assertLimit({
+      current: used,
+      limit: limits.freeVisionImports,
+      limitKey: "freeVisionImports",
+      feature: "visionImport",
+      reason: `You have used all ${limits.freeVisionImports} free Vision resume imports included in the Free plan. Upgrade to Pro for up to ${PRO_VISION_IMPORTS_MONTHLY_LIMIT} Vision imports per month.`,
+      extra: { tier: "free", plan: "free", canStartTrial: !user.trialStartedAt },
+    });
+    if (!limCheck.ok) return limCheck;
+    return { ok: true, tier: "free" };
+  }
+
+  return { ok: true, tier: "pro" };
+}
+
+/**
+ * Atomically deducts 1 Vision import credit:
+ * - Free tier: 2 one-time credits (freeVisionImportsUsed) + per-IP daily anti-farming + optional verified email gate
+ * - Pro/Trial tier: 20 monthly fair-use Vision imports (proVisionImportsUsed) with 30-day rolling cycle reset
+ */
+export async function guardVisionImport(params: {
+  req: Request;
+  user: User;
+}): Promise<
+  | {
+      ok: true;
+      tier: "free" | "pro";
+      remaining: number;
+      limit: number;
+      refund: (ctx: { upstreamError: boolean; aborted: boolean }) => Promise<boolean>;
+    }
+  | { ok: false; response: NextResponse }
+> {
+  const { req, user } = params;
+  const ent = getUserEntitlements(user);
+
+  if (ent.tier === "free") {
+    const credit = await consumeFreeCredit({ req, user, kind: "visionImport" });
+    if (!credit.ok) return credit;
+    return {
+      ok: true,
+      tier: "free",
+      remaining: credit.remaining,
+      limit: credit.limit,
+      refund: (ctx) =>
+        credit.refund({
+          upstreamError: ctx.upstreamError,
+          emittedAnyToken: false,
+          aborted: ctx.aborted,
+        }),
+    };
+  }
+
+  // Pro / Trial monthly fair-use cap (20 Vision imports / 30-day cycle)
+  const monthlyLimit = PRO_VISION_IMPORTS_MONTHLY_LIMIT;
+  const outcome = await withKeyLock(`vision-quota:${user.id}`, async () => {
+    const now = new Date();
+    await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        OR: [{ proVisionQuotaResetAt: null }, { proVisionQuotaResetAt: { lte: now } }],
+      },
+      data: {
+        proVisionImportsUsed: 0,
+        proVisionQuotaResetAt: new Date(now.getTime() + AI_QUOTA_WINDOW_MS),
+      },
+    });
+
+    const claimed = await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        proVisionImportsUsed: { lt: monthlyLimit },
+      },
+      data: {
+        proVisionImportsUsed: { increment: 1 },
+      },
+    });
+
+    const latest = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { proVisionImportsUsed: true },
+    });
+    const used = latest?.proVisionImportsUsed ?? monthlyLimit;
+
+    if (claimed.count === 0) {
+      return {
+        ok: false as const,
+        response: NextResponse.json(
+          {
+            error: `Monthly Vision import fair-use limit reached (${used}/${monthlyLimit} this cycle). Text-based PDF and DOCX imports remain unlimited.`,
+            code: "VISION_QUOTA_EXCEEDED",
+            limit: monthlyLimit,
+            used,
+            remaining: 0,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store" } }
+        ),
+      };
+    }
+
+    return {
+      ok: true as const,
+      remaining: Math.max(0, monthlyLimit - used),
+      limit: monthlyLimit,
+    };
+  });
+
+  if (!outcome.ok) return outcome;
+
+  return {
+    ok: true,
+    tier: "pro",
+    remaining: outcome.remaining,
+    limit: outcome.limit,
+    refund: async ({ upstreamError, aborted }) => {
+      if (!upstreamError || aborted) return false;
+      return withKeyLock(`vision-quota:${user.id}`, async () => {
+        const res = await prisma.user.updateMany({
+          where: { id: user.id, proVisionImportsUsed: { gt: 0 } },
+          data: { proVisionImportsUsed: { decrement: 1 } },
+        });
+        return res.count > 0;
+      });
+    },
+  };
 }

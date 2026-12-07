@@ -1,3 +1,5 @@
+import { findMatchingResumeTerm } from "@/lib/server/skill-synonyms";
+
 export type CheckCategory = "ats" | "impact" | "language" | "recruiter";
 export type CheckSeverity = "pass" | "info" | "warning" | "error";
 
@@ -48,6 +50,7 @@ export interface JobMatchAnalysis {
   missingHard: string[];
   matchedSoft: string[];
   missingSoft: string[];
+  synonymMatches?: Array<{ jdKeyword: string; matchedResumeTerm: string }>;
   keywordDensityNote: string;
 }
 
@@ -1209,10 +1212,34 @@ export function analyzeResume(params: {
   const jdTitle = String(params.jobTitle || "").trim();
   if (jdText.length >= 20 || jdTitle.length >= 3) {
     const { hard, soft } = extractKeywordsFromJobDescription(jdText, jdTitle);
-    const matchedHard = hard.filter((k) => hasWholeKeyword(plainText, k));
-    const missingHard = hard.filter((k) => !hasWholeKeyword(plainText, k));
-    const matchedSoft = soft.filter((k) => hasWholeKeyword(plainText, k));
-    const missingSoft = soft.filter((k) => !hasWholeKeyword(plainText, k));
+    const matchedHard: string[] = [];
+    const missingHard: string[] = [];
+    const matchedSoft: string[] = [];
+    const missingSoft: string[] = [];
+    const synonymMatches: Array<{ jdKeyword: string; matchedResumeTerm: string }> = [];
+
+    for (const k of hard) {
+      const hit = findMatchingResumeTerm(plainText, k, hasWholeKeyword);
+      if (hit.matched) {
+        matchedHard.push(k);
+        if (!hit.exact && hit.matchedTerm) {
+          synonymMatches.push({ jdKeyword: k, matchedResumeTerm: hit.matchedTerm });
+        }
+      } else {
+        missingHard.push(k);
+      }
+    }
+    for (const k of soft) {
+      const hit = findMatchingResumeTerm(plainText, k, hasWholeKeyword);
+      if (hit.matched) {
+        matchedSoft.push(k);
+        if (!hit.exact && hit.matchedTerm) {
+          synonymMatches.push({ jdKeyword: k, matchedResumeTerm: hit.matchedTerm });
+        }
+      } else {
+        missingSoft.push(k);
+      }
+    }
     const denom = Math.max(1, hard.length + soft.length * 0.5);
     const matchScore = Math.round(((matchedHard.length + matchedSoft.length * 0.5) / denom) * 100);
 
@@ -1224,6 +1251,7 @@ export function analyzeResume(params: {
       missingHard,
       matchedSoft,
       missingSoft,
+      synonymMatches,
       keywordDensityNote:
         matchScore >= 75
           ? "Strong ATS keyword alignment for this job posting."

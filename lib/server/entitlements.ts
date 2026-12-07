@@ -38,6 +38,7 @@ export const FREE_MAX_DOCUMENTS = FREE_MAX_RESUMES + FREE_MAX_COVER_LETTERS;
 export const FREE_AI_REWRITES_LIMIT = 5;
 export const FREE_SEMANTIC_AUDITS_LIMIT = 1;
 export const FREE_VISION_IMPORTS_LIMIT = 2;
+export const PRO_VISION_IMPORTS_MONTHLY_LIMIT = 20;
 
 export const ENTITLEMENT_POLICY = {
   pdfWatermarkOnFreeTemplates: false,
@@ -56,6 +57,7 @@ export const ENTITLEMENT_POLICY = {
   pro: {
     aiWordsPerCycle: AI_WORDS.pro,
     trialAiWordsPerCycle: AI_WORDS.trial,
+    visionImportsPerMonth: PRO_VISION_IMPORTS_MONTHLY_LIMIT,
   },
 } as const;
 
@@ -378,6 +380,14 @@ export function buildEntitlementsPayload(user: User, now = Date.now()) {
         typeof overrides.requireVerifiedEmailForFreeVision === "boolean"
           ? overrides.requireVerifiedEmailForFreeVision
           : ENTITLEMENT_POLICY.requireVerifiedEmailForFreeVision,
+    },
+    proQuotas: {
+      visionImportsMonthly: {
+        used: user.proVisionImportsUsed ?? 0,
+        limit: PRO_VISION_IMPORTS_MONTHLY_LIMIT,
+        remaining: Math.max(0, PRO_VISION_IMPORTS_MONTHLY_LIMIT - (user.proVisionImportsUsed ?? 0)),
+        resetAt: user.proVisionQuotaResetAt ? user.proVisionQuotaResetAt.toISOString() : null,
+      },
     },
     limits: {
       maxResumes: limits.maxResumes,

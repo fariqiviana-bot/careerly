@@ -293,3 +293,95 @@ export async function callAiJsonStream<T = Record<string, any>>(params: {
 
 export const ANTI_HALLUCINATION_RULE =
   "STRICT ANTI-HALLUCINATION RULE: Never invent metrics, percentages, revenue figures, team sizes, dates, degrees, certifications, skills, or employers that are not present in the user's resume. Whenever a metric would strengthen a bullet point but is not provided in the source resume, you MUST insert a clear bracketed placeholder such as [X%] or [N] (e.g. [N users], [$Xk]) so the user can fill in their real verified number. Never fabricate experience to fill job-description gaps; list missing requirements separately as criticalGaps instead.";
+
+export async function callAiVisionPdfJson<T = Record<string, any>>(params: {
+  pdfBuffer: Buffer;
+  fileName: string;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens?: number;
+  signal?: AbortSignal;
+}): Promise<
+  | { ok: true; data: T; provider: string; model: string }
+  | { ok: false; reason: string; aborted?: boolean; upstreamError?: boolean }
+> {
+  const status = getAiStatus();
+  const apiKey = (process.env.AI_API_KEY || "").trim();
+  const model = resolveAiModelForRole("vision");
+
+  if (!status.configured || !apiKey) {
+    return { ok: false, reason: "AI vision provider not configured" };
+  }
+  if (params.signal?.aborted) {
+    return { ok: false, reason: "AI vision request aborted", aborted: true };
+  }
+
+  const MAX_VISION_PDF_BYTES = 6 * 1024 * 1024;
+  if (params.pdfBuffer.length === 0 || params.pdfBuffer.length > MAX_VISION_PDF_BYTES) {
+    return { ok: false, reason: "PDF exceeds Vision 6 MB payload cap" };
+  }
+
+  const base64Pdf = params.pdfBuffer.toString("base64");
+  const safeName = (params.fileName || "resume.pdf").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+  const linked = createLinkedAbortController(params.signal, Math.max(resolveAiTimeoutMs(), 30_000));
+
+  try {
+    const res = await fetch(`${status.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        max_tokens: Math.min(3000, params.maxTokens ?? 2200),
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: params.systemPrompt },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: params.userPrompt },
+              {
+                type: "file",
+                file: {
+                  filename: safeName,
+                  file_data: `data:application/pdf;base64,${base64Pdf}`,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      signal: linked.signal,
+    });
+
+    if (!res.ok) {
+      console.warn(`[ai-client] Vision upstream HTTP ${res.status} from ${status.provider}`);
+      return { ok: false, reason: `Upstream HTTP ${res.status}`, upstreamError: true };
+    }
+
+    const json = await res.json();
+    const rawContent: string = json?.choices?.[0]?.message?.content || "";
+    if (!rawContent) {
+      return { ok: false, reason: "Empty vision model response", upstreamError: true };
+    }
+
+    const parsed = JSON.parse(stripMarkdownJsonFences(rawContent)) as T;
+    return { ok: true, data: parsed, provider: status.provider, model };
+  } catch (err: any) {
+    if (linked.abortedByParent) {
+      return { ok: false, reason: "AI vision request aborted", aborted: true };
+    }
+    const isAbort = err?.name === "AbortError" || linked.timedOut;
+    console.warn(`[ai-client] Vision ${isAbort ? "timed out" : "failed"}`);
+    return {
+      ok: false,
+      reason: isAbort ? "AI vision timeout" : "AI vision request failed",
+      upstreamError: true,
+    };
+  } finally {
+    linked.cleanup();
+  }
+}

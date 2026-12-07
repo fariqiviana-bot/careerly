@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { ANTI_HALLUCINATION_RULE, callAiVisionPdfJson } from "@/lib/server/ai-client";
+import { detectPromptInjection, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
 import JSZip from "jszip";
 import { extractText, getDocumentProxy } from "unpdf";
 
@@ -99,9 +102,15 @@ export interface ImportParseResult {
     certificationCount: number;
     confidence: number;
     warnings: string[];
+    pageCount?: number;
+    visionUsed?: boolean;
+    visionEligible?: boolean;
+    visionReasons?: string[];
+    visionPagesProcessed?: number;
+    visionCreditsRemaining?: number;
   };
   rawTextPreview: string;
-  mode: "deterministic" | "ai-enhanced";
+  mode: "deterministic" | "ai-enhanced" | "vision-ai";
 }
 
 interface ExtractedLine {
@@ -1570,4 +1579,301 @@ export async function maybeEnhanceWithAI(
   } catch {
     return base;
   }
+}
+
+export const MAX_VISION_PDF_PAGES = 3;
+
+export interface PdfQualityGateResult {
+  shouldUseVision: boolean;
+  pageCount: number;
+  avgCharsPerPage: number;
+  brokenCharRatio: number;
+  reasons: string[];
+}
+
+export async function getPdfPageCount(buffer: Buffer): Promise<number> {
+  try {
+    const pdf = await getDocumentProxy(new Uint8Array(buffer));
+    return Math.max(1, Number(pdf.numPages || 1));
+  } catch {
+    return 1;
+  }
+}
+
+/**
+ * Deterministic Step-2 Quality Gate for deciding when to invoke Multimodal Vision Fallback:
+ * - < 200 extracted characters per page
+ * - Garbled / broken glyph ratio (replacement chars, private-use area, control chars)
+ * - Missing core identity/content fields (name + contact, or experience + low confidence)
+ * - Explicit manual user request (forceVision)
+ */
+export function evaluatePdfImportQualityGate(params: {
+  rawText: string;
+  pageCount: number;
+  base: ImportParseResult | null;
+  forceVision?: boolean;
+}): PdfQualityGateResult {
+  const pageCount = Math.max(1, params.pageCount);
+  const text = params.rawText || "";
+  const trimmedLen = text.trim().length;
+  const avgCharsPerPage = Math.round(trimmedLen / pageCount);
+
+  const brokenMatches = text.match(/[\uFFFD\uE000-\uF8FF\u0000-\u0008\u000B\u000C\u000E-\u001F]/g) || [];
+  const brokenCharRatio = trimmedLen > 0 ? brokenMatches.length / trimmedLen : 0;
+
+  const reasons: string[] = [];
+  if (params.forceVision) reasons.push("manual_vision_requested");
+  if (trimmedLen < 15) reasons.push("no_extractable_text_layer");
+  else if (avgCharsPerPage < 200) reasons.push(`low_chars_per_page:${avgCharsPerPage}`);
+  if (brokenCharRatio >= 0.02 || brokenMatches.length >= 4) {
+    reasons.push(`broken_glyphs:${brokenMatches.length}`);
+  }
+  if (params.base) {
+    const p = params.base.parsed;
+    const missingIdentity = !p.name && !p.email && !p.phone;
+    const missingBody = p.experience.length === 0 && p.summary.length < 40 && p.education.length === 0;
+    if (missingIdentity) reasons.push("missing_core_identity");
+    if (missingBody) reasons.push("missing_core_sections");
+    if (params.base.stats.confidence < 55) reasons.push(`low_confidence:${params.base.stats.confidence}`);
+  }
+
+  return {
+    shouldUseVision: reasons.length > 0,
+    pageCount,
+    avgCharsPerPage,
+    brokenCharRatio: Math.round(brokenCharRatio * 1000) / 1000,
+    reasons,
+  };
+}
+
+const VisionResumeOutputSchema = z.object({
+  name: z.string().max(180).optional().default(""),
+  role: z.string().max(180).optional().default(""),
+  email: z.string().max(200).optional().default(""),
+  phone: z.string().max(80).optional().default(""),
+  location: z.string().max(180).optional().default(""),
+  linkedin: z.string().max(300).optional().default(""),
+  website: z.string().max(300).optional().default(""),
+  summary: z.string().max(4000).optional().default(""),
+  experience: z
+    .array(
+      z.object({
+        role: z.string().max(200).optional().default(""),
+        company: z.string().max(200).optional().default(""),
+        location: z.string().max(160).optional().default(""),
+        period: z.string().max(100).optional().default(""),
+        current: z.boolean().optional().default(false),
+        overview: z.string().max(1000).optional().default(""),
+        bullets: z.array(z.string().max(600)).max(15).optional().default([]),
+      })
+    )
+    .max(30)
+    .optional()
+    .default([]),
+  education: z
+    .array(
+      z.object({
+        degree: z.string().max(200).optional().default(""),
+        field: z.string().max(200).optional().default(""),
+        school: z.string().max(200).optional().default(""),
+        location: z.string().max(160).optional().default(""),
+        period: z.string().max(100).optional().default(""),
+        gpa: z.string().max(40).optional(),
+      })
+    )
+    .max(15)
+    .optional()
+    .default([]),
+  skills: z.array(z.string().max(120)).max(60).optional().default([]),
+  technicalSkills: z.array(z.string().max(120)).max(60).optional().default([]),
+  certifications: z
+    .array(
+      z.object({
+        name: z.string().max(200).optional().default(""),
+        issuer: z.string().max(200).optional().default(""),
+        date: z.string().max(80).optional().default(""),
+      })
+    )
+    .max(20)
+    .optional()
+    .default([]),
+});
+
+export async function parsePdfWithVisionFallback(params: {
+  pdfBuffer: Buffer;
+  fileName: string;
+  pageCount: number;
+  base: ImportParseResult | null;
+  reasons: string[];
+  signal?: AbortSignal;
+}): Promise<
+  | { ok: true; result: ImportParseResult; provider: string; model: string }
+  | { ok: false; reason: string; aborted?: boolean; upstreamError?: boolean; injectionBlocked?: boolean }
+> {
+  const pagesToProcess = Math.min(MAX_VISION_PDF_PAGES, Math.max(1, params.pageCount));
+
+  const ai = await callAiVisionPdfJson<unknown>({
+    pdfBuffer: params.pdfBuffer,
+    fileName: params.fileName,
+    signal: params.signal,
+    systemPrompt: `You are an OCR & structured resume extraction specialist. Inspect ONLY the first ${pagesToProcess} page(s) of the attached PDF resume (including two-column Canva/Figma visual layouts or scanned text). ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON with keys: name, role, email, phone, location, linkedin, website, summary, experience ([{role, company, location, period, current, overview, bullets}]), education ([{degree, field, school, location, period, gpa}]), skills (string[]), technicalSkills (string[]), certifications ([{name, issuer, date}]). Never fabricate facts, dates, or numbers.`,
+    userPrompt: `Extract the candidate's resume from the first ${pagesToProcess} page(s) of "${params.fileName}" into the required JSON schema.`,
+  });
+
+  if (!ai.ok) {
+    return {
+      ok: false,
+      reason: ai.reason,
+      aborted: ai.aborted,
+      upstreamError: ai.upstreamError,
+    };
+  }
+
+  const validated = VisionResumeOutputSchema.safeParse(ai.data);
+  if (!validated.success) {
+    return {
+      ok: false,
+      reason: "Vision model returned malformed resume JSON",
+      upstreamError: true,
+    };
+  }
+
+  const v = validated.data;
+  const extractedTexts = [
+    v.name,
+    v.role,
+    v.summary,
+    ...v.experience.flatMap((e) => [e.role, e.company, e.overview, ...e.bullets]),
+  ];
+  if (detectPromptInjection(extractedTexts)) {
+    return {
+      ok: false,
+      reason: "Vision-extracted resume contains disallowed prompt-override instructions.",
+      injectionBlocked: true,
+    };
+  }
+
+  const fallbackParsed = params.base?.parsed;
+  const finalName = v.name.trim() || fallbackParsed?.name || "";
+  const { firstName, lastName } = splitFirstLast(finalName);
+
+  const experience: ImportedExperience[] =
+    v.experience.length > 0
+      ? v.experience.map((e, i) => {
+          const bullets = e.bullets.map((b) => b.trim()).filter(Boolean);
+          const overview = e.overview.trim();
+          return {
+            id: makeId("exp", i),
+            role: e.role.trim(),
+            company: e.company.trim(),
+            location: e.location.trim(),
+            period: e.period.trim(),
+            current: Boolean(e.current || /present|current/i.test(e.period)),
+            overview,
+            showOverview: Boolean(overview),
+            bullets,
+            description: [overview, ...bullets.map((b) => `\u2022 ${b}`)].filter(Boolean).join("\n"),
+          };
+        })
+      : fallbackParsed?.experience || [];
+
+  const education: ImportedEducation[] =
+    v.education.length > 0
+      ? v.education.map((ed, i) => ({
+          id: makeId("edu", i),
+          degree: ed.degree.trim(),
+          field: ed.field.trim(),
+          school: ed.school.trim(),
+          location: ed.location.trim(),
+          period: ed.period.trim(),
+          gpa: ed.gpa?.trim() || undefined,
+        }))
+      : fallbackParsed?.education || [];
+
+  const certifications: ImportedCert[] =
+    v.certifications.length > 0
+      ? v.certifications.map((ct, i) => ({
+          id: makeId("cert", i),
+          name: ct.name.trim(),
+          issuer: ct.issuer.trim(),
+          date: ct.date.trim(),
+        }))
+      : fallbackParsed?.certifications || [];
+
+  const parsed: ParsedResumeData = {
+    name: finalName,
+    firstName,
+    lastName,
+    role: v.role.trim() || fallbackParsed?.role || "",
+    email: v.email.trim() || fallbackParsed?.email || "",
+    phone: v.phone.trim() || fallbackParsed?.phone || "",
+    location: v.location.trim() || fallbackParsed?.location || "",
+    linkedin: v.linkedin.trim() || fallbackParsed?.linkedin || "",
+    website: v.website.trim() || fallbackParsed?.website || "",
+    summary: v.summary.trim() || fallbackParsed?.summary || "",
+    experience,
+    education,
+    skills: v.skills.length > 0 ? v.skills : fallbackParsed?.skills || [],
+    technicalSkills: v.technicalSkills.length > 0 ? v.technicalSkills : fallbackParsed?.technicalSkills || [],
+    certifications,
+    courses: fallbackParsed?.courses || [],
+    awards: fallbackParsed?.awards || [],
+    volunteering: fallbackParsed?.volunteering || [],
+    references: fallbackParsed?.references || [],
+  };
+
+  const bulletCount = experience.reduce((acc, e) => acc + e.bullets.length, 0);
+  const warnings: string[] = [];
+  if (params.pageCount > MAX_VISION_PDF_PAGES) {
+    warnings.push(`Vision OCR processed the first ${MAX_VISION_PDF_PAGES} of ${params.pageCount} pages.`);
+  }
+
+  let confidence = 35;
+  if (parsed.name) confidence += 15;
+  if (parsed.email || parsed.phone) confidence += 10;
+  if (parsed.summary.length >= 30) confidence += 10;
+  if (parsed.experience.length > 0) confidence += 20;
+  if (parsed.education.length > 0) confidence += 5;
+  if (parsed.skills.length + parsed.technicalSkills.length > 0) confidence += 5;
+
+  const previewText = [parsed.name, parsed.role, parsed.email, parsed.summary]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 1800);
+
+  return {
+    ok: true,
+    provider: ai.provider,
+    model: ai.model,
+    result: {
+      parsed,
+      stats: {
+        sourceType: "pdf",
+        fileName: params.fileName,
+        rawChars: Math.max(params.base?.stats.rawChars ?? 0, previewText.length),
+        lineCount: Math.max(params.base?.stats.lineCount ?? 0, experience.length + education.length + 4),
+        detectedSections: [
+          ...(parsed.summary ? ["summary"] : []),
+          ...(parsed.experience.length > 0 ? ["experience"] : []),
+          ...(parsed.education.length > 0 ? ["education"] : []),
+          ...(parsed.skills.length + parsed.technicalSkills.length > 0 ? ["skills"] : []),
+          ...(parsed.certifications.length > 0 ? ["certifications"] : []),
+        ],
+        experienceCount: parsed.experience.length,
+        bulletCount,
+        educationCount: parsed.education.length,
+        skillCount: parsed.skills.length + parsed.technicalSkills.length,
+        certificationCount: parsed.certifications.length,
+        confidence: Math.min(100, confidence),
+        warnings,
+        pageCount: params.pageCount,
+        visionUsed: true,
+        visionEligible: true,
+        visionReasons: params.reasons,
+        visionPagesProcessed: pagesToProcess,
+      },
+      rawTextPreview: previewText,
+      mode: "vision-ai",
+    },
+  };
 }

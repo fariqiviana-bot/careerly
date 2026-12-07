@@ -29,6 +29,8 @@ model User {
   freeAiRewritesUsed       Int                @default(0)
   freeSemanticAuditsUsed   Int                @default(0)
   freeVisionImportsUsed    Int                @default(0)
+  proVisionImportsUsed     Int                @default(0)
+  proVisionQuotaResetAt    DateTime?
   entitlementExpiresAt     DateTime?
   entitlementOverridesJson String?
 

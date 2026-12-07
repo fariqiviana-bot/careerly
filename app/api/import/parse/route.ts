@@ -2,16 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getUserEntitlements } from "@/lib/server/entitlements";
-import { detectPromptInjection } from "@/lib/server/ai-guard";
+import { getAiStatus } from "@/lib/server/ai-client";
 import {
+  checkVisionImportEligibility,
+  detectPromptInjection,
+  guardVisionImport,
+} from "@/lib/server/ai-guard";
+import {
+  evaluatePdfImportQualityGate,
   extractLinesFromDocxBuffer,
   extractLinesFromPdfBuffer,
+  getPdfPageCount,
+  maybeEnhanceWithAI,
+  parsePdfWithVisionFallback,
   parseResumeLinesDeterministic,
   parseResumeTextDeterministic,
-  maybeEnhanceWithAI,
 } from "@/lib/server/import-parser";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_PASTE_BYTES = 250 * 1024;
@@ -52,12 +61,20 @@ export async function POST(req: NextRequest) {
         form = await req.formData();
       } catch (formErr: any) {
         const msg = String(formErr?.message || "").toLowerCase();
-        if (msg.includes("size") || msg.includes("limit") || msg.includes("exceeded") || msg.includes("too large") || msg.includes("body")) {
+        if (
+          msg.includes("size") ||
+          msg.includes("limit") ||
+          msg.includes("exceeded") ||
+          msg.includes("too large") ||
+          msg.includes("body")
+        ) {
           return NextResponse.json({ error: "File exceeds the 10 MB limit." }, { status: 413 });
         }
         return NextResponse.json({ error: "Invalid multipart form upload." }, { status: 400 });
       }
       const file = form.get("file");
+      const forceVisionRaw = String(form.get("forceVision") || form.get("useVision") || "").trim().toLowerCase();
+      const forceVision = forceVisionRaw === "1" || forceVisionRaw === "true";
 
       if (!file || !(file instanceof File)) {
         return NextResponse.json(
@@ -77,7 +94,7 @@ export async function POST(req: NextRequest) {
       const ext = fileName.split(".").pop()?.toLowerCase() || "";
       const buffer = Buffer.from(await file.arrayBuffer());
 
-      let base;
+      let base: ReturnType<typeof parseResumeLinesDeterministic> | null = null;
       let rawText = "";
 
       if (ext === "pdf" || file.type === "application/pdf") {
@@ -88,31 +105,99 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
-        let lines;
+
+        // Step 1: Fast deterministic unpdf text extraction
+        let lines: Awaited<ReturnType<typeof extractLinesFromPdfBuffer>> = [];
+        let pdfExtractFailed = false;
         try {
           lines = await extractLinesFromPdfBuffer(buffer);
         } catch (pdfErr) {
           console.warn("[POST /api/import/parse] PDF extract error:", pdfErr);
-          return NextResponse.json(
-            { error: "Could not read this PDF file. It may be corrupted or password-protected." },
-            { status: 422 }
-          );
+          pdfExtractFailed = true;
         }
+
+        const pageCount = await getPdfPageCount(buffer);
         rawText = lines.map((l) => l.text).join("\n");
-        if (rawText.trim().length < 15) {
+        const hasReadableText = !pdfExtractFailed && rawText.trim().length >= 15;
+        if (hasReadableText) {
+          base = parseResumeLinesDeterministic(lines, { sourceType: "pdf", fileName });
+          base.stats.pageCount = pageCount;
+        }
+
+        // Step 2: Deterministic Quality Gate for Vision Fallback
+        const qualityGate = evaluatePdfImportQualityGate({
+          rawText,
+          pageCount,
+          base,
+          forceVision,
+        });
+
+        // If user explicitly requested Vision, enforce paywall/verified-email gate immediately
+        if (forceVision) {
+          const preCheck = checkVisionImportEligibility(auth.user);
+          if (!preCheck.ok) return preCheck.response;
+        }
+
+        // Step 3: Vision Multimodal Fallback (only when quality gate fires & AI provider is configured)
+        const aiConfigured = getAiStatus().configured;
+        if (qualityGate.shouldUseVision && aiConfigured) {
+          const visionGuard = await guardVisionImport({ req, user: auth.user });
+          if (!visionGuard.ok) {
+            // If user explicitly forced Vision or deterministic extraction failed completely, surface paywall/quota error
+            if (forceVision || !base) return visionGuard.response;
+          } else {
+            const visionRes = await parsePdfWithVisionFallback({
+              pdfBuffer: buffer,
+              fileName,
+              pageCount,
+              base,
+              reasons: qualityGate.reasons,
+              signal: req.signal,
+            });
+
+            if (visionRes.ok) {
+              visionRes.result.stats.visionCreditsRemaining = visionGuard.remaining;
+              return NextResponse.json(visionRes.result);
+            }
+
+            // Refund Vision credit ONLY on upstream error when NOT manually aborted
+            await visionGuard
+              .refund({
+                upstreamError: Boolean(visionRes.upstreamError),
+                aborted: Boolean(visionRes.aborted || req.signal.aborted),
+              })
+              .catch(() => {});
+
+            if (visionRes.injectionBlocked) {
+              return NextResponse.json(
+                { error: visionRes.reason, code: "PROMPT_INJECTION_BLOCKED" },
+                { status: 400 }
+              );
+            }
+          }
+        }
+
+        if (!base) {
           return NextResponse.json(
             {
-              error:
-                "Could not extract readable text from this PDF. If it is a scanned image PDF, please paste the text or upload a text-based PDF/DOCX.",
+              error: pdfExtractFailed
+                ? "Could not read this PDF file. It may be corrupted or password-protected."
+                : "Could not extract readable text from this PDF. If it is a scanned image PDF, please paste the text or upload a text-based PDF/DOCX.",
+              visionEligible: qualityGate.shouldUseVision,
+              visionReasons: qualityGate.reasons,
             },
             { status: 422 }
           );
         }
-        base = parseResumeLinesDeterministic(lines, { sourceType: "pdf", fileName });
+
+        base.stats.visionUsed = false;
+        base.stats.visionEligible = qualityGate.shouldUseVision;
+        if (qualityGate.shouldUseVision) {
+          base.stats.visionReasons = qualityGate.reasons;
+        }
       } else if (
         ext === "docx" ||
-        file.type ===
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       ) {
         const isZipMagic = buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b;
         if (!isZipMagic) {

@@ -2,8 +2,10 @@ import type { AiRuntimeStatus } from "@/lib/server/ai-client";
 import type { TailorCriticalGap, TailorProposal } from "@/app/api/ai/tailor/route";
 import type { SummaryVariant } from "@/app/api/ai/summary/route";
 import type { AiChatPatch } from "@/app/api/ai/chat/route";
+import type { DirectSkillMatch, SemanticCriticalGap, TransferableSkillItem } from "@/lib/server/semantic-matcher";
+import type { ParsedJobPosting } from "@/lib/server/job-parser";
 
-export type { AiRuntimeStatus, TailorProposal, TailorCriticalGap, SummaryVariant, AiChatPatch };
+export type { AiRuntimeStatus, TailorProposal, TailorCriticalGap, SummaryVariant, AiChatPatch, DirectSkillMatch, TransferableSkillItem, SemanticCriticalGap, ParsedJobPosting };
 
 export interface AiStreamCallbacks {
   signal?: AbortSignal;
@@ -196,4 +198,69 @@ export async function apiAiChat(
     signal: callbacks?.signal,
   });
   return consumeAiSse(res, callbacks);
+}
+
+export async function apiSemanticMatch(payload: {
+  content: Record<string, any>;
+  jobTitle?: string;
+  company?: string;
+  jobDescription: string;
+}): Promise<{
+  matchScore: number;
+  directMatches: DirectSkillMatch[];
+  transferableSkills: TransferableSkillItem[];
+  criticalGaps: SemanticCriticalGap[];
+  mode: string;
+  provider: string;
+  model: string;
+  freeCreditsRemaining?: number;
+}> {
+  const res = await fetch("/api/ai/semantic-match", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || "Semantic match failed");
+  return data;
+}
+
+export async function apiParseJobText(payload: {
+  text: string;
+  sourceUrl?: string;
+  jobTitle?: string;
+  company?: string;
+}): Promise<{ job: ParsedJobPosting; sourceUrl: string | null; rawTextLength: number; mode: string }> {
+  const res = await fetch("/api/jobs/parse-text", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || "Job parsing failed");
+  return data;
+}
+
+export async function apiClipJob(payload: {
+  url?: string;
+  text?: string;
+  title?: string;
+  company?: string;
+  source?: "web" | "paste" | "extension";
+}): Promise<{
+  job: ParsedJobPosting;
+  sourceUrl: string | null;
+  source: string;
+  fetchedFromUrl: boolean;
+  rawTextLength: number;
+  mode: string;
+}> {
+  const res = await fetch("/api/jobs/clip", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || "Job clipping failed");
+  return data;
 }
