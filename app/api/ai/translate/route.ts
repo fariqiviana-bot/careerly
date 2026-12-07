@@ -42,8 +42,10 @@ export async function POST(req: NextRequest) {
       experience?: Array<{ id: string; role: string; overview?: string; bullets: string[] }>;
       education?: Array<{ id: string; degree: string }>;
     }>({
+      role: "writing",
       temperature: 0.2,
       maxTokens: 2000,
+      signal: req.signal,
       messages: [
         {
           role: "system",

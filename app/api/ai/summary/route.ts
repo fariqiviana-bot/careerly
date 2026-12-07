@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
+import { requireSessionUser } from "@/lib/server/auth";
+import { guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const SummaryReqSchema = z.object({
   content: z.record(z.any()),
@@ -71,13 +72,17 @@ export async function POST(req: NextRequest) {
       req,
       user: auth.user,
       feature: "aiWriting",
+      freeCreditKind: "aiRewrite",
       estimatedWords: 180,
       untrustedInputs: [targetRole, String(content?.summary || ""), String(content?.role || ""), ...highlightSkills],
     });
     if (!guard.ok) return guard.response;
+
     const ai = await callAiJson<{ variants: SummaryVariant[] }>({
+      role: "writing",
       temperature: 0.45,
       maxTokens: 900,
+      signal: req.signal,
       messages: [
         {
           role: "system",
@@ -96,29 +101,30 @@ export async function POST(req: NextRequest) {
       ],
     });
 
+    if (req.signal.aborted || (!ai.ok && ai.aborted)) {
+      return NextResponse.json({ error: "Request aborted", code: "REQUEST_ABORTED" }, { status: 499 });
+    }
+
     if (ai.ok && Array.isArray(ai.data?.variants) && ai.data.variants.length > 0) {
-      await recordAiWordUsage(auth.user.id, countWords(ai.data.variants.map((v) => v.text).join(" ")) || 120);
       return NextResponse.json({
         variants: ai.data.variants,
         mode: "ai",
         provider: ai.provider,
         model: ai.model,
+        ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
       });
     }
 
     const localVariants = buildLocalSummaries(content, targetRole, highlightSkills);
-    await recordAiWordUsage(auth.user.id, countWords(localVariants.map((v) => v.text).join(" ")) || 90);
     return NextResponse.json({
       variants: localVariants,
       mode: "smart-local",
       provider: "local",
       model: "summary-deterministic",
+      ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
     });
   } catch (err: any) {
     console.error("[app/api/ai/summary/route.ts]", err);
-    return NextResponse.json(
-      { error: "Failed to generate summaries" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to generate summaries" }, { status: 500 });
   }
 }

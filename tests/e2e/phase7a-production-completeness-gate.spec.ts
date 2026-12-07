@@ -125,6 +125,7 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       { file: "interviews/[id]/route.ts", method: "DELETE", url: "/api/interviews/nonexistent_int" },
       { file: "interviews/route.ts", method: "GET", url: "/api/interviews" },
       { file: "master-profile/route.ts", method: "GET", url: "/api/master-profile" },
+      { file: "me/entitlements/route.ts", method: "GET", url: "/api/me/entitlements" },
       { file: "media/[id]/route.ts", method: "DELETE", url: "/api/media/med_000000000000000000000000" },
       { file: "media/upload/route.ts", method: "POST", url: "/api/media/upload" },
       { file: "tracker/[id]/route.ts", method: "DELETE", url: "/api/tracker/nonexistent_trk" },
@@ -192,10 +193,8 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
         data: { title: "Lead Eng", company: "Corp A", answers: [] },
       })).json()).item;
 
-      // Free user blocked (403) on Pro endpoints
+      // Free user blocked (403 PAYWALL_FEATURE_LOCKED) on Pro-only endpoints
       for (const proCall of [
-        { method: "POST", url: "/api/ai/bullet", data: { text: "Built pipeline" } },
-        { method: "POST", url: "/api/ai/summary", data: { content: { name: "A", role: "Engineer" }, targetRole: "Engineer" } },
         { method: "POST", url: "/api/ai/cover-letter", data: { content: { name: "A" }, jobTitle: "Engineer", company: "Acme" } },
         { method: "POST", url: "/api/ai/tailor", data: { content: { name: "A" }, jobTitle: "Engineer", company: "Acme", jobDescription: "Senior Engineer with Python and PostgreSQL experience." } },
         { method: "POST", url: "/api/ai/translate", data: { targetLanguage: "German", content: { name: "A" } } },
@@ -205,16 +204,22 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       ]) {
         const res = await userA.ctx.request.fetch(proCall.url, { method: proCall.method, data: proCall.data });
         expect(res.status(), `Free user on Pro ${proCall.url} must return 403`).toBe(403);
+        expect((await res.json()).code).toBe("PAYWALL_FEATURE_LOCKED");
       }
 
-            // Free 3-doc cap MUST NOT be bypassed via PATCH /api/documents/[newId]?upsert=1
-      expect((await userA.ctx.request.post("/api/documents", { data: { title: "Doc 2", seriesId: "11", content: { name: "A" } } })).status()).toBe(201);
-      expect((await userA.ctx.request.post("/api/documents", { data: { title: "Doc 3", seriesId: "11", content: { name: "A" } } })).status()).toBe(201);
-      const bypassUpsert = await userA.ctx.request.patch("/api/documents/doc_upsert_bypass_4?upsert=1", {
-        data: { title: "Bypass Doc 4", seriesId: "11", content: { name: "A" } },
+      // Free 1-resume + 1-cover cap MUST NOT be bypassed via PATCH /api/documents/[newId]?upsert=1
+      const bypassResumeUpsert = await userA.ctx.request.patch("/api/documents/doc_upsert_bypass_2?upsert=1", {
+        data: { type: "resume", title: "Bypass Resume 2", seriesId: "11", content: { name: "A" } },
       });
-      expect(bypassUpsert.status(), "PATCH ?upsert=1 must NOT bypass Free 3-document cap").toBe(403);
-      expect((await bypassUpsert.json()).code).toBe("DOCUMENT_LIMIT_REACHED");
+      expect(bypassResumeUpsert.status(), "PATCH ?upsert=1 must NOT bypass Free 1-resume cap").toBe(403);
+      expect((await bypassResumeUpsert.json()).code).toBe("PAYWALL_LIMIT_REACHED");
+
+      expect((await userA.ctx.request.post("/api/documents", { data: { type: "cover", title: "Cover 1", seriesId: "11", content: { name: "A" } } })).status()).toBe(201);
+      const bypassCoverUpsert = await userA.ctx.request.patch("/api/documents/doc_upsert_cover_bypass_2?upsert=1", {
+        data: { type: "cover", title: "Bypass Cover 2", seriesId: "11", content: { name: "A" } },
+      });
+      expect(bypassCoverUpsert.status(), "PATCH ?upsert=1 must NOT bypass Free 1-cover cap").toBe(403);
+      expect((await bypassCoverUpsert.json()).code).toBe("PAYWALL_LIMIT_REACHED");
 
       // Cross-user IDOR: User B cannot read/modify/duplicate/restore/share/delete ANY resource of User A
       const idorChecks = [

@@ -1,11 +1,10 @@
 /**
  * FARNAVI - ENTITLEMENTS (provider-agnostic).
  * No Stripe / Paddle import here. A payment provider only has to produce
- * { plan, proUntil }. Swap providers later without touching any UI.
+ * { plan, proUntil / entitlementExpiresAt }. Swap providers later without touching any UI.
  *
  * Trial model: 7 days, NO card, started BY THE USER at the first Pro wall.
  * On expiry -> downgrade to free. Editing is NEVER locked.
- * (Enhancv's trial-end edit lock is the #1 anti-pattern we refuse to copy.)
  */
 import { FEATURES, PRO_FEATURE_IDS } from "./features";
 import type { FeatureId, PlanId } from "./features";
@@ -14,28 +13,44 @@ import type { BrandingSpec } from "./branding";
 
 export const TRIAL_DAYS = 7;
 export const AI_WORDS: Record<PlanId, number> = { free: 0, trial: 2000, pro: 20000 };
+export const PDF_WATERMARK_ON_FREE_TEMPLATES = false;
+
+const PRO_SKU_VALUES = new Set(["pro", "monthly_pro", "yearly_pro", "pass_30d", "pass_90d"]);
 
 export type Account = {
-  plan: PlanId;
+  plan: PlanId | string;
   trialStartedAt: string | null;
   trialEndsAt: string | null;
   proUntil: string | null;
+  entitlementExpiresAt?: string | null;
   aiWordsUsed: number;
 };
 
 export const freeAccount = (): Account => ({
-  plan: "free", trialStartedAt: null, trialEndsAt: null, proUntil: null, aiWordsUsed: 0
+  plan: "free",
+  trialStartedAt: null,
+  trialEndsAt: null,
+  proUntil: null,
+  entitlementExpiresAt: null,
+  aiWordsUsed: 0,
 });
 
-const ts = (v: string | null): number => (v ? Date.parse(v) : NaN);
+const ts = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
 
 /** Server clock is authoritative. `now` is injected so this stays pure/testable. */
 export function effectivePlan(a: Account, now: number): PlanId {
-  if (a.plan === "pro") {
-    const end = ts(a.proUntil);
+  const raw = String(a.plan || "free").trim().toLowerCase();
+  const entExp = ts(a.entitlementExpiresAt);
+  const proExp = ts(a.proUntil);
+
+  if (PRO_SKU_VALUES.has(raw)) {
+    const end = !Number.isNaN(entExp) ? entExp : proExp;
     return Number.isNaN(end) || end > now ? "pro" : "free";
   }
-  if (a.plan === "trial") {
+  if (!Number.isNaN(entExp) && entExp > now) {
+    return "pro";
+  }
+  if (raw === "trial") {
     const end = ts(a.trialEndsAt);
     return !Number.isNaN(end) && end > now ? "trial" : "free";
   }
@@ -45,7 +60,12 @@ export function effectivePlan(a: Account, now: number): PlanId {
 export function startTrial(a: Account, now: number): Account {
   if (a.trialStartedAt) return a; // one trial per account, ever
   const end = now + TRIAL_DAYS * 86400000;
-  return { ...a, plan: "trial", trialStartedAt: new Date(now).toISOString(), trialEndsAt: new Date(end).toISOString() };
+  return {
+    ...a,
+    plan: "trial",
+    trialStartedAt: new Date(now).toISOString(),
+    trialEndsAt: new Date(end).toISOString(),
+  };
 }
 
 export function trialDaysLeft(a: Account, now: number): number {
@@ -61,6 +81,7 @@ export function trialBanner(a: Account, now: number): { show: boolean; daysLeft:
 }
 
 export type Entitlements = {
+  tier: "free" | "pro";
   plan: PlanId;
   can: Record<FeatureId, boolean>;
   aiWordsQuota: number;
@@ -71,22 +92,28 @@ export type Entitlements = {
   reasonFor: (id: FeatureId) => string;
 };
 
-export function resolveEntitlements(a: Account, now: number): Entitlements {
+export function resolveEntitlements(
+  a: Account,
+  now: number,
+  opts?: { pdfWatermarkOnFreeTemplates?: boolean }
+): Entitlements {
   const plan = effectivePlan(a, now);
   const isPro = plan === "pro" || plan === "trial";
   const can = {} as Record<FeatureId, boolean>;
   for (const id of Object.keys(FEATURES) as FeatureId[]) {
     can[id] = FEATURES[id].minPlan === "free" ? true : isPro;
   }
+  const watermarkEnabled = opts?.pdfWatermarkOnFreeTemplates ?? PDF_WATERMARK_ON_FREE_TEMPLATES;
   const quota = AI_WORDS[plan];
   return {
+    tier: isPro ? "pro" : "free",
     plan,
     can,
     aiWordsQuota: quota,
     aiWordsLeft: Math.max(0, quota - a.aiWordsUsed),
-    pdfBranding: can.removeBranding ? null : FREE_PDF_BRANDING,
-    sharePageBranded: !can.removeBranding,
+    pdfBranding: !isPro && watermarkEnabled ? FREE_PDF_BRANDING : null,
+    sharePageBranded: !isPro,
     lockedFeatures: PRO_FEATURE_IDS.filter((id) => !can[id]),
-    reasonFor: (id) => FEATURES[id].reason
+    reasonFor: (id) => FEATURES[id].reason,
   };
 }

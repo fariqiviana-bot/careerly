@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
-import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
+import { requireSessionUser } from "@/lib/server/auth";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { ANTI_HALLUCINATION_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
+import { createSseResponse, splitTextChunks } from "@/lib/server/sse";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const ChatReqSchema = z.object({
   message: z.string().min(1).max(4000),
@@ -153,58 +155,100 @@ export async function POST(req: NextRequest) {
     });
     if (!guard.ok) return guard.response;
 
-    const ai = await callAiJson<{ reply: string; patches?: AiChatPatch[] }>({
-      temperature: 0.45,
-      maxTokens: 1200,
-      messages: [
-        {
-          role: "system",
-          content: `You are Farnavi AI Copilot, an expert career coach embedded inside a resume editor. Be concise, specific, and practical. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} When the user asks to edit, improve, or rewrite part of their resume, include actionable patches in JSON. Return strict JSON: { "reply": string, "patches": [{ "id": string, "label": string, "target": "summary"|"role"|"add-skills"|"replace-bullet", "expId"?: string, "bulletIndex"?: number, "value": string | string[] }] }.`,
-        },
-        {
-          role: "user",
-          content: `CURRENT RESUME SNAPSHOT:\n${JSON.stringify({
-            name: content.name,
-            role: content.role,
-            summary: content.summary,
-            skills: content.skills,
-            experience: (content.experience || []).slice(0, 4).map((e: any) => ({
-              id: e.id,
-              role: e.role,
-              company: e.company,
-              bullets: Array.isArray(e.bullets) ? e.bullets : [],
-            })),
-          })}`,
-        },
-        ...history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
-        { role: "user", content: message },
-      ],
-    });
+    const aiStatus = getAiStatus();
 
-    if (ai.ok && ai.data?.reply) {
-      await recordAiWordUsage(auth.user.id, countWords(ai.data.reply) || 50);
-      return NextResponse.json({
-        reply: ai.data.reply,
-        patches: Array.isArray(ai.data.patches) ? ai.data.patches : [],
-        mode: "ai",
-        provider: ai.provider,
-        model: ai.model,
-      });
-    }
+    return createSseResponse(req.signal, async (writer) => {
+      let actualWords = 0;
+      let streamedChars = "";
 
-    const local = buildLocalCopilotReply(message, content, seriesId);
-    await recordAiWordUsage(auth.user.id, countWords(local.reply) || 40);
-    return NextResponse.json({
-      ...local,
-      mode: "smart-local",
-      provider: "local",
-      model: "copilot-deterministic",
+      try {
+        writer.send("status", { stage: "analyzing", message: "Reviewing your resume context..." });
+
+        if (aiStatus.configured) {
+          writer.send("status", { stage: "generating", message: "Drafting tailored copilot guidance..." });
+          const ai = await callAiJsonStream<{ reply: string; patches?: AiChatPatch[] }>({
+            role: "writing",
+            temperature: 0.45,
+            maxTokens: 1200,
+            signal: req.signal,
+            onToken: (chunk) => {
+              streamedChars += chunk;
+              writer.sendDelta({ text: chunk });
+            },
+            messages: [
+              {
+                role: "system",
+                content: `You are Farnavi AI Copilot, an expert career coach embedded inside a resume editor. Be concise, specific, and practical. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} When the user asks to edit, improve, or rewrite part of their resume, include actionable patches in JSON. Return strict JSON: { "reply": string, "patches": [{ "id": string, "label": string, "target": "summary"|"role"|"add-skills"|"replace-bullet", "expId"?: string, "bulletIndex"?: number, "value": string | string[] }] }.`,
+              },
+              {
+                role: "user",
+                content: `CURRENT RESUME SNAPSHOT:\n${JSON.stringify({
+                  name: content.name,
+                  role: content.role,
+                  summary: content.summary,
+                  skills: content.skills,
+                  experience: (content.experience || []).slice(0, 4).map((e: any) => ({
+                    id: e.id,
+                    role: e.role,
+                    company: e.company,
+                    bullets: Array.isArray(e.bullets) ? e.bullets : [],
+                  })),
+                })}`,
+              },
+              ...history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
+              { role: "user", content: message },
+            ],
+          });
+
+          if (writer.aborted || (!ai.ok && ai.aborted)) {
+            actualWords = Math.max(1, countWords(streamedChars));
+            return;
+          }
+
+          if (ai.ok && ai.data?.reply) {
+            const patches = Array.isArray(ai.data.patches) ? ai.data.patches : [];
+            actualWords = Math.max(1, countWords(ai.data.reply));
+            writer.send("result", {
+              reply: ai.data.reply,
+              patches,
+              mode: "ai",
+              provider: ai.provider,
+              model: ai.model,
+            });
+            writer.send("done", { ok: true, wordsUsed: actualWords });
+            return;
+          }
+        }
+
+        if (writer.aborted) return;
+        writer.send("status", { stage: "generating", message: "Composing structured recommendations..." });
+        const local = buildLocalCopilotReply(message, content, seriesId);
+        for (const chunk of splitTextChunks(local.reply, 44)) {
+          if (writer.aborted) break;
+          streamedChars += chunk;
+          writer.sendDelta({ text: chunk });
+        }
+
+        if (writer.aborted) {
+          actualWords = Math.max(1, countWords(streamedChars));
+          return;
+        }
+
+        actualWords = Math.max(1, countWords(local.reply));
+        writer.send("result", {
+          reply: local.reply,
+          patches: local.patches,
+          mode: "smart-local",
+          provider: "local",
+          model: "copilot-deterministic",
+        });
+        writer.send("done", { ok: true, wordsUsed: actualWords });
+      } finally {
+        await guard.reconcile(actualWords > 0 ? actualWords : countWords(streamedChars)).catch(() => {});
+      }
     });
   } catch (err: any) {
     console.error("[app/api/ai/chat/route.ts]", err);
-    return NextResponse.json(
-      { error: "AI Copilot failed" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "AI Copilot failed" }, { status: 500 });
   }
 }

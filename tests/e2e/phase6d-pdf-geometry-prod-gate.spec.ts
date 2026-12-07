@@ -300,16 +300,16 @@ test.describe("Phase 6D Geometric PDF Audit (All 8 Series x A4 & Letter) + Brand
         data: { seriesId: "11", mode: "resume", pageSize: "A4", pageCount: 1, content: AUDIT_RESUME_CONTENT },
       });
       expect(freeRes.status()).toBe(200);
+      expect(freeRes.headers()["x-farnavi-pdf-branding"]).toBe("clean");
       const freeInfo = await inspectPdfBinary(Buffer.from(await freeRes.body()));
       expect(freeInfo.numPages).toBe(1);
-      // Zero ATS text pollution (SVG outlined paths only)
+      // Policy pdfWatermarkOnFreeTemplates=false: zero watermark text and zero branding link on Free ATS templates
       expect(freeInfo.text.toLowerCase()).not.toContain("farnavi.com");
       expect(freeInfo.text.toLowerCase()).not.toContain("created with");
-      // Clickable link annotation MUST exist on Free plan PDF
       const hasClickableLink =
         freeInfo.pages.some((p) => p.links.some((l) => l.toLowerCase().includes("farnavi.com"))) ||
         /\/URI\s*\([^)]*farnavi\.com/i.test(freeInfo.rawLatin1);
-      expect(hasClickableLink, "Free plan PDF must include clickable farnavi.com link annotation").toBe(true);
+      expect(hasClickableLink, "Free plan PDF on 3 free templates must be clean (no watermark link)").toBe(false);
     } finally {
       await freeCtx.close();
     }

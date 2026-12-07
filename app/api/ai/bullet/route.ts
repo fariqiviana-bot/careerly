@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, recordAiWordUsage } from "@/lib/server/ai-guard";
 import { z } from "zod";
+import { requireSessionUser } from "@/lib/server/auth";
+import { guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const BulletReqSchema = z.object({
   role: z.string().optional().default("Professional"),
@@ -69,13 +70,17 @@ export async function POST(req: NextRequest) {
       req,
       user: auth.user,
       feature: "aiWriting",
+      freeCreditKind: "aiRewrite",
       estimatedWords: 90,
       untrustedInputs: [d.role, d.company, d.existingBullet, d.keyword],
     });
     if (!guard.ok) return guard.response;
+
     const ai = await callAiJson<{ bullets: string[] }>({
+      role: "writing",
       temperature: 0.4,
       maxTokens: 700,
+      signal: req.signal,
       messages: [
         {
           role: "system",
@@ -95,19 +100,32 @@ export async function POST(req: NextRequest) {
       ],
     });
 
+    if (req.signal.aborted || (!ai.ok && ai.aborted)) {
+      // Never refund Free credit when user manually aborts the request
+      return NextResponse.json({ error: "Request aborted", code: "REQUEST_ABORTED" }, { status: 499 });
+    }
+
     if (ai.ok && Array.isArray(ai.data?.bullets) && ai.data.bullets.length > 0) {
       const cleaned = ai.data.bullets.slice(0, d.count).map((b) => String(b).replace(/^[\u2022\-*]\s*/, "").trim());
-      await recordAiWordUsage(auth.user.id, countWords(cleaned.join(" ")) || 40);
-      return NextResponse.json({ bullets: cleaned, mode: "ai", provider: ai.provider, model: ai.model });
+      return NextResponse.json({
+        bullets: cleaned,
+        mode: "ai",
+        provider: ai.provider,
+        model: ai.model,
+        ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
+      });
     }
+
     const localBullets = buildLocalBullets(d);
-    await recordAiWordUsage(auth.user.id, countWords(localBullets.join(" ")) || 30);
-    return NextResponse.json({ bullets: localBullets, mode: "smart-local", provider: "local", model: "xyz-deterministic" });
+    return NextResponse.json({
+      bullets: localBullets,
+      mode: "smart-local",
+      provider: "local",
+      model: "xyz-deterministic",
+      ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
+    });
   } catch (err: any) {
     console.error("[app/api/ai/bullet/route.ts]", err);
-    return NextResponse.json(
-      { error: "Failed to generate bullets" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to generate bullets" }, { status: 500 });
   }
 }

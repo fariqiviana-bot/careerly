@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
+import { assertFeature, isProSeries } from "@/lib/server/entitlements";
 
 export const runtime = "nodejs";
 
@@ -47,10 +48,18 @@ export async function POST(
 
     const doc = await prisma.document.findFirst({
       where: { id, userId: auth.user.id, deletedAt: null },
-      select: { id: true },
+      select: { id: true, seriesId: true },
     });
     if (!doc) {
       return NextResponse.json({ error: "Save document first before sharing." }, { status: 404 });
+    }
+
+    const targetActive = typeof body.active === "boolean" ? body.active : true;
+    if (targetActive && isProSeries(doc.seriesId)) {
+      const tplCheck = assertFeature(auth.user, "premiumTemplate", {
+        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Series 11, 12, or 14) or upgrade to Pro.",
+      });
+      if (!tplCheck.ok) return tplCheck.response;
     }
 
     const existing = await prisma.shareLink.findFirst({
@@ -62,7 +71,7 @@ export async function POST(
       const updated = await prisma.shareLink.update({
         where: { id: existing.id },
         data: {
-          active: typeof body.active === "boolean" ? body.active : true,
+          active: targetActive,
           showContact: typeof body.showContact === "boolean" ? body.showContact : existing.showContact,
         },
       });
@@ -74,7 +83,7 @@ export async function POST(
       data: {
         token,
         documentId: id,
-        active: typeof body.active === "boolean" ? body.active : true,
+        active: targetActive,
         showContact: typeof body.showContact === "boolean" ? body.showContact : true,
       },
     });

@@ -9,7 +9,7 @@ const WEBHOOK_SECRET = process.env.BILLING_WEBHOOK_SECRET || "whsec_phase3_test_
 test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quota Race, PDF Storm, AI Fault Injection)", () => {
   test.setTimeout(150_000);
 
-  test("1. Free 3-Document Cap TOCTOU Attack: 10 Simultaneous POST /api/documents & 3 Simultaneous Duplicates", async ({ browser }) => {
+  test("1. Free 1-Resume + 1-Cover Cap TOCTOU Attack: 10 Simultaneous Resumes, 5 Simultaneous Covers & 3 Simultaneous Duplicates", async ({ browser }) => {
     const ts = Date.now();
     const ctx = await browser.newContext();
     try {
@@ -18,12 +18,13 @@ test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quot
       });
       expect(reg.status()).toBe(201);
 
-      // Fire 10 simultaneous creates at the exact same millisecond
+      // Fire 10 simultaneous resume creates at the exact same millisecond -> strictly 1 succeeds, 9 blocked
       const results = await Promise.all(
         Array.from({ length: 10 }, (_, i) =>
           ctx.request.post("/api/documents", {
             data: {
               id: `p6a-race-doc-${ts}-${i}`,
+              type: "resume",
               title: `Concurrent Resume ${i}`,
               seriesId: "11",
               content: { name: "Race Free User" },
@@ -38,22 +39,42 @@ test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quot
       const serverErrCount = statuses.filter((s) => s >= 500).length;
 
       expect(serverErrCount, `Unexpected 5xx under race: ${JSON.stringify(statuses)}`).toBe(0);
-      expect(createdCount, `Free user bypassed 3-doc cap! statuses=${JSON.stringify(statuses)}`).toBe(3);
-      expect(blockedCount).toBe(7);
+      expect(createdCount, `Free user bypassed 1-resume cap! statuses=${JSON.stringify(statuses)}`).toBe(1);
+      expect(blockedCount).toBe(9);
 
-      // Verify DB truth: strictly 3 documents exist
+      // Fire 5 simultaneous cover letter creates -> strictly 1 succeeds, 4 blocked
+      const coverResults = await Promise.all(
+        Array.from({ length: 5 }, (_, i) =>
+          ctx.request.post("/api/documents", {
+            data: {
+              id: `p6a-race-cov-${ts}-${i}`,
+              type: "cover",
+              title: `Concurrent Cover ${i}`,
+              seriesId: "11",
+              content: { name: "Race Free User" },
+            },
+          })
+        )
+      );
+      const coverStatuses = coverResults.map((r) => r.status());
+      expect(coverStatuses.filter((s) => s >= 500).length).toBe(0);
+      expect(coverStatuses.filter((s) => s === 201).length).toBe(1);
+      expect(coverStatuses.filter((s) => s === 403).length).toBe(4);
+
+      // Verify DB truth: strictly 2 documents exist (1 resume + 1 cover letter)
       const listRes = await ctx.request.get("/api/documents?fields=summary&limit=20");
       expect(listRes.status()).toBe(200);
       const listJson = await listRes.json();
-      expect(listJson.documents.length).toBe(3);
+      expect(listJson.documents.length).toBe(2);
 
-      // Fire 3 simultaneous duplicate calls on one of the existing docs -> ALL 3 must be blocked with 403
+      // Fire 3 simultaneous duplicate calls on existing resume -> ALL 3 must be blocked with 403 PAYWALL_LIMIT_REACHED
       const firstId = listJson.documents[0].id;
       const dupResults = await Promise.all(
         Array.from({ length: 3 }, () => ctx.request.post(`/api/documents/${firstId}/duplicate`))
       );
       for (const r of dupResults) {
         expect(r.status()).toBe(403);
+        expect((await r.json()).code).toBe("PAYWALL_LIMIT_REACHED");
       }
     } finally {
       await ctx.close();
@@ -213,12 +234,13 @@ test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quot
         },
       };
 
-      // Fire 6 simultaneous Vector PDF renders (2 active slots + queued)
+      // Fire 12 simultaneous Vector PDF renders (2 active slots + 8 queue slots = 10; excess must 503 with Retry-After: 3)
       const storm = await Promise.all(
-        Array.from({ length: 6 }, () => ctx.request.post("/api/export/pdf", { data: payload }))
+        Array.from({ length: 12 }, () => ctx.request.post("/api/export/pdf", { data: payload }))
       );
 
       let pdfSuccess = 0;
+      let queueFullCount = 0;
       for (const r of storm) {
         const st = r.status();
         expect([200, 503], `PDF storm returned unexpected status ${st}`).toContain(st);
@@ -228,10 +250,14 @@ test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quot
           expect(buf.length).toBeGreaterThan(5000);
           pdfSuccess++;
         } else {
-          expect(r.headers()["retry-after"]).toBeTruthy();
+          queueFullCount++;
+          expect(r.headers()["retry-after"]).toBe("3");
+          const body = await r.json();
+          expect(body.code).toBe("PDF_QUEUE_FULL");
         }
       }
       expect(pdfSuccess).toBeGreaterThanOrEqual(2);
+      expect(queueFullCount).toBeGreaterThanOrEqual(1);
 
       // Post-storm recovery check: Chromium pool must still be completely healthy
       const after = await ctx.request.post("/api/export/pdf", { data: payload });

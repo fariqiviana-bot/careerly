@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
 import { withKeyLock } from "@/lib/server/concurrency";
 import { requireSessionUser } from "@/lib/server/auth";
-import { buildProRequiredResponse, FREE_MAX_DOCUMENTS, getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
+import { assertFreeDocumentCapInTx } from "@/lib/server/entitlements";
 import { serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
@@ -25,12 +25,6 @@ export async function POST(
       return NextResponse.json({ error: "Source document not found" }, { status: 404 });
     }
 
-    if (isProSeries(src.seriesId)) {
-      const tplCheck = requireEntitlement(user, "premiumTemplate");
-      if (!tplCheck.ok) return tplCheck.response;
-    }
-    const ent = getUserEntitlements(user);
-
     type DupOutcome =
       | { ok: true; copy: any }
       | { ok: false; response: NextResponse };
@@ -43,19 +37,8 @@ export async function POST(
           select: { id: true },
         });
 
-        if (ent.plan === "free") {
-          const activeCount = await tx.document.count({ where: { userId: user.id, deletedAt: null } });
-          if (activeCount >= FREE_MAX_DOCUMENTS) {
-            return {
-              ok: false,
-              response: buildProRequiredResponse(
-                "premiumTemplate",
-                `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Upgrade to Pro to duplicate more documents.`,
-                { code: "DOCUMENT_LIMIT_REACHED", limit: FREE_MAX_DOCUMENTS, current: activeCount, canStartTrial: !user.trialStartedAt }
-              ),
-            };
-          }
-        }
+        const cap = await assertFreeDocumentCapInTx(tx, user, src.type);
+        if (!cap.ok) return cap;
 
         const copyId = `doc_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
         const copy = await tx.document.create({

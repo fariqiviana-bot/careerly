@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { migrateDocumentContent } from "@/lib/server/content-migration";
+import { assertFeature, isProSeries } from "@/lib/server/entitlements";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
         deletedAt: null,
         OR: [{ slug: cleanSlug }, { id: cleanSlug }],
       },
+      include: { user: true },
     });
 
     if (!doc) {
@@ -45,6 +47,13 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
         { error: "Personal website not found" },
         { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } }
       );
+    }
+
+    if (isProSeries(doc.seriesId) && doc.user) {
+      const ownerGate = assertFeature(doc.user, "premiumTemplate", {
+        reason: "This public CV uses a Pro design template and requires an active Pro plan.",
+      });
+      if (!ownerGate.ok) return ownerGate.response;
     }
 
     const { content } = migrateDocumentContent(safeParse(doc.contentJson, {}), doc.schemaVersion ?? 1);

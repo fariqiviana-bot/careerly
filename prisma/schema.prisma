@@ -25,6 +25,11 @@ model User {
   billingStatus         String?
   aiWordsUsed     Int                @default(0)
   aiQuotaResetAt  DateTime?
+  freeAiRewritesUsed       Int                @default(0)
+  freeSemanticAuditsUsed   Int                @default(0)
+  freeVisionImportsUsed    Int                @default(0)
+  entitlementExpiresAt     DateTime?
+  entitlementOverridesJson String?
 
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt

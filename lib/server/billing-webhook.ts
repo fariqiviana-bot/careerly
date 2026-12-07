@@ -152,6 +152,7 @@ export async function processNormalizedBillingEvent(
           ...linkFields,
           plan: "free",
           proUntil: null,
+          entitlementExpiresAt: null,
           billingStatus: "canceled",
         },
       });
@@ -164,6 +165,7 @@ export async function processNormalizedBillingEvent(
           ...linkFields,
           plan: "pro",
           proUntil: graceEnd,
+          entitlementExpiresAt: graceEnd,
           billingStatus: subStatus || "past_due",
         },
       });
@@ -178,6 +180,7 @@ export async function processNormalizedBillingEvent(
           ...linkFields,
           plan: "pro",
           proUntil: parsedEnd,
+          entitlementExpiresAt: parsedEnd,
           billingStatus: subStatus || "active",
           ...(shouldResetQuota ? { aiWordsUsed: 0, aiQuotaResetAt: parsedEnd } : {}),
         },
@@ -211,19 +214,20 @@ export async function cancelBillingSubscriptionForUser(user: {
   id: string;
   plan: string;
   proUntil: Date | null;
+  entitlementExpiresAt?: Date | null;
   billingProvider: string | null;
   billingSubscriptionId: string | null;
   billingStatus: string | null;
 }): Promise<CancelSubscriptionResult> {
   const subId = (user.billingSubscriptionId || "").trim();
   const status = (user.billingStatus || "").trim().toLowerCase();
+  const effectiveExpiry = user.entitlementExpiresAt ?? user.proUntil;
   const hasActivePaidTerm =
-    user.plan === "pro" &&
     Boolean(subId) &&
     status !== "canceled" &&
     status !== "cancelled" &&
     status !== "expired" &&
-    (!user.proUntil || user.proUntil.getTime() > Date.now());
+    (!effectiveExpiry || effectiveExpiry.getTime() > Date.now());
 
   if (!hasActivePaidTerm) {
     return { ok: true, action: subId ? "already_canceled" : "none" };

@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/server/prisma";
 import { withKeyLock } from "@/lib/server/concurrency";
 import { requireSessionUser } from "@/lib/server/auth";
-import { buildProRequiredResponse, FREE_MAX_DOCUMENTS, getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
+import { assertFreeDocumentCapInTx } from "@/lib/server/entitlements";
 import { CreateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
 import { CURRENT_CONTENT_SCHEMA_VERSION, migrateDocumentContent } from "@/lib/server/content-migration";
 import {
@@ -133,11 +133,7 @@ export async function POST(req: NextRequest) {
     const d = parsed.data;
     const id = d.id || `doc_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
-    // Server-side template entitlement check before locking
-    if (isProSeries(d.seriesId)) {
-      const tplCheck = requireEntitlement(user, "premiumTemplate");
-      if (!tplCheck.ok) return tplCheck.response;
-    }
+    // All 8 templates are open for Free users in editor/preview (Pro template lock applies on export/share only).
 
     const normalizedSlug = d.slug !== undefined ? (d.slug ? d.slug.toLowerCase() : null) : undefined;
     const { content: migratedContent } = migrateDocumentContent(d.content, CURRENT_CONTENT_SCHEMA_VERSION);
@@ -161,7 +157,10 @@ export async function POST(req: NextRequest) {
           select: { id: true },
         });
 
-        const existingOwner = await tx.document.findUnique({ where: { id }, select: { userId: true } });
+        const existingOwner = await tx.document.findUnique({
+          where: { id },
+          select: { userId: true, deletedAt: true },
+        });
         if (existingOwner && existingOwner.userId !== user.id) {
           return {
             ok: false,
@@ -169,21 +168,9 @@ export async function POST(req: NextRequest) {
           };
         }
 
-        if (!existingOwner) {
-          const ent = getUserEntitlements(user);
-          if (ent.plan === "free") {
-            const activeCount = await tx.document.count({ where: { userId: user.id, deletedAt: null } });
-            if (activeCount >= FREE_MAX_DOCUMENTS) {
-              return {
-                ok: false,
-                response: buildProRequiredResponse(
-                  "premiumTemplate",
-                  `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Start a 7-day free trial or upgrade to Pro for unlimited documents.`,
-                  { code: "DOCUMENT_LIMIT_REACHED", limit: FREE_MAX_DOCUMENTS, current: activeCount, canStartTrial: !user.trialStartedAt }
-                ),
-              };
-            }
-          }
+        if (!existingOwner || existingOwner.deletedAt !== null) {
+          const cap = await assertFreeDocumentCapInTx(tx, user, d.type);
+          if (!cap.ok) return cap;
         }
 
         if (normalizedSlug) {

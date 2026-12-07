@@ -52,6 +52,7 @@ export async function DELETE(req: NextRequest) {
       id: auth.user.id,
       plan: auth.user.plan,
       proUntil: auth.user.proUntil,
+      entitlementExpiresAt: auth.user.entitlementExpiresAt,
       billingProvider: auth.user.billingProvider,
       billingSubscriptionId: auth.user.billingSubscriptionId,
       billingStatus: auth.user.billingStatus,

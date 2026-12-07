@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { serializeDocument } from "@/lib/server/workspace";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { assertFeature, isProSeries } from "@/lib/server/entitlements";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
@@ -62,7 +63,7 @@ export async function GET(
 
     const share = await prisma.shareLink.findUnique({
       where: { token },
-      include: { document: true },
+      include: { document: { include: { user: true } } },
     });
 
     if (!share || !share.document || share.document.deletedAt) {
@@ -84,6 +85,13 @@ export async function GET(
         { error: "This share link has expired." },
         { status: 410, headers: { "Cache-Control": "no-store, max-age=0" } }
       );
+    }
+
+    if (isProSeries(share.document.seriesId) && share.document.user) {
+      const ownerGate = assertFeature(share.document.user, "premiumTemplate", {
+        reason: "This shared resume uses a Pro design template and is currently unavailable on a Free plan.",
+      });
+      if (!ownerGate.ok) return ownerGate.response;
     }
 
     const updated = await prisma.shareLink.update({

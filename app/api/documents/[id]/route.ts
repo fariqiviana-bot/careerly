@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { withKeyLock } from "@/lib/server/concurrency";
-import { buildProRequiredResponse, FREE_MAX_DOCUMENTS, getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
+import { assertFreeDocumentCapInTx } from "@/lib/server/entitlements";
 import { cleanupDocumentMediaAssets } from "@/lib/server/media";
 import { UpdateDocumentSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
 import { CURRENT_CONTENT_SCHEMA_VERSION, migrateDocumentContent } from "@/lib/server/content-migration";
@@ -97,10 +97,7 @@ export async function PATCH(
       }
     }
 
-    if (d.seriesId && isProSeries(d.seriesId) && (!existing || existing.seriesId !== d.seriesId)) {
-      const tplCheck = requireEntitlement(user, "premiumTemplate");
-      if (!tplCheck.ok) return tplCheck.response;
-    }
+    // All 8 templates are open for Free users in editor/preview; Grandfathering ensures existing docs are always editable.
 
     const data: Record<string, any> = {};
     if (d.type !== undefined) data.type = d.type;
@@ -158,7 +155,7 @@ export async function PATCH(
 
           const existingAny = await tx.document.findUnique({
             where: { id },
-            select: { userId: true, deletedAt: true },
+            select: { userId: true, deletedAt: true, type: true },
           });
           if (existingAny && existingAny.userId !== user.id) {
             return {
@@ -168,25 +165,9 @@ export async function PATCH(
           }
 
           if (!existingAny || existingAny.deletedAt !== null) {
-            const ent = getUserEntitlements(user);
-            if (ent.plan === "free") {
-              const activeCount = await tx.document.count({ where: { userId: user.id, deletedAt: null } });
-              if (activeCount >= FREE_MAX_DOCUMENTS) {
-                return {
-                  ok: false,
-                  response: buildProRequiredResponse(
-                    "premiumTemplate",
-                    `Free plan supports up to ${FREE_MAX_DOCUMENTS} active documents. Start a 7-day free trial or upgrade to Pro for unlimited documents.`,
-                    {
-                      code: "DOCUMENT_LIMIT_REACHED",
-                      limit: FREE_MAX_DOCUMENTS,
-                      current: activeCount,
-                      canStartTrial: !user.trialStartedAt,
-                    }
-                  ),
-                };
-              }
-            }
+            const targetType = d.type ?? existingAny?.type ?? "resume";
+            const cap = await assertFreeDocumentCapInTx(tx, user, targetType);
+            if (!cap.ok) return cap;
           }
 
           const row = await tx.document.upsert({

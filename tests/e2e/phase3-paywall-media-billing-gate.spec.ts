@@ -1,4 +1,4 @@
-﻿import { test, expect } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import sharp from "sharp";
@@ -23,8 +23,9 @@ function signStripe(rawBody: string, secret: string, tsSec?: number): string {
 test.describe("Phase 3 Gate (Server Paywall, AI Guard/Quota, Media sharp/MagicBytes, Billing Webhook)", () => {
   test.setTimeout(120_000);
 
-  test("1. Free vs Pro/Trial Server-Side Paywall (Templates, 3-Doc Cap, DOCX/ZIP, AI, Restore, JD Targeting, Photo)", async ({ browser }) => {
+  test("1. Free vs Pro/Trial Server-Side Paywall (1 Resume + 1 Cover Cap, Open Editor Preview / Export+Share Lock, Free AI Credits, DOCX/ZIP, Restore, JD)", async ({ browser }) => {
     const ts = Date.now();
+    const simIp = `198.51.100.${10 + (ts % 200)}`;
     const ctx = await browser.newContext();
     try {
       const reg = await ctx.request.post("/api/auth/register", {
@@ -32,60 +33,101 @@ test.describe("Phase 3 Gate (Server Paywall, AI Guard/Quota, Media sharp/MagicBy
       });
       expect(reg.status()).toBe(201);
 
-      // Entitlements API confirms Free plan
-      const entRes = await ctx.request.get("/api/billing/entitlements");
-      expect(entRes.status()).toBe(200);
-      const ent = await entRes.json();
+      // Primary /api/me/entitlements and alias /api/billing/entitlements confirm Free tier
+      const meEntRes = await ctx.request.get("/api/me/entitlements");
+      expect(meEntRes.status()).toBe(200);
+      const ent = await meEntRes.json();
+      expect(ent.tier).toBe("free");
       expect(ent.plan).toBe("free");
       expect(ent.can.exportDocx).toBe(false);
       expect(ent.can.aiWriting).toBe(false);
       expect(ent.can.exportTxt).toBe(true);
       expect(ent.canStartTrial).toBe(true);
+      expect(ent.limits.maxResumes).toBe(1);
+      expect(ent.limits.maxCoverLetters).toBe(1);
+      expect(ent.freeCredits.aiRewrites.limit).toBe(5);
+      expect(ent.policy.pdfWatermarkOnFreeTemplates).toBe(false);
 
-      // Pro template creation blocked with 403 PRO_REQUIRED
+      const aliasEntRes = await ctx.request.get("/api/billing/entitlements");
+      expect(aliasEntRes.status()).toBe(200);
+      expect((await aliasEntRes.json()).tier).toBe("free");
+
+      // All 8 templates are open in editor/preview for Free users (1 resume + 1 cover letter cap)
+      const resumeId = `p3-free-resume-${ts}`;
       const proTpl = await ctx.request.post("/api/documents", {
-        data: { id: `p3-pro-tpl-${ts}`, title: "Executive", seriesId: "2", content: { name: "Free User" } },
+        data: { id: resumeId, type: "resume", title: "Executive Preview", seriesId: "2", content: { name: "Free User" } },
       });
-      expect(proTpl.status()).toBe(403);
-      expect((await proTpl.json()).code).toBe("PRO_REQUIRED");
+      expect(proTpl.status()).toBe(201);
 
-      // Free ATS templates (11, 12, 14) allowed up to 3 active documents
-      const docIds: string[] = [];
-      for (const [idx, sid] of (["11", "12", "14"] as const).entries()) {
-        const id = `p3-free-doc-${idx}-${ts}`;
-        docIds.push(id);
-        const r = await ctx.request.post("/api/documents", {
-          data: { id, title: `Free Doc ${idx + 1}`, seriesId: sid, content: { name: "Free User" } },
-        });
-        expect(r.status()).toBe(201);
-      }
-
-      // 4th document blocked with 403 DOCUMENT_LIMIT_REACHED
-      const fourth = await ctx.request.post("/api/documents", {
-        data: { id: `p3-free-doc-4-${ts}`, title: "Fourth Doc", seriesId: "11", content: { name: "Free User" } },
+      // 2nd resume blocked with 403 PAYWALL_LIMIT_REACHED
+      const secondResume = await ctx.request.post("/api/documents", {
+        data: { id: `p3-free-resume-2-${ts}`, type: "resume", title: "Second Resume", seriesId: "11", content: { name: "Free User" } },
       });
-      expect(fourth.status()).toBe(403);
-      expect((await fourth.json()).code).toBe("DOCUMENT_LIMIT_REACHED");
+      expect(secondResume.status()).toBe(403);
+      expect((await secondResume.json()).code).toBe("PAYWALL_LIMIT_REACHED");
 
-      // Switching existing doc to Pro template blocked with 403
-      const switchPro = await ctx.request.patch(`/api/documents/${docIds[0]}`, {
-        data: { seriesId: "22" },
+      // 1st cover letter allowed (separate cap from resume), 2nd cover letter blocked
+      const coverId = `p3-free-cover-${ts}`;
+      expect((await ctx.request.post("/api/documents", {
+        data: { id: coverId, type: "cover", title: "My Cover Letter", seriesId: "11", content: { name: "Free User" } },
+      })).status()).toBe(201);
+      const secondCover = await ctx.request.post("/api/documents", {
+        data: { id: `p3-free-cover-2-${ts}`, type: "cover", title: "Second Cover", seriesId: "11", content: { name: "Free User" } },
       });
-      expect(switchPro.status()).toBe(403);
+      expect(secondCover.status()).toBe(403);
+      expect((await secondCover.json()).code).toBe("PAYWALL_LIMIT_REACHED");
 
-      // Editing existing Free doc is NEVER locked
-      const editFree = await ctx.request.patch(`/api/documents/${docIds[0]}`, {
-        data: { title: "Updated Free Doc 1" },
+      // Pro template share & export are locked on Free (403 PAYWALL_FEATURE_LOCKED), while switching in editor works
+      const switchPro = await ctx.request.patch(`/api/documents/${resumeId}`, {
+        data: { seriesId: "22", title: "Updated Pro Preview" },
       });
-      expect(editFree.status()).toBe(200);
+      expect(switchPro.status()).toBe(200);
 
-      // DOCX, ZIP, AI, Translate, JD Analyze, Version Restore all blocked with 403 on Free
-      expect((await ctx.request.post("/api/export/docx", { data: { seriesId: "11", content: { name: "Free User" } } })).status()).toBe(403);
+      const sharePro = await ctx.request.post(`/api/documents/${resumeId}/share`, { data: { active: true } });
+      expect(sharePro.status()).toBe(403);
+      expect((await sharePro.json()).code).toBe("PAYWALL_FEATURE_LOCKED");
+
+      const pdfPro = await ctx.request.post("/api/export/pdf", {
+        data: { documentId: resumeId, seriesId: "22", content: { name: "Free User" } },
+      });
+      expect(pdfPro.status()).toBe(403);
+      expect((await pdfPro.json()).code).toBe("PAYWALL_FEATURE_LOCKED");
+
+      // Switch back to Free template -> editing & sharing work
+      expect((await ctx.request.patch(`/api/documents/${resumeId}`, { data: { seriesId: "11" } })).status()).toBe(200);
+
+      // DOCX, ZIP, Translate, Chat, Cover-Letter, Tailor, JD Analyze, Version Restore blocked with 403 PAYWALL_FEATURE_LOCKED
+      const docxRes = await ctx.request.post("/api/export/docx", { data: { seriesId: "11", content: { name: "Free User" } } });
+      expect(docxRes.status()).toBe(403);
+      expect((await docxRes.json()).code).toBe("PAYWALL_FEATURE_LOCKED");
       expect((await ctx.request.post("/api/export/bundle", { data: { seriesId: "11", content: { name: "Free User" } } })).status()).toBe(403);
-      expect((await ctx.request.post("/api/ai/bullet", { data: { role: "Engineer" } })).status()).toBe(403);
-      expect((await ctx.request.post("/api/ai/summary", { data: { content: { role: "Engineer" } } })).status()).toBe(403);
       expect((await ctx.request.post("/api/ai/translate", { data: { content: { role: "Engineer" }, targetLanguage: "German" } })).status()).toBe(403);
+      expect((await ctx.request.post("/api/ai/chat", { data: { message: "Improve my CV", content: { name: "Free User" } } })).status()).toBe(403);
+      expect((await ctx.request.post("/api/ai/cover-letter", { data: { content: { name: "Free User" }, jobTitle: "Engineer", company: "Acme" } })).status()).toBe(403);
+      expect((await ctx.request.post("/api/ai/tailor", { data: { content: { name: "Free User" }, jobDescription: "Senior TypeScript Engineer with Node.js" } })).status()).toBe(403);
       expect((await ctx.request.post("/api/analyze", { data: { content: { name: "Free User" }, jobDescription: "TypeScript React Node.js Senior Engineer" } })).status()).toBe(403);
+
+      // Free 5 one-time AI rewrite credits across bullet + summary, then 6th call blocked with PAYWALL_LIMIT_REACHED
+      for (let i = 0; i < 3; i++) {
+        const b = await ctx.request.post("/api/ai/bullet", {
+          headers: { "cf-connecting-ip": simIp },
+          data: { role: "Engineer" },
+        });
+        expect(b.status()).toBe(200);
+      }
+      for (let i = 0; i < 2; i++) {
+        const s = await ctx.request.post("/api/ai/summary", {
+          headers: { "cf-connecting-ip": simIp },
+          data: { content: { role: "Engineer" } },
+        });
+        expect(s.status()).toBe(200);
+      }
+      const sixthRewrite = await ctx.request.post("/api/ai/bullet", {
+        headers: { "cf-connecting-ip": simIp },
+        data: { role: "Engineer" },
+      });
+      expect(sixthRewrite.status()).toBe(403);
+      expect((await sixthRewrite.json()).code).toBe("PAYWALL_LIMIT_REACHED");
 
       // Plain TXT export and basic ATS score remain free
       expect((await ctx.request.post("/api/export/txt", { data: { content: { name: "Free User" } } })).status()).toBe(200);
@@ -94,8 +136,8 @@ test.describe("Phase 3 Gate (Server Paywall, AI Guard/Quota, Media sharp/MagicBy
       expect((await basicAnalyze.json()).deepReportLocked).toBe(true);
 
       // Version restore blocked on Free
-      const snap = await (await ctx.request.post(`/api/documents/${docIds[0]}/versions`, { data: { label: "v1" } })).json();
-      expect((await ctx.request.post(`/api/documents/${docIds[0]}/versions/${snap.version.id}/restore`)).status()).toBe(403);
+      const snap = await (await ctx.request.post(`/api/documents/${resumeId}/versions`, { data: { label: "v1" } })).json();
+      expect((await ctx.request.post(`/api/documents/${resumeId}/versions/${snap.version.id}/restore`)).status()).toBe(403);
 
       // Start one-time 7-day trial -> unlocks Pro features; second trial attempt returns 409
       expect((await ctx.request.post("/api/billing/trial/start")).status()).toBe(200);
@@ -103,9 +145,9 @@ test.describe("Phase 3 Gate (Server Paywall, AI Guard/Quota, Media sharp/MagicBy
 
       // Pro features now succeed
       expect((await ctx.request.post("/api/documents", {
-        data: { id: `p3-trial-doc-4-${ts}`, title: "Executive Trial", seriesId: "2", content: { name: "Trial User" } },
+        data: { id: `p3-trial-doc-2-${ts}`, title: "Executive Trial", seriesId: "2", content: { name: "Trial User" } },
       })).status()).toBe(201);
-      expect((await ctx.request.post(`/api/documents/${docIds[0]}/versions/${snap.version.id}/restore`)).status()).toBe(200);
+      expect((await ctx.request.post(`/api/documents/${resumeId}/versions/${snap.version.id}/restore`)).status()).toBe(200);
     } finally {
       await ctx.close();
     }

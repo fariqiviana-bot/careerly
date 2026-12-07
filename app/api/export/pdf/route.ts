@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { getUserEntitlements, isProSeries, requireEntitlement } from "@/lib/server/entitlements";
+import { assertFeature, isProSeries, shouldShowFreePdfBranding } from "@/lib/server/entitlements";
 import { createPdfRenderToken, deletePdfRenderToken } from "@/lib/server/pdf-render-store";
 import { renderVectorPdfFromLoopback } from "@/lib/server/pdf-renderer";
 import { serializeDocument } from "@/lib/server/workspace";
@@ -72,12 +72,11 @@ export async function POST(req: NextRequest) {
 
     const seriesId = String(d.seriesId || baseDoc?.seriesId || "11");
     if (isProSeries(seriesId)) {
-      const tplCheck = requireEntitlement(auth.user, "premiumTemplate");
+      const tplCheck = assertFeature(auth.user, "premiumTemplate");
       if (!tplCheck.ok) return tplCheck.response;
     }
 
-    const ent = getUserEntitlements(auth.user);
-    const showFreeBranding = !ent.can.removeBranding;
+    const showFreeBranding = shouldShowFreePdfBranding(auth.user);
 
     const mergedSettings = {
       ...(baseDoc?.settings || {}),
@@ -139,7 +138,7 @@ export async function POST(req: NextRequest) {
     if ((err as any)?.code === "PDF_QUEUE_FULL") {
       return NextResponse.json(
         { error: "PDF renderer is temporarily busy. Please retry in a few seconds.", code: "PDF_QUEUE_FULL" },
-        { status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } }
+        { status: 503, headers: { "Retry-After": "3", "Cache-Control": "no-store" } }
       );
     }
     if (token) deletePdfRenderToken(token);

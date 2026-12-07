@@ -53,9 +53,11 @@ export async function verifyPassword(password: string, storedHash: string | null
   }
 }
 
+const PRO_SKU_NAMES = new Set(["pro", "monthly_pro", "yearly_pro", "pass_30d", "pass_90d"]);
+
 export function normalizePlan(raw: string | null | undefined): "free" | "trial" | "pro" {
   const v = String(raw || "free").trim().toLowerCase();
-  if (v === "pro") return "pro";
+  if (PRO_SKU_NAMES.has(v)) return "pro";
   if (v === "trial") return "trial";
   return "free";
 }
@@ -71,6 +73,7 @@ export function toPublicUser(user: User) {
     hasGoogle: Boolean(user.googleId),
     trialEndsAt: user.trialEndsAt ? user.trialEndsAt.toISOString() : null,
     proUntil: user.proUntil ? user.proUntil.toISOString() : null,
+    entitlementExpiresAt: user.entitlementExpiresAt ? user.entitlementExpiresAt.toISOString() : (user.proUntil ? user.proUntil.toISOString() : null),
     createdAt: user.createdAt.toISOString(),
   };
 }

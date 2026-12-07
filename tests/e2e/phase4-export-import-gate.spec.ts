@@ -160,7 +160,7 @@ test.describe("Phase 4 Gate (Server Vector PDF, DOCX RTL/Photo/CustomLabels, 8-T
       });
       expect(freePdfRes.status()).toBe(200);
       expect(freePdfRes.headers()["content-type"]).toContain("application/pdf");
-      expect(freePdfRes.headers()["x-farnavi-pdf-branding"]).toBe("free");
+      expect(freePdfRes.headers()["x-farnavi-pdf-branding"]).toBe("clean");
       const freePdfBuf = await freePdfRes.body();
       expect(freePdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
       expect(freePdfBuf.length).toBeGreaterThan(15_000);
@@ -170,7 +170,7 @@ test.describe("Phase 4 Gate (Server Vector PDF, DOCX RTL/Photo/CustomLabels, 8-T
         data: { seriesId: "2", mode: "resume", pageSize: "A4", content },
       });
       expect(blockedPdf.status()).toBe(403);
-      expect((await blockedPdf.json()).code).toBe("PRO_REQUIRED");
+      expect((await blockedPdf.json()).code).toBe("PAYWALL_FEATURE_LOCKED");
 
       // 1c. Invalid snapshot token must 404
       expect(

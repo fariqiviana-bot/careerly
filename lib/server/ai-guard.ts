@@ -3,15 +3,70 @@ import type { User } from "@prisma/client";
 import type { FeatureId } from "@/lib/billing";
 import { prisma } from "@/lib/server/prisma";
 import { withKeyLock } from "@/lib/server/concurrency";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { AI_WORDS, requireEntitlement } from "@/lib/server/entitlements";
+import { enforceRateLimit, getClientIp } from "@/lib/server/rate-limit";
+import {
+  AI_WORDS,
+  ENTITLEMENT_POLICY,
+  assertFeature,
+  assertLimit,
+  buildPaywallResponse,
+  getUserEntitlementOverrides,
+  getUserEntitlements,
+  getUserLimits,
+} from "@/lib/server/entitlements";
 
 const AI_QUOTA_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
 const AI_DAILY_REQUEST_LIMIT: Record<"free" | "trial" | "pro", number> = {
-  free: 0,
+  free: 12,
   trial: 40,
   pro: 250,
 };
+
+export type FreeCreditKind = "aiRewrite" | "semanticAudit" | "visionImport";
+
+const FREE_CREDIT_META: Record<
+  FreeCreditKind,
+  {
+    field: "freeAiRewritesUsed" | "freeSemanticAuditsUsed" | "freeVisionImportsUsed";
+    limitKey: "freeAiRewrites" | "freeSemanticAudits" | "freeVisionImports";
+    label: string;
+    ipScope: string;
+  }
+> = {
+  aiRewrite: {
+    field: "freeAiRewritesUsed",
+    limitKey: "freeAiRewrites",
+    label: "free AI bullet/summary rewrites",
+    ipScope: "ai:free:ip-daily",
+  },
+  semanticAudit: {
+    field: "freeSemanticAuditsUsed",
+    limitKey: "freeSemanticAudits",
+    label: "free semantic job-description audit",
+    ipScope: "ai:free:ip-daily",
+  },
+  visionImport: {
+    field: "freeVisionImportsUsed",
+    limitKey: "freeVisionImports",
+    label: "free Vision resume imports",
+    ipScope: "vision:free:ip-daily",
+  },
+};
+
+function getFreeIpDailyLimit(kind: FreeCreditKind): number {
+  const raw =
+    kind === "visionImport"
+      ? process.env.FREE_VISION_DAILY_IP_LIMIT
+      : process.env.FREE_AI_DAILY_IP_LIMIT;
+  const fallback =
+    kind === "visionImport"
+      ? ENTITLEMENT_POLICY.free.visionDailyIpLimit
+      : ENTITLEMENT_POLICY.free.aiDailyIpLimit;
+  const n = Number(raw || fallback);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
 
 const PROMPT_INJECTION_PATTERNS: RegExp[] = [
   /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions?|prompts?|rules?)/i,
@@ -47,39 +102,216 @@ export function countWords(text: unknown): number {
   return s.split(/\s+/).filter(Boolean).length;
 }
 
+/**
+ * Reconciles Pro/Trial reserved monthly AI words with actual generated words inside a key lock.
+ * Safe to invoke inside a `finally` block after streaming completes or aborts.
+ */
+export async function reconcileAiWordUsage(params: {
+  userId: string;
+  reservedWords: number;
+  actualWords: number;
+}): Promise<number> {
+  const reserved = Math.max(0, Math.round(params.reservedWords));
+  const actual = Math.max(0, Math.min(20_000, Math.round(params.actualWords)));
+  const delta = actual - reserved;
+  if (delta === 0) return actual;
+
+  return withKeyLock(`ai-quota:${params.userId}`, async () => {
+    const row = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { aiWordsUsed: true },
+    });
+    if (!row) return 0;
+    const nextUsed = Math.max(0, (row.aiWordsUsed ?? 0) + delta);
+    await prisma.user.update({
+      where: { id: params.userId },
+      data: { aiWordsUsed: nextUsed },
+    });
+    return nextUsed;
+  });
+}
+
+/**
+ * Refunds a Free one-time credit STRICTLY when an upstream failure occurs BEFORE the first token
+ * is emitted AND the user did NOT manually abort/cancel the request.
+ */
+export async function refundFreeCreditIfEligible(params: {
+  userId: string;
+  kind: FreeCreditKind;
+  upstreamError: boolean;
+  emittedAnyToken: boolean;
+  aborted: boolean;
+}): Promise<boolean> {
+  if (!params.upstreamError || params.emittedAnyToken || params.aborted) {
+    return false;
+  }
+
+  const meta = FREE_CREDIT_META[params.kind];
+  return withKeyLock(`free-credit:${params.userId}`, async () => {
+    const res = await prisma.user.updateMany({
+      where: {
+        id: params.userId,
+        [meta.field]: { gt: 0 },
+      },
+      data: {
+        [meta.field]: { decrement: 1 },
+      },
+    });
+    return res.count > 0;
+  });
+}
+
+/**
+ * Atomic Free one-time credit deduction with per-IP daily anti-farming protection.
+ * Completely decoupled from Pro monthly word quota.
+ */
+export async function consumeFreeCredit(params: {
+  req: Request;
+  user: User;
+  kind: FreeCreditKind;
+}): Promise<
+  | {
+      ok: true;
+      used: number;
+      limit: number;
+      remaining: number;
+      refund: (ctx: { upstreamError: boolean; emittedAnyToken: boolean; aborted: boolean }) => Promise<boolean>;
+    }
+  | { ok: false; response: NextResponse }
+> {
+  const { req, user, kind } = params;
+  const meta = FREE_CREDIT_META[kind];
+
+  // Optional verified-email gate for Free Vision imports (controlled by policy flag / override)
+  if (kind === "visionImport") {
+    const overrides = getUserEntitlementOverrides(user);
+    const requireVerified =
+      typeof overrides.requireVerifiedEmailForFreeVision === "boolean"
+        ? overrides.requireVerifiedEmailForFreeVision
+        : ENTITLEMENT_POLICY.requireVerifiedEmailForFreeVision;
+    if (requireVerified && !user.emailVerifiedAt) {
+      return {
+        ok: false,
+        response: buildPaywallResponse({
+          code: "PAYWALL_FEATURE_LOCKED",
+          feature: "visionImport",
+          reason: "Please verify your email address before using free Vision resume imports.",
+          extra: { emailVerificationRequired: true },
+        }),
+      };
+    }
+  }
+
+  // Anti-farming strict per-IP daily rate limit for Free AI/Vision usage
+  const ip = getClientIp(req);
+  const ipLimit = getFreeIpDailyLimit(kind);
+  const ipRl = await enforceRateLimit(req, {
+    scope: meta.ipScope,
+    limit: ipLimit,
+    windowMs: ONE_DAY_MS,
+    keySuffix: ip,
+  });
+  if (!ipRl.ok) return ipRl;
+
+  const limits = getUserLimits(user);
+  const limit = limits[meta.limitKey];
+
+  const outcome = await withKeyLock(`free-credit:${user.id}`, async () => {
+    const claimed = await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        [meta.field]: { lt: limit },
+      },
+      data: {
+        [meta.field]: { increment: 1 },
+      },
+    });
+
+    const latest = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        freeAiRewritesUsed: true,
+        freeSemanticAuditsUsed: true,
+        freeVisionImportsUsed: true,
+      },
+    });
+    const used = latest?.[meta.field] ?? limit;
+
+    if (claimed.count === 0) {
+      const limRes = assertLimit({
+        current: Math.max(used, limit),
+        limit,
+        limitKey: meta.limitKey,
+        feature: kind,
+        reason: `You have used all ${limit} ${meta.label} included in the Free plan. Upgrade to Pro to continue.`,
+        extra: {
+          tier: "free",
+          plan: "free",
+          canStartTrial: !user.trialStartedAt,
+        },
+      });
+      return {
+        ok: false as const,
+        response: !limRes.ok
+          ? limRes.response
+          : buildPaywallResponse({
+              code: "PAYWALL_LIMIT_REACHED",
+              feature: kind,
+              reason: `You have used all ${limit} ${meta.label} included in the Free plan. Upgrade to Pro to continue.`,
+              extra: { limitKey: meta.limitKey, limit, current: used, tier: "free", plan: "free", canStartTrial: !user.trialStartedAt },
+            }),
+      };
+    }
+
+    return {
+      ok: true as const,
+      used,
+      limit,
+      remaining: Math.max(0, limit - used),
+    };
+  });
+
+  if (!outcome.ok) return outcome;
+
+  return {
+    ok: true,
+    used: outcome.used,
+    limit: outcome.limit,
+    remaining: outcome.remaining,
+    refund: (ctx) =>
+      refundFreeCreditIfEligible({
+        userId: user.id,
+        kind,
+        ...ctx,
+      }),
+  };
+}
+
+export interface GuardAiSuccess {
+  ok: true;
+  tier: "free" | "pro";
+  plan: "free" | "trial" | "pro";
+  quotaMode: "pro_words" | "free_credit";
+  reservedWords: number;
+  remainingWords: number;
+  freeCreditRemaining?: number;
+  reconcile: (actualWords: number) => Promise<void>;
+  refundFreeCredit: (ctx: { upstreamError: boolean; emittedAnyToken: boolean; aborted: boolean }) => Promise<boolean>;
+}
+
 export async function guardAiRequest(params: {
   req: Request;
   user: User;
   feature: Extract<FeatureId, "aiWriting" | "translate" | "jdTargeting">;
   estimatedWords: number;
   untrustedInputs: Array<string | undefined | null>;
-}): Promise<{ ok: true; plan: "free" | "trial" | "pro"; remainingWords: number } | { ok: false; response: NextResponse }> {
-  const { req, user, feature, estimatedWords, untrustedInputs } = params;
+  freeCreditKind?: FreeCreditKind;
+}): Promise<GuardAiSuccess | { ok: false; response: NextResponse }> {
+  const { req, user, feature, estimatedWords, untrustedInputs, freeCreditKind } = params;
 
-  // 1. Server-side Paywall check
-  const entCheck = requireEntitlement(user, feature);
-  if (!entCheck.ok) return entCheck;
-  const plan = entCheck.entitlements.plan;
+  const ent = getUserEntitlements(user);
 
-  // 2. Burst rate limit (per minute) + daily request cap
-  const burstRl = await enforceRateLimit(req, {
-    scope: "ai:burst",
-    limit: 20,
-    windowMs: 60_000,
-    keySuffix: user.id,
-  });
-  if (!burstRl.ok) return burstRl;
-
-  const dailyLimit = AI_DAILY_REQUEST_LIMIT[plan];
-  const dailyRl = await enforceRateLimit(req, {
-    scope: "ai:daily",
-    limit: Math.max(1, dailyLimit),
-    windowMs: 24 * 60 * 60 * 1000,
-    keySuffix: user.id,
-  });
-  if (!dailyRl.ok) return dailyRl;
-
-  // 3. Prompt injection screening
+  // 1. Prompt injection screening BEFORE consuming any quota or credit
   if (detectPromptInjection(untrustedInputs)) {
     return {
       ok: false,
@@ -93,7 +325,53 @@ export async function guardAiRequest(params: {
     };
   }
 
-  // 4. Atomic monthly AI word quota enforcement (prevents TOCTOU bypass under concurrent bursts)
+  // 2. Burst rate limit (per minute)
+  const burstRl = await enforceRateLimit(req, {
+    scope: "ai:burst",
+    limit: 20,
+    windowMs: 60_000,
+    keySuffix: user.id,
+  });
+  if (!burstRl.ok) return burstRl;
+
+  // 3. Free tier routing: either consume one-time free credit (if route supports it) or 403 PAYWALL_FEATURE_LOCKED
+  if (ent.tier === "free") {
+    if (!freeCreditKind) {
+      const featureCheck = assertFeature(user, feature);
+      if (!featureCheck.ok) return featureCheck;
+    } else {
+      const credit = await consumeFreeCredit({ req, user, kind: freeCreditKind });
+      if (!credit.ok) return credit;
+      return {
+        ok: true,
+        tier: "free",
+        plan: "free",
+        quotaMode: "free_credit",
+        reservedWords: 0,
+        remainingWords: 0,
+        freeCreditRemaining: credit.remaining,
+        reconcile: async () => {
+          // Free one-time credits are never tied to Pro word quota
+        },
+        refundFreeCredit: credit.refund,
+      };
+    }
+  }
+
+  // 4. Pro / Trial tier: verify feature entitlement + daily cap + atomic word reservation
+  const entCheck = assertFeature(user, feature);
+  if (!entCheck.ok) return entCheck;
+  const plan = entCheck.entitlements.plan;
+
+  const dailyLimit = AI_DAILY_REQUEST_LIMIT[plan];
+  const dailyRl = await enforceRateLimit(req, {
+    scope: "ai:daily",
+    limit: Math.max(1, dailyLimit),
+    windowMs: ONE_DAY_MS,
+    keySuffix: user.id,
+  });
+  if (!dailyRl.ok) return dailyRl;
+
   const quota = AI_WORDS[plan];
   const reserve = Math.max(1, Math.min(5000, Math.round(estimatedWords)));
 
@@ -149,9 +427,28 @@ export async function guardAiRequest(params: {
   });
 
   if (!quotaOutcome.ok) return quotaOutcome;
-  return { ok: true, plan, remainingWords: quotaOutcome.remaining };
+
+  let reconciled = false;
+  return {
+    ok: true,
+    tier: "pro",
+    plan,
+    quotaMode: "pro_words",
+    reservedWords: reserve,
+    remainingWords: quotaOutcome.remaining,
+    reconcile: async (actualWords: number) => {
+      if (reconciled) return;
+      reconciled = true;
+      await reconcileAiWordUsage({
+        userId: user.id,
+        reservedWords: reserve,
+        actualWords,
+      });
+    },
+    refundFreeCredit: async () => false,
+  };
 }
 
 export async function recordAiWordUsage(_userId: string, _words: number): Promise<void> {
-  // Quota is atomically reserved upfront inside guardAiRequest() to prevent concurrent TOCTOU bypass.
+  // Quota is atomically reserved upfront inside guardAiRequest() and reconciled via guard.reconcile().
 }
