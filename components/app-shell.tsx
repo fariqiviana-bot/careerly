@@ -17,7 +17,7 @@ import { LayoutDashboard, Files, LayoutTemplate, ScanSearch, Search, SquareKanba
 
 const NAV = [
   { group: "Main", items: [
-    { href: "/", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/documents", label: "Documents", icon: Files },
     { href: "/templates", label: "Templates", icon: LayoutTemplate },
     { href: "/checker", label: "ATS Checker", icon: ScanSearch },
@@ -38,7 +38,7 @@ const NAV = [
     { href: "/help", label: "Help Center", icon: LifeBuoy },
   ]},
 ];
-const TITLES: Record<string, string> = { "/": "Dashboard", "/documents": "Documents", "/templates": "Templates", "/checker": "ATS Checker", "/jobs": "Find Jobs", "/tracker": "Job Tracker", "/auto-apply": "Auto Apply", "/interviews": "Interviews", "/ai": "AI Assistant", "/ai/career-map": "Career Map", "/ai/linkedin": "LinkedIn Coach", "/tools": "Career Tools", "/pricing": "Plans & Pricing", "/settings": "Settings", "/help": "Help Center" };
+const TITLES: Record<string, string> = { "/": "Dashboard", "/dashboard": "Dashboard", "/documents": "Documents", "/templates": "Templates", "/checker": "ATS Checker", "/jobs": "Find Jobs", "/tracker": "Job Tracker", "/auto-apply": "Auto Apply", "/interviews": "Interviews", "/ai": "AI Assistant", "/ai/career-map": "Career Map", "/ai/linkedin": "LinkedIn Coach", "/tools": "Career Tools", "/pricing": "Plans & Pricing", "/settings": "Settings", "/help": "Help Center" };
 
 function NavLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const path = usePathname();
@@ -110,7 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Desktop sidebar */}
         <aside className={cn("sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-sidebar transition-all md:flex", collapsed ? "w-[76px]" : "w-[264px]")}>
           <div className="flex items-center justify-between px-4 pt-4">
-            <Link href="/" className="focus:outline-none">
+            <Link href="/dashboard" className="focus:outline-none">
               <FarnaviLogo collapsed={collapsed} size="md" />
             </Link>
             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setCollapsed(!collapsed)} aria-label="Toggle sidebar">
@@ -180,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Mobile bottom nav */}
         <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur md:hidden">
-          {[{ href: "/", label: "Home", icon: Home }, { href: "/documents", label: "Docs", icon: Files }, { href: "/jobs", label: "Jobs", icon: Search }, { href: "/tracker", label: "Tracker", icon: SquareKanban }].map((it) => (
+          {[{ href: "/dashboard", label: "Home", icon: Home }, { href: "/documents", label: "Docs", icon: Files }, { href: "/jobs", label: "Jobs", icon: Search }, { href: "/tracker", label: "Tracker", icon: SquareKanban }].map((it) => (
             <Link key={it.href} href={it.href} className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px]", path === it.href ? "text-primary" : "text-muted-foreground")}>
               <it.icon className="h-5 w-5" />{it.label}
             </Link>

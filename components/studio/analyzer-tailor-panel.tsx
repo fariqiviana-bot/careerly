@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useStore, type Doc } from "@/lib/store";
 import { getBullets } from "@/components/render/series-all";
@@ -17,8 +17,14 @@ import {
   apiGenerateBullets,
   apiGenerateCoverLetter,
   apiTailorResume,
+  type TailorCriticalGap,
   type TailorProposal,
+  type TransferableSkillItem,
 } from "@/lib/api/ai-client";
+import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
+import { FarnaviPaywallModal } from "@/components/ds/primitives";
+import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
+import { SemanticMatchCard } from "@/components/studio/semantic-match-card";
 import { apiCreateVersion } from "@/lib/api/documents-client";
 import type {
   AnalysisCheckItem,
@@ -45,6 +51,8 @@ import {
   Briefcase,
   Mail,
   Wand2,
+  Link2,
+  Square,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -65,8 +73,9 @@ export function AnalyzerTailorPanel({
   onRequestUpgrade?: (reason: string) => void;
   onJumpToSection: (sec: string) => void;
 }) {
-  const { updateDoc, jobs, user } = useStore();
-  const canUseJdTargeting = String(user?.plan || "free").toLowerCase() !== "free";
+  const { authenticated, updateDoc, jobs } = useStore();
+  const { entitlements, refresh: refreshEntitlements } = useEntitlements(authenticated);
+  const canUseJdTargeting = entitlements ? Boolean(entitlements.can?.jdTargeting) : false;
   const c = doc.content;
   const sId = String(doc.series || doc.template || "11");
 
@@ -84,10 +93,17 @@ export function AnalyzerTailorPanel({
   const [useCustomJd, setUseCustomJd] = useState(Boolean(doc.tailoredJd));
   const [tailorLevel, setTailorLevel] = useState<"conservative" | "balanced" | "turbo">("balanced");
 
+  const tailorAbortRef = useRef<AbortController | null>(null);
+  const coverAbortRef = useRef<AbortController | null>(null);
   const [tailorBusy, setTailorBusy] = useState(false);
+  const [tailorStage, setTailorStage] = useState<string>("");
   const [proposals, setProposals] = useState<TailorProposal[]>([]);
+  const [criticalGaps, setCriticalGaps] = useState<TailorCriticalGap[]>([]);
   const [proposalMeta, setProposalMeta] = useState<{ before: number; after: number; mode: string } | null>(null);
   const [decidedIds, setDecidedIds] = useState<Record<string, "accepted" | "rejected">>({});
+  const [clipperOpen, setClipperOpen] = useState(false);
+  const [paywallInfo, setPaywallInfo] = useState<PaywallErrorInfo | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
 
   // Keyword -> AI Bullet Writer state
   const [bulletKeyword, setBulletKeyword] = useState<string | null>(null);
@@ -97,6 +113,14 @@ export function AnalyzerTailorPanel({
 
   // AI Cover Letter state
   const [coverBusy, setCoverBusy] = useState(false);
+  const [coverStage, setCoverStage] = useState<string>("");
+
+  useEffect(() => {
+    return () => {
+      tailorAbortRef.current?.abort();
+      coverAbortRef.current?.abort();
+    };
+  }, []);
 
   const activeJob = useMemo(() => {
     if (useCustomJd && (customTitle.trim() || customJd.trim())) {
@@ -207,8 +231,14 @@ export function AnalyzerTailorPanel({
         count: 3,
       });
       setGeneratedBullets(res.bullets);
+      refreshEntitlements();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to write bullet");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Failed to write bullet");
+      }
     } finally {
       setBulletBusy(false);
     }
@@ -235,38 +265,112 @@ export function AnalyzerTailorPanel({
     toast.success(`Inserted bullet into "${list[idx].role || "Experience"}"`);
   };
 
+  const stopTailorStream = () => {
+    tailorAbortRef.current?.abort();
+    tailorAbortRef.current = null;
+  };
+
+  const stopCoverStream = () => {
+    coverAbortRef.current?.abort();
+    coverAbortRef.current = null;
+  };
+
+  const handleApplyClippedJob = (payload: ClippedJobPayload) => {
+    setCustomTitle(payload.job.title || "");
+    setCustomCompany(payload.job.company || "");
+    setCustomJd(payload.rawText);
+    setUseCustomJd(true);
+    updateDoc(doc.id, {
+      tailoredJobTitle: payload.job.title || doc.tailoredJobTitle,
+      tailoredCompany: payload.job.company || doc.tailoredCompany,
+      tailoredJd: payload.rawText,
+    });
+    toast.success(`Loaded "${payload.job.title || "Job posting"}" into Tailor`);
+  };
+
+  const handleApplyTransferableSkill = (item: TransferableSkillItem) => {
+    apiCreateVersion(doc.id, `Auto-Backup before semantic rewrite (${activeJob.title})`, "pre-tailor").catch(() => {});
+    const next: any = JSON.parse(JSON.stringify(c));
+    if (item.sourceItemId === "summary") {
+      next.summary = item.suggestedRewrite;
+    } else if (item.sourceItemId === "role") {
+      next.role = item.suggestedRewrite;
+    } else if (item.sourceItemId === "skills") {
+      const merged = Array.from(new Set([...(next.skills || []), item.jdRequirement]));
+      next.skills = merged;
+      next.areasOfExpertise = merged;
+    } else {
+      let matched = false;
+      next.experience = (next.experience || []).map((e: any) => {
+        if (e.id !== item.sourceItemId) return e;
+        matched = true;
+        const bl = getBullets(e);
+        const nextBullets = [...bl, item.suggestedRewrite];
+        return { ...e, bullets: nextBullets, description: nextBullets.map((b: string) => `\u2022 ${b}`).join("\n") };
+      });
+      if (!matched) {
+        next.summary = next.summary ? `${next.summary} ${item.suggestedRewrite}` : item.suggestedRewrite;
+      }
+    }
+    updateDoc(doc.id, { content: next });
+    toast.success(`Applied transferable rewrite for "${item.jdRequirement}"`);
+  };
+
   const handleGenerateTailorDiff = async () => {
     if (!activeJob.summary || activeJob.summary.trim().length < 10) {
       toast.error("Please select a job or paste a job description first.");
       return;
     }
+    tailorAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    tailorAbortRef.current = ctrl;
     setTailorBusy(true);
+    setTailorStage("Analyzing job requirements...");
     setProposals([]);
+    setCriticalGaps([]);
     setDecidedIds({});
     try {
-      const res = await apiTailorResume({
-        content: c,
-        seriesId: sId,
-        jobTitle: activeJob.title,
-        company: activeJob.company,
-        jobDescription: activeJob.summary,
-        level: tailorLevel,
-      });
-      setProposals(res.proposals);
+      const res = await apiTailorResume(
+        {
+          content: c,
+          seriesId: sId,
+          jobTitle: activeJob.title,
+          company: activeJob.company,
+          jobDescription: activeJob.summary,
+          level: tailorLevel,
+        },
+        {
+          signal: ctrl.signal,
+          onStatus: (st) => { if (st.message) setTailorStage(st.message); },
+          onDelta: (d) => { if (d.stage) setTailorStage(d.stage); },
+        }
+      );
+      setProposals(res.proposals || []);
+      setCriticalGaps(res.criticalGaps || []);
       setProposalMeta({
         before: res.beforeMatch,
         after: res.estimatedAfterMatch,
         mode: res.mode === "ai" ? `${res.provider.toUpperCase()} AI` : "Smart Local",
       });
-      if (res.proposals.length === 0) {
+      refreshEntitlements();
+      if ((res.proposals || []).length === 0) {
         toast.info("Your resume is already tightly aligned with this role.");
       } else {
         toast.success(`Generated ${res.proposals.length} tailored diff suggestion(s)`);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Failed to generate tailoring diff");
+      if (err?.name === "AbortError") {
+        toast.info("Tailoring canceled.");
+      } else if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Failed to generate tailoring diff");
+      }
     } finally {
+      tailorAbortRef.current = null;
       setTailorBusy(false);
+      setTailorStage("");
     }
   };
 
@@ -359,15 +463,26 @@ export function AnalyzerTailorPanel({
   };
 
   const handleGenerateCoverLetter = async () => {
+    coverAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    coverAbortRef.current = ctrl;
     setCoverBusy(true);
+    setCoverStage("Drafting tailored cover letter...");
     try {
-      const res = await apiGenerateCoverLetter({
-        content: c,
-        jobTitle: activeJob.title,
-        company: activeJob.company,
-        jobDescription: activeJob.summary,
-        tone: "confident",
-      });
+      const res = await apiGenerateCoverLetter(
+        {
+          content: c,
+          jobTitle: activeJob.title,
+          company: activeJob.company,
+          jobDescription: activeJob.summary,
+          tone: "confident",
+        },
+        {
+          signal: ctrl.signal,
+          onStatus: (st) => { if (st.message) setCoverStage(st.message); },
+          onDelta: (d) => { if (d.stage) setCoverStage(d.stage); },
+        }
+      );
       updateDoc(doc.id, {
         activeTab: "cover",
         content: {
@@ -375,11 +490,21 @@ export function AnalyzerTailorPanel({
           coverLetter: res.coverLetter,
         } as any,
       });
+      refreshEntitlements();
       toast.success(`Tailored Cover Letter generated for ${activeJob.title} — switched to Cover Letter view`);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to generate cover letter");
+      if (err?.name === "AbortError") {
+        toast.info("Cover letter generation canceled.");
+      } else if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Failed to generate cover letter");
+      }
     } finally {
+      coverAbortRef.current = null;
       setCoverBusy(false);
+      setCoverStage("");
     }
   };
 
@@ -633,11 +758,22 @@ export function AnalyzerTailorPanel({
     <div className="space-y-3.5">
       {/* Job Source Selector */}
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-xs">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold text-foreground">
             <Briefcase className="h-4 w-4 text-primary" />
             <span>Target Job Description</span>
           </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="tailor-clip-jd-btn"
+              className="h-7 rounded-full px-2.5 text-[11px]"
+              onClick={() => setClipperOpen(true)}
+            >
+              <Link2 className="mr-1 h-3 w-3" /> Clip / Paste JD
+            </Button>
           <div className="flex gap-1 rounded-full bg-muted p-0.5 text-[11px]">
             <button
               type="button"
@@ -659,6 +795,7 @@ export function AnalyzerTailorPanel({
             >
               Paste Own JD
             </button>
+          </div>
           </div>
         </div>
 
@@ -712,6 +849,16 @@ export function AnalyzerTailorPanel({
           </div>
         )}
       </div>
+
+      {/* Deep Semantic JD Match (1 Free Scan + Grounded Transferable Skills + Critical Gaps) */}
+      <SemanticMatchCard
+        authenticated={authenticated}
+        content={c}
+        jobTitle={activeJob.title}
+        company={activeJob.company}
+        jobDescription={activeJob.summary}
+        onApplyTransferable={handleApplyTransferableSkill}
+      />
 
       {/* Match Score, Hard/Soft Skills & Keyword Bullet Writer */}
       <div className="space-y-3.5 rounded-2xl border border-border bg-card p-4 shadow-xs">
@@ -887,35 +1034,59 @@ export function AnalyzerTailorPanel({
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2">
-            <Button
-              type="button"
-              className="w-full rounded-full text-xs font-semibold"
-              onClick={handleGenerateTailorDiff}
-              disabled={tailorBusy || !jm}
-            >
-              {tailorBusy ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
+            {tailorBusy ? (
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="tailor-stop-btn"
+                className="w-full rounded-full border-[#c9785a]/50 text-xs font-semibold text-[#8f3d22]"
+                onClick={stopTailorStream}
+              >
+                <Square className="mr-1.5 h-3 w-3 fill-current" />
+                Stop Tailoring
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className="w-full rounded-full text-xs font-semibold"
+                onClick={handleGenerateTailorDiff}
+                disabled={!activeJob.summary || activeJob.summary.trim().length < 10}
+              >
                 <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Preview AI Tailor Diff
-            </Button>
+                Preview AI Tailor Diff
+              </Button>
+            )}
 
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full rounded-full text-xs font-semibold"
-              onClick={handleGenerateCoverLetter}
-              disabled={coverBusy}
-            >
-              {coverBusy ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
+            {coverBusy ? (
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="cover-stop-btn"
+                className="w-full rounded-full border-[#c9785a]/50 text-xs font-semibold text-[#8f3d22]"
+                onClick={stopCoverStream}
+              >
+                <Square className="mr-1.5 h-3 w-3 fill-current" />
+                Stop Cover Letter
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full rounded-full text-xs font-semibold"
+                onClick={handleGenerateCoverLetter}
+              >
                 <Mail className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Generate Cover Letter
-            </Button>
+                Generate Cover Letter
+              </Button>
+            )}
           </div>
+
+          {(tailorStage || coverStage) && (
+            <div role="status" className="flex items-center gap-2 rounded-xl border border-sage-line bg-sage-mist/30 px-3 py-2 text-[11px] font-medium text-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
+              <span>{tailorStage || coverStage}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -961,7 +1132,14 @@ export function AnalyzerTailorPanel({
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">{prop.label}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-foreground">{prop.label}</span>
+                      {(prop as any).sourceItemId && (
+                        <Badge variant="outline" className="rounded-full text-[9px]">
+                          source: {(prop as any).sourceItemId}
+                        </Badge>
+                      )}
+                    </div>
                     {decision ? (
                       <Badge
                         variant="outline"
@@ -1011,6 +1189,45 @@ export function AnalyzerTailorPanel({
           </div>
         </div>
       )}
+
+      {/* Critical Gaps returned separately by Honest Tailor (never fabricated) */}
+      {criticalGaps.length > 0 && (
+        <div className="space-y-2 rounded-2xl border border-[#f7d2bc] bg-[#fdf1e8]/75 p-4 text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-[#8f3d22]">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>Critical Gaps — Not Fabricated ({criticalGaps.length})</span>
+          </div>
+          <p className="text-[11px] text-[#7a4a37]">
+            These requirements were not found in your source resume. Farnavi keeps them honest rather than inventing experience.
+          </p>
+          <div className="space-y-1.5">
+            {criticalGaps.map((gap, idx) => {
+              const g: any = gap;
+              const label = g.keyword || g.requirement || g.skill || "Unmatched requirement";
+              const detail = g.reason || g.note || g.explanation || "";
+              return (
+                <div key={`${label}-${idx}`} className="rounded-xl border border-[#f7d2bc] bg-white/85 px-3 py-2 text-[11px]">
+                  <div className="font-semibold text-[#8f3d22]">{label}</div>
+                  {detail && <p className="mt-0.5 text-[#7a4a37]">{detail}</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <JobClipperDrawer
+        open={clipperOpen}
+        onOpenChange={setClipperOpen}
+        onApplyJob={handleApplyClippedJob}
+        primaryActionLabel="Load into Tailor"
+      />
+
+      <FarnaviPaywallModal
+        open={paywallOpen}
+        onOpenChange={setPaywallOpen}
+        paywall={paywallInfo}
+      />
     </div>
   );
 }

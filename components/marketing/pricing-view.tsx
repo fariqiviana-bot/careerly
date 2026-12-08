@@ -1,0 +1,517 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  ArrowRight,
+  Check,
+  CreditCard,
+  Loader2,
+  Minus,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { useStore } from "@/lib/store";
+import { useEntitlements } from "@/lib/api/entitlements-client";
+import { MarketingNavbar } from "@/components/marketing/navbar";
+import { MarketingFooter } from "@/components/marketing/footer";
+import {
+  FarnaviPaywallModal,
+  FarnaviPillButton,
+  FarnaviTag,
+} from "@/components/ds/primitives";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { MagicCard, BorderBeam } from "@/components/magicui";
+
+const COMPARE_ROWS: Array<{
+  feature: string;
+  free: string | boolean;
+  pro: string | boolean;
+}> = [
+  { feature: "Active resumes & cover letters", free: "1 resume + 1 cover letter", pro: "Unlimited" },
+  { feature: "Free templates (Series 11, 12, 14) — clean PDF", free: true, pro: true },
+  { feature: "Pro templates (Series 2, 3, 4, 22, 24) in Editor", free: "Open preview", pro: "Full export & share" },
+  { feature: "Watermark-free Vector PDF export", free: "On 3 Free series", pro: "All 8 locked series" },
+  { feature: "True 1:1 MS Word (.docx) — Visual & ATS modes", free: false, pro: true },
+  { feature: "Complete ZIP bundle export (Resume + Cover + Refs)", free: false, pro: true },
+  { feature: "Rule-based ATS analyzer & skill synonyms", free: "Unlimited & instant", pro: "Unlimited & instant" },
+  { feature: "Smart Import (PDF / DOCX / TXT)", free: "Unlimited text + 2 Vision", pro: "Unlimited text + 20 Vision/mo" },
+  { feature: "AI Bullet & Summary rewrites (Before/After diff)", free: "5 free credits", pro: "20,000 AI words/cycle" },
+  { feature: "Semantic JD Match scan", free: "1 free scan", pro: "Full access" },
+  { feature: "Streaming AI Tailor, Cover Letter & Copilot", free: false, pro: true },
+  { feature: "Version history restore & public share links", free: false, pro: true },
+];
+
+const PRICING_FAQS = [
+  {
+    q: "What happens when a 30-Day or 90-Day Job Hunt Pass expires?",
+    a: "Your Pass expires cleanly with zero auto-renewal and zero extra charges. Every document you created remains editable (grandfathered), and you can continue exporting clean PDFs on the 3 Free series anytime.",
+  },
+  {
+    q: "How is Monthly Pro different from a Job Hunt Pass?",
+    a: "Both unlock the exact same Pro features, all 8 templates, 1:1 MS Word (.docx) export, ZIP bundles, and full AI quotas. Choose Monthly Pro ($12/mo, 1-click cancel) if you want ongoing flexibility, or a 30-Day ($15) / 90-Day ($39) Pass if you want a single one-time payment with zero recurring billing.",
+  },
+  {
+    q: "Does Farnavi put a watermark on Free PDF downloads?",
+    a: "No. All 3 Free series (Series 11 Ivy League, Series 12 Single Column, and Series 14 Minimal) export clean, print-ready Vector PDFs with zero watermark.",
+  },
+  {
+    q: "Can I request a refund if Farnavi is not the right fit?",
+    a: "Yes. We offer a transparent 14-day refund policy. See our full Refund Policy page for exact eligibility and how to request a refund.",
+  },
+];
+
+export function PricingView() {
+  const router = useRouter();
+  const { authenticated } = useStore();
+  const { entitlements } = useEntitlements(authenticated);
+
+  const [busyPlan, setBusyPlan] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedPlanLabel, setSelectedPlanLabel] = useState<string | null>(null);
+
+  const isPro = entitlements?.tier === "pro";
+  const currentSku = entitlements?.sku || (isPro ? "pro" : "free");
+
+  const openPendingModal = (label: string) => {
+    setSelectedPlanLabel(label);
+    setModalOpen(true);
+  };
+
+  const handleMonthlyCheckout = async () => {
+    if (!authenticated) {
+      router.push("/login?mode=register");
+      return;
+    }
+    setBusyPlan("monthly");
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ interval: "monthly" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.url) {
+        window.location.assign(data.url);
+        return;
+      }
+      if (res.status === 503 || data?.code === "BILLING_NOT_CONFIGURED") {
+        openPendingModal("Monthly Pro ($12/mo)");
+        return;
+      }
+      toast.error(data?.error || "Could not start checkout right now.");
+    } catch {
+      openPendingModal("Monthly Pro ($12/mo)");
+    } finally {
+      setBusyPlan(null);
+    }
+  };
+
+  const handlePassSelect = (label: string) => {
+    if (!authenticated) {
+      router.push("/login?mode=register");
+      return;
+    }
+    openPendingModal(label);
+  };
+
+  const handleOpenPortal = async () => {
+    setBusyPlan("portal");
+    try {
+      const res = await fetch("/api/billing/portal", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.url) {
+        window.location.assign(data.url);
+        return;
+      }
+      toast.info(data?.error || "Billing portal will appear here once your MoR payment is active.");
+    } catch {
+      toast.error("Could not reach billing portal.");
+    } finally {
+      setBusyPlan(null);
+    }
+  };
+
+  return (
+    <div className="min-h-screen">
+      <MarketingNavbar variant="page" />
+
+      <main className="mx-auto max-w-[1220px] px-5 pt-12 pb-10 sm:pt-16">
+        {/* Editorial Header */}
+        <div className="mx-auto max-w-3xl text-center">
+          <FarnaviTag tone="sage">Transparent pricing · No dark patterns</FarnaviTag>
+          <h1 className="mt-5 fnv-serif text-4xl sm:text-6xl font-light leading-[1.03] tracking-[-0.025em]">
+            Pay once for your search. <em className="text-[var(--fnv-forest)]">Never</em> get
+            trapped in renewals.
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-[16px] sm:text-[18px] leading-[1.55] text-[var(--fnv-ink2)]">
+            One-time payment. Zero auto-renewal. No surprise charges. Start free with clean
+            watermark-free PDFs and upgrade only when you want MS Word parity, all 8 series, or
+            full AI tailoring.
+          </p>
+
+          {/* Live Entitlements Strip when signed in */}
+          {authenticated && entitlements && (
+            <div className="fnv-glass2 mx-auto mt-6 inline-flex flex-wrap items-center justify-center gap-3 rounded-full px-5 py-2.5 text-xs sm:text-sm text-[var(--fnv-ink2)]">
+              <span className="font-semibold text-[var(--fnv-forest)]">
+                Current plan: {isPro ? `Pro (${currentSku})` : "Free"}
+              </span>
+              {!isPro && (
+                <>
+                  <span className="text-[var(--fnv-hairline)]">|</span>
+                  <span>
+                    AI rewrites left:{" "}
+                    <b className="text-[var(--fnv-ink)]">
+                      {entitlements.freeCredits.aiRewrites.remaining}/
+                      {entitlements.freeCredits.aiRewrites.limit}
+                    </b>
+                  </span>
+                  <span className="text-[var(--fnv-hairline)]">|</span>
+                  <span>
+                    JD scan left:{" "}
+                    <b className="text-[var(--fnv-ink)]">
+                      {entitlements.freeCredits.semanticAudits.remaining}/
+                      {entitlements.freeCredits.semanticAudits.limit}
+                    </b>
+                  </span>
+                  <span className="text-[var(--fnv-hairline)]">|</span>
+                  <span>
+                    Vision imports left:{" "}
+                    <b className="text-[var(--fnv-ink)]">
+                      {entitlements.freeCredits.visionImports.remaining}/
+                      {entitlements.freeCredits.visionImports.limit}
+                    </b>
+                  </span>
+                </>
+              )}
+              {isPro && (
+                <button
+                  type="button"
+                  disabled={busyPlan === "portal"}
+                  onClick={handleOpenPortal}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fnv-sage100)] px-3 py-1 text-xs font-semibold text-[var(--fnv-forest)] hover:bg-[var(--fnv-sage200)] cursor-pointer"
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  Manage billing
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 4-Tier Pricing Grid */}
+        <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+          {/* 1. Free */}
+          <MagicCard className="fnv-glass2 flex flex-col justify-between rounded-[26px] border-white/80 p-6">
+            <div>
+              <div className="flex items-center justify-between">
+                <h2 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">Free</h2>
+                {authenticated && !isPro && <FarnaviTag tone="paper">Current</FarnaviTag>}
+              </div>
+              <div className="mt-3 fnv-serif text-[52px] font-light leading-none">$0</div>
+              <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
+                Forever free · Clean PDF without watermark
+              </p>
+              <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>1 active resume + 1 active cover letter</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Clean PDF on Series 11, 12 &amp; 14</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Preview all 8 series live in Studio</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Unlimited rule-based ATS check &amp; synonyms</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Unlimited text import + 2 Vision credits</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>5 AI rewrites + 1 semantic JD scan</span>
+                </li>
+              </ul>
+            </div>
+            <FarnaviPillButton
+              href={authenticated ? "/documents" : "/login?mode=register"}
+              variant="ghost"
+              size="sm"
+              className="mt-7 w-full"
+            >
+              {authenticated ? "Open workspace" : "Start free"}
+            </FarnaviPillButton>
+          </MagicCard>
+
+          {/* 2. Monthly Pro */}
+          <MagicCard className="fnv-glass2 flex flex-col justify-between rounded-[26px] border-white/80 p-6">
+            <div>
+              <h2 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">Monthly Pro</h2>
+              <div className="mt-3 fnv-serif text-[52px] font-light leading-none">
+                $12<span className="fnv-sans text-sm text-[var(--fnv-ink3)]">/month</span>
+              </div>
+              <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
+                Billed monthly · 1-click cancel anytime
+              </p>
+              <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Unlimited resumes &amp; cover letters</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>All 8 locked series unlocked for export &amp; share</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>True 1:1 MS Word (.docx) + ZIP bundle export</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Streaming AI Tailor, Copilot &amp; Cover Letters</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>20 Vision PDF imports / month + Version restore</span>
+                </li>
+              </ul>
+            </div>
+            <FarnaviPillButton
+              variant="outline"
+              size="sm"
+              disabled={busyPlan !== null || isPro}
+              onClick={handleMonthlyCheckout}
+              className="mt-7 w-full"
+            >
+              {busyPlan === "monthly" ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Opening...
+                </>
+              ) : isPro ? (
+                "Active on your account"
+              ) : (
+                "Choose Monthly Pro"
+              )}
+            </FarnaviPillButton>
+          </MagicCard>
+
+          {/* 3. 30-Day Job Hunt Pass */}
+          <MagicCard className="fnv-glass2 flex flex-col justify-between rounded-[26px] border-white/80 p-6">
+            <div>
+              <h2 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">
+                30-Day Job Hunt Pass
+              </h2>
+              <div className="mt-3 fnv-serif text-[52px] font-light leading-none">
+                $15<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> one-time</span>
+              </div>
+              <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
+                30 days full Pro · Zero auto-renewal
+              </p>
+              <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Every Pro feature for a focused 30-day sprint</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>True 1:1 MS Word (.docx) + Vector PDF + ZIP</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>All 8 locked series &amp; honest AI tailoring</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Single payment — never renews automatically</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
+                  <span>Keep editing existing docs after expiry</span>
+                </li>
+              </ul>
+            </div>
+            <FarnaviPillButton
+              variant="outline"
+              size="sm"
+              disabled={busyPlan !== null || isPro}
+              onClick={() => handlePassSelect("30-Day Job Hunt Pass ($15 one-time)")}
+              className="mt-7 w-full"
+            >
+              {isPro ? "Active on your account" : "Get 30-Day Pass"}
+            </FarnaviPillButton>
+          </MagicCard>
+
+          {/* 4. 90-Day Job Hunt Pass (Recommended) */}
+          <div className="fnv-pro-card relative flex flex-col justify-between overflow-hidden rounded-[26px] p-6">
+            <BorderBeam />
+            <div className="relative z-10">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fnv-forest)] px-3 py-1 text-[10.5px] font-semibold text-[#F8F4EC]">
+                <Sparkles className="h-3 w-3" /> Best Value · Zero Auto-Renew
+              </span>
+              <h2 className="mt-3 fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">
+                90-Day Job Hunt Pass
+              </h2>
+              <div className="mt-3 fnv-serif text-[52px] font-light leading-none">
+                $39<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> one-time</span>
+              </div>
+              <p className="mt-2 text-xs text-[var(--fnv-ink2)]">
+                Full 3-month search · Zero auto-renewal
+              </p>
+              <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink)]">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
+                  <span>90 full days of Pro — $13/mo equivalent</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
+                  <span>All 8 locked series + 1:1 MS Word (.docx) &amp; ZIP</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
+                  <span>Full AI Tailor, Cover Letters, Semantic JD &amp; Copilot</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
+                  <span>One-time payment — zero surprise renewals</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
+                  <span>Protected by our 14-day refund policy</span>
+                </li>
+              </ul>
+            </div>
+            <FarnaviPillButton
+              size="sm"
+              disabled={busyPlan !== null || isPro}
+              onClick={() => handlePassSelect("90-Day Job Hunt Pass ($39 one-time)")}
+              className="relative z-10 mt-7 w-full"
+            >
+              {isPro ? (
+                "Active on your account"
+              ) : (
+                <>
+                  Get 90-Day Pass <ArrowRight className="h-3.5 w-3.5" />
+                </>
+              )}
+            </FarnaviPillButton>
+          </div>
+        </div>
+
+        {/* Trust strip */}
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm text-[var(--fnv-ink2)]">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-[var(--fnv-sage600)]" />
+            One-time payment on Passes · Zero auto-renewal
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="h-4 w-4 text-[var(--fnv-sage600)]" />
+            1-click cancel on Monthly Pro
+          </span>
+          <Link
+            href="/refund"
+            className="underline underline-offset-4 hover:text-[var(--fnv-forest)]"
+          >
+            Read our 14-day Refund Policy
+          </Link>
+        </div>
+
+        {/* Comparison Table */}
+        <section className="mt-20">
+          <div className="text-center">
+            <div className="fnv-mono text-[var(--fnv-sage600)]">Full comparison</div>
+            <h2 className="mt-3 fnv-serif text-3xl sm:text-5xl font-light">
+              Everything included, <em className="text-[var(--fnv-forest)]">nothing hidden</em>.
+            </h2>
+          </div>
+
+          <div className="fnv-glass2 mt-8 overflow-x-auto rounded-[24px]">
+            <table className="w-full min-w-[600px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--fnv-hairline)]">
+                  <th className="px-6 py-4 font-semibold text-[var(--fnv-ink)]">Feature</th>
+                  <th className="px-6 py-4 text-center font-semibold text-[var(--fnv-ink2)]">
+                    Free ($0)
+                  </th>
+                  <th className="px-6 py-4 text-center font-semibold text-[var(--fnv-forest)]">
+                    Pro &amp; Job Hunt Passes
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARE_ROWS.map((row) => (
+                  <tr
+                    key={row.feature}
+                    className="border-b border-[var(--fnv-hairline)]/70 last:border-0"
+                  >
+                    <td className="px-6 py-3.5 text-[var(--fnv-ink)]">{row.feature}</td>
+                    <td className="px-6 py-3.5 text-center text-[var(--fnv-ink2)]">
+                      {row.free === true ? (
+                        <Check className="mx-auto h-4 w-4 text-[var(--fnv-sage600)]" />
+                      ) : row.free === false ? (
+                        <Minus className="mx-auto h-4 w-4 text-[var(--fnv-ink3)]/60" />
+                      ) : (
+                        <span className="text-xs font-medium">{row.free}</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-3.5 text-center font-medium text-[var(--fnv-forest)]">
+                      {row.pro === true ? (
+                        <Check className="mx-auto h-4 w-4 text-[var(--fnv-forest)]" />
+                      ) : (
+                        <span className="text-xs font-semibold">{row.pro}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Pricing FAQ */}
+        <section className="mx-auto mt-20 max-w-[820px]">
+          <h2 className="text-center fnv-serif text-3xl sm:text-5xl font-light">
+            Billing questions, <em className="text-[var(--fnv-forest)]">answered</em>.
+          </h2>
+          <Accordion type="single" collapsible defaultValue="pfaq-0" className="mt-8">
+            {PRICING_FAQS.map((item, i) => (
+              <AccordionItem
+                key={item.q}
+                value={`pfaq-${i}`}
+                className="border-b border-[var(--fnv-hairline)]"
+              >
+                <AccordionTrigger className="py-5 text-left text-[16px] sm:text-[17px] font-medium text-[var(--fnv-ink)] hover:no-underline hover:text-[var(--fnv-forest)]">
+                  {item.q}
+                </AccordionTrigger>
+                <AccordionContent className="pb-5 text-[15px] leading-[1.6] text-[var(--fnv-ink2)]">
+                  {item.a}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
+      </main>
+
+      <MarketingFooter variant="compact" />
+
+      <FarnaviPaywallModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        mode="checkout_pending"
+        selectedPlanLabel={selectedPlanLabel}
+      />
+    </div>
+  );
+}
