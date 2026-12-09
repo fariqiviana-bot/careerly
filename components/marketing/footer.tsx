@@ -13,57 +13,56 @@ function FooterDock() {
     <div
       className="relative z-10 mx-3 sm:mx-6 rounded-[24px] border border-white/20 px-6 py-8 sm:px-10 sm:py-9 text-[#F3EFE6]"
       style={{
-        background: "linear-gradient(180deg, rgba(34,53,42,0.72), rgba(26,42,33,0.88))",
+        background: "linear-gradient(180deg, rgba(34,53,42,0.54), rgba(34,53,42,0.72))",
         backdropFilter: "blur(16px) saturate(1.3)",
         WebkitBackdropFilter: "blur(16px) saturate(1.3)",
       }}
     >
-      <div className="grid grid-cols-2 gap-8 md:grid-cols-5">
-        <div className="col-span-2 md:col-span-2">
+      <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="col-span-2 md:col-span-1">
           <Link href="/" className="inline-flex items-center gap-2.5">
             <Image
               src="/marketing/mark.webp"
               alt="Farnavi mark"
-              width={28}
-              height={38}
-              className="h-8 w-auto brightness-0 invert opacity-90"
+              width={26}
+              height={35}
+              className="h-[34px] w-auto brightness-0 invert opacity-90"
             />
-            <span className="fnv-serif text-2xl tracking-[0.24em] text-[#F3EFE6]">FARNAVI</span>
+            <span className="fnv-serif text-[26px] tracking-[0.24em] text-[#F3EFE6]">FARNAVI</span>
           </Link>
-          <p className="mt-3.5 max-w-[290px] text-sm leading-relaxed text-[#F3EFE6]/75">
-            Honest AI resumes with true 1:1 MS Word &amp; Vector PDF parity — transparent pricing, zero auto-renewal traps.
+          <p className="mt-3.5 max-w-[280px] text-sm leading-[1.6] text-[#F3EFE6]/78">
+            Honest AI resumes for people building careers across borders.
           </p>
           <p className="mt-4 text-xs text-[#F3EFE6]/55">
-            © {new Date().getFullYear()} Farnavi. All rights reserved.
+            © {new Date().getFullYear()} FARNAVI · All rights reserved.
           </p>
         </div>
 
         <div>
-          <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/60">Product</h6>
+          <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/65">Product</h6>
           <ul className="space-y-2.5 text-sm">
-            <li><Link href="/documents" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Resume builder</Link></li>
-            <li><Link href="/templates" className="text-[#F3EFE6]/90 hover:text-white transition-colors">8 Locked templates</Link></li>
-            <li><Link href="/checker" className="text-[#F3EFE6]/90 hover:text-white transition-colors">ATS checker</Link></li>
-            <li><Link href="/tracker" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Job tracker</Link></li>
+            <li><Link href="/documents" className="text-[#F3EFE6] hover:text-white transition-colors">Resume builder</Link></li>
+            <li><Link href="/checker" className="text-[#F3EFE6] hover:text-white transition-colors">ATS check</Link></li>
+            <li><Link href="/checker" className="text-[#F3EFE6] hover:text-white transition-colors">Tailor to job</Link></li>
+            <li><Link href="/tracker" className="text-[#F3EFE6] hover:text-white transition-colors">Job tracker</Link></li>
           </ul>
         </div>
 
         <div>
-          <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/60">Company</h6>
+          <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/65">Resources</h6>
           <ul className="space-y-2.5 text-sm">
-            <li><Link href="/pricing" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Pricing</Link></li>
-            <li><Link href="/login" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Sign in</Link></li>
-            <li><Link href="/login?mode=register" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Create account</Link></li>
-            <li><Link href="/help" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Help center</Link></li>
+            <li><Link href="/templates" className="text-[#F3EFE6] hover:text-white transition-colors">Templates</Link></li>
+            <li><Link href="/help" className="text-[#F3EFE6] hover:text-white transition-colors">Help center</Link></li>
           </ul>
         </div>
 
         <div>
-          <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/60">Legal</h6>
+          <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/65">Company</h6>
           <ul className="space-y-2.5 text-sm">
-            <li><Link href="/terms" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Terms of Service</Link></li>
-            <li><Link href="/privacy" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Privacy Policy</Link></li>
-            <li><Link href="/refund" className="text-[#F3EFE6]/90 hover:text-white transition-colors">Refund Policy</Link></li>
+            <li><Link href="/pricing" className="text-[#F3EFE6] hover:text-white transition-colors">Pricing</Link></li>
+            <li><Link href="/privacy" className="text-[#F3EFE6] hover:text-white transition-colors">Privacy</Link></li>
+            <li><Link href="/terms" className="text-[#F3EFE6] hover:text-white transition-colors">Terms</Link></li>
+            <li><Link href="/refund" className="text-[#F3EFE6] hover:text-white transition-colors">Refund policy</Link></li>
           </ul>
         </div>
       </div>
@@ -88,7 +87,7 @@ export function MarketingFooter({ variant = "torn" }: { variant?: "torn" | "comp
   return (
     <footer className="px-2.5 pb-3 sm:px-3.5 sm:pb-4">
       <section className="relative mx-auto max-w-[1412px] overflow-hidden rounded-[26px] sm:rounded-[30px] bg-[#F4EEE2] pt-16 pb-5 sm:pt-20 sm:pb-6">
-        {/* Underlying botanical illustration revealed below the torn edge */}
+        {/* Botanical meadow revealed below torn paper */}
         <div className="pointer-events-none absolute inset-0">
           <Image
             src="/marketing/growth.webp"
@@ -106,24 +105,27 @@ export function MarketingFooter({ variant = "torn" }: { variant?: "torn" | "comp
           topStyle={{ background: "linear-gradient(180deg, #F8F4EC 0%, #F1E7DA 100%)" }}
         />
 
-        {/* Editorial CTA above the tear */}
-        <div className="relative z-10 mx-auto max-w-3xl px-5 text-center pb-28 sm:pb-44 md:pb-52">
+        {/* Exact v9 Final CTA */}
+        <div className="relative z-10 mx-auto max-w-4xl px-5 text-center pb-28 sm:pb-44 md:pb-52">
           <div className="fnv-mono text-[var(--fnv-sage600)]">Ready when you are</div>
           <h2 className="mt-4 fnv-serif text-4xl sm:text-6xl md:text-[74px] font-light leading-[1.03] tracking-[-0.025em] text-[var(--fnv-ink)]">
-            Let your next chapter <em className="text-[var(--fnv-forest)]">grow</em>.
+            Your next step can be <em className="text-[var(--fnv-forest)]">a small one</em>.
           </h2>
+          <p className="mx-auto mt-4 max-w-lg text-[16px] sm:text-[19px] leading-[1.55] text-[var(--fnv-ink2)]">
+            Start your resume today. Sage will be there for the next one too.
+          </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
             <FarnaviPillButton href={primaryHref} size="lg">
-              <span>{authenticated ? "Open my workspace" : "Build my resume — free"}</span>
+              <span>{authenticated ? "Open my workspace" : "Build my resume, free"}</span>
               <ArrowRight className="h-4 w-4" />
             </FarnaviPillButton>
-            <FarnaviPillButton href="/#templates" variant="ghost" size="lg">
-              See the 8 templates
+            <FarnaviPillButton href="/checker" variant="ghost" size="lg">
+              Check my resume
             </FarnaviPillButton>
           </div>
         </div>
 
-        {/* Dark frosted footer dock over the botanical illustration */}
+        {/* Lighter translucent sage footer dock */}
         <FooterDock />
       </section>
     </footer>

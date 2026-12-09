@@ -50,11 +50,24 @@ export default function PrivacyPage() {
 
       <h2>3. Subprocessors &amp; AI Processing</h2>
       <p>
-        When you invoke an AI feature (such as Bullet Rewrite, Semantic Match, Tailor, or Vision
-        Import), only the relevant document or job text is transmitted securely to our configured
-        AI inference providers to return your requested output. We do not sell your content or allow
-        unauthorized third-party marketing access.
+        When you explicitly trigger an AI feature (such as Bullet Rewrite, Semantic Match, Honest
+        Tailoring, AI Copilot, or Vision PDF Import), Farnavi routes the request over encrypted
+        HTTPS to our configured AI inference providers using role-specific models —{" "}
+        <strong>Claude Haiku 5.5</strong>, <strong>Gemini 3.8</strong>, and{" "}
+        <strong>GPT-6 Luna</strong> — depending on whether the task is writing, semantic analysis,
+        or visual PDF parsing.
       </p>
+      <ul>
+        <li>
+          <strong>What the AI sees:</strong> Only the specific resume text, job description text,
+          or uploaded PDF pages needed to complete the single action you requested. Account
+          passwords, session tokens, billing records, and unrelated documents are never sent.
+        </li>
+        <li>
+          <strong>No selling or marketing use:</strong> We do not sell your content, share it with
+          recruiters, or permit unauthorized third-party marketing access.
+        </li>
+      </ul>
 
       <h2>4. Retention, Trash &amp; Permanent Erasure (GDPR)</h2>
       <ul>

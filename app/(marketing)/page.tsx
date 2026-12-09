@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { LandingPage } from "@/components/marketing/landing-page";
 
 export const metadata: Metadata = {
-  title: "Farnavi — Honest AI Resume Builder with 1:1 MS Word & Vector PDF Parity",
+  title: "Free AI Resume Builder & ATS Checker | FARNAVI",
   description:
-    "Build ATS-ready resumes across 8 locked template series with true 1:1 MS Word and Vector PDF parity. Transparent pricing with one-time Job Hunt Passes and zero auto-renewal.",
+    "Write your resume, check it with our ATS resume checker, and tailor it to any job post in one click. Farnavi rewords what you've really done. It never makes anything up.",
 };
 
 export default function HomePage() {

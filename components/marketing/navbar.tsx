@@ -4,17 +4,29 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { ArrowRight, Menu, LayoutDashboard } from "lucide-react";
+import { ArrowRight, ChevronDown, LayoutDashboard, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { FarnaviPillButton } from "@/components/ds/primitives";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const LINKS = [
-  { href: "/#templates", label: "Templates" },
-  { href: "/#how-it-works", label: "How it works" },
-  { href: "/checker", label: "ATS Check" },
-  { href: "/pricing", label: "Pricing" },
+const RESUME_BUILDER_ITEMS = [
+  { href: "/documents", label: "Resume Studio", desc: "Write & edit across 8 locked series" },
+  { href: "/documents?tab=cover", label: "Cover Letters", desc: "Matching letter in the same voice" },
+  { href: "/checker", label: "Tailor to a Job", desc: "Side-by-side honest AI suggestions" },
+];
+
+const TOOLS_ITEMS = [
+  { href: "/tracker", label: "Job Tracker", desc: "Every application on one board" },
+  { href: "/jobs", label: "Job Matches", desc: "Roles that fit, with stale-post alerts" },
+  { href: "/interviews", label: "Interview Prep", desc: "STAR practice for roles you applied to" },
+  { href: "/ai", label: "Sage · AI Guide", desc: "Ask what to fix in plain words" },
 ];
 
 export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page" }) {
@@ -28,12 +40,12 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
     <header
       className={cn(
         "z-30 w-full px-3 sm:px-5",
-        isHero ? "absolute top-4 sm:top-5 left-0 right-0" : "sticky top-3 pt-3"
+        isHero ? "absolute top-4 sm:top-[22px] left-0 right-0" : "sticky top-3 pt-3"
       )}
     >
       <nav
         aria-label="Primary navigation"
-        className="fnv-glass mx-auto flex h-14 sm:h-[62px] w-full max-w-[960px] items-center justify-between rounded-full pl-4 pr-2 sm:pl-5 sm:pr-2.5"
+        className="fnv-glass mx-auto flex h-[54px] sm:h-[62px] w-full max-w-[960px] items-center justify-between rounded-full pl-4 pr-2 sm:pl-[22px] sm:pr-[10px]"
       >
         {/* Brand */}
         <Link
@@ -42,50 +54,124 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
         >
           <Image
             src="/marketing/mark.webp"
-            alt="Farnavi botanical mark"
-            width={26}
-            height={35}
+            alt="Farnavi mark"
+            width={24}
+            height={32}
             priority={isHero}
-            className="h-7 w-auto object-contain"
+            className="h-6 sm:h-[30px] w-auto object-contain"
           />
-          <span className="fnv-serif text-[17px] sm:text-[20px] font-normal tracking-[0.22em]">
+          <span className="fnv-serif text-[16px] sm:text-[21px] font-normal tracking-[0.22em] sm:tracking-[0.24em]">
             FARNAVI
           </span>
         </Link>
 
-        {/* Desktop links */}
-        <ul className="hidden items-center gap-7 md:flex">
-          {LINKS.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={cn(
-                    "text-[14.5px] font-medium transition-colors",
-                    active
-                      ? "text-[var(--fnv-forest)] font-semibold"
-                      : "text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)]"
-                  )}
+        {/* Desktop Links — Exact v9 menu */}
+        <ul className="hidden items-center gap-6 lg:gap-[30px] md:flex text-[14.5px] lg:text-[15px] font-medium text-[var(--fnv-ink2)]">
+          <li>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)] transition-colors focus-visible:outline-none cursor-pointer"
                 >
-                  {item.label}
-                </Link>
-              </li>
-            );
-          })}
+                  <span>Resume Builder</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                sideOffset={12}
+                className="w-64 rounded-2xl border border-[#e3dbcc] bg-[#fffdf8]/95 p-1.5 backdrop-blur-md shadow-lg"
+              >
+                {RESUME_BUILDER_ITEMS.map((item) => (
+                  <DropdownMenuItem key={item.href} asChild className="rounded-xl px-3 py-2 cursor-pointer">
+                    <Link href={item.href} className="flex flex-col items-start">
+                      <span className="text-sm font-medium text-[#1d2a22]">{item.label}</span>
+                      <span className="text-xs text-[#7c887f]">{item.desc}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+
+          <li>
+            <Link
+              href="/#templates"
+              className="text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)] transition-colors"
+            >
+              Templates
+            </Link>
+          </li>
+
+          <li>
+            <Link
+              href="/checker"
+              className={cn(
+                "transition-colors",
+                pathname === "/checker"
+                  ? "text-[var(--fnv-forest)] font-semibold"
+                  : "text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)]"
+              )}
+            >
+              ATS Check
+            </Link>
+          </li>
+
+          <li>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)] transition-colors focus-visible:outline-none cursor-pointer"
+                >
+                  <span>Tools</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                sideOffset={12}
+                className="w-64 rounded-2xl border border-[#e3dbcc] bg-[#fffdf8]/95 p-1.5 backdrop-blur-md shadow-lg"
+              >
+                {TOOLS_ITEMS.map((item) => (
+                  <DropdownMenuItem key={item.href} asChild className="rounded-xl px-3 py-2 cursor-pointer">
+                    <Link href={item.href} className="flex flex-col items-start">
+                      <span className="text-sm font-medium text-[#1d2a22]">{item.label}</span>
+                      <span className="text-xs text-[#7c887f]">{item.desc}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+
+          <li>
+            <Link
+              href="/pricing"
+              className={cn(
+                "transition-colors",
+                pathname === "/pricing"
+                  ? "text-[var(--fnv-forest)] font-semibold"
+                  : "text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)]"
+              )}
+            >
+              Pricing
+            </Link>
+          </li>
         </ul>
 
         {/* Right actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-[18px]">
           {authenticated ? (
             <>
               <Link
                 href="/documents"
-                className="hidden sm:inline-flex text-[14px] font-medium text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)] px-2"
+                className="hidden sm:inline-flex text-[14.5px] font-medium text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)]"
               >
                 Documents
               </Link>
-              <FarnaviPillButton href="/dashboard" size="sm" className="h-10 px-4 sm:h-11 sm:px-5">
+              <FarnaviPillButton href="/dashboard" size="sm" className="h-10 sm:h-[44px] px-4 sm:px-5">
                 <LayoutDashboard className="h-3.5 w-3.5" />
                 <span>Dashboard</span>
               </FarnaviPillButton>
@@ -94,14 +180,14 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
             <>
               <Link
                 href="/login"
-                className="hidden sm:inline-flex text-[14.5px] font-medium text-[var(--fnv-ink)] hover:text-[var(--fnv-forest)] px-2 transition-colors"
+                className="hidden sm:inline-flex text-[15px] font-medium text-[var(--fnv-ink)] hover:text-[var(--fnv-forest)] transition-colors"
               >
                 Log in
               </Link>
               <FarnaviPillButton
                 href="/login?mode=register"
                 size="sm"
-                className="h-10 px-4 sm:h-11 sm:px-5 text-[13.5px] sm:text-[14.5px]"
+                className="h-10 sm:h-[44px] px-4 sm:px-5 text-[13.5px] sm:text-[15px]"
               >
                 <span>Start free</span>
               </FarnaviPillButton>
@@ -114,9 +200,9 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
               <button
                 type="button"
                 aria-label="Open menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/80 bg-white/70 text-[var(--fnv-ink)] md:hidden"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/80 bg-white/75 text-[var(--fnv-ink)] md:hidden cursor-pointer"
               >
-                <Menu className="h-4.5 w-4.5" />
+                <Menu className="h-4 w-4" />
               </button>
             </SheetTrigger>
             <SheetContent
@@ -136,38 +222,54 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                 </SheetTitle>
               </SheetHeader>
 
-              <div className="mt-7 flex flex-col gap-1">
-                {LINKS.map((item) => (
+              <div className="mt-6 flex flex-col gap-1">
+                <div className="fnv-mono px-3 pt-2 pb-1 text-[10px] text-[var(--fnv-ink3)]">
+                  Resume Builder
+                </div>
+                {RESUME_BUILDER_ITEMS.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setOpen(false)}
-                    className="rounded-xl px-3 py-2.5 text-[15px] font-medium text-[var(--fnv-ink)] hover:bg-[var(--fnv-sage100)]/70"
+                    className="rounded-xl px-3 py-2 text-[14.5px] font-medium text-[var(--fnv-ink)] hover:bg-[var(--fnv-sage100)]/70"
                   >
                     {item.label}
                   </Link>
                 ))}
-                <div className="my-3 h-px bg-[var(--fnv-hairline)]" />
                 <Link
-                  href="/terms"
+                  href="/#templates"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm text-[var(--fnv-ink2)] hover:bg-[var(--fnv-sage50)]"
+                  className="rounded-xl px-3 py-2 text-[14.5px] font-medium text-[var(--fnv-ink)] hover:bg-[var(--fnv-sage100)]/70"
                 >
-                  Terms of Service
+                  Templates
                 </Link>
                 <Link
-                  href="/privacy"
+                  href="/checker"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm text-[var(--fnv-ink2)] hover:bg-[var(--fnv-sage50)]"
+                  className="rounded-xl px-3 py-2 text-[14.5px] font-medium text-[var(--fnv-ink)] hover:bg-[var(--fnv-sage100)]/70"
                 >
-                  Privacy Policy
+                  ATS Check
                 </Link>
+
+                <div className="fnv-mono px-3 pt-3 pb-1 text-[10px] text-[var(--fnv-ink3)]">
+                  Tools
+                </div>
+                {TOOLS_ITEMS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="rounded-xl px-3 py-2 text-[14px] font-medium text-[var(--fnv-ink2)] hover:bg-[var(--fnv-sage100)]/70"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
                 <Link
-                  href="/refund"
+                  href="/pricing"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm text-[var(--fnv-ink2)] hover:bg-[var(--fnv-sage50)]"
+                  className="rounded-xl px-3 py-2 text-[14.5px] font-medium text-[var(--fnv-ink)] hover:bg-[var(--fnv-sage100)]/70"
                 >
-                  Refund Policy
+                  Pricing
                 </Link>
               </div>
 
@@ -179,7 +281,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                 ) : (
                   <>
                     <FarnaviPillButton href="/login?mode=register" onClick={() => setOpen(false)} className="w-full">
-                      Build my resume — free <ArrowRight className="h-4 w-4" />
+                      Build my resume, free <ArrowRight className="h-4 w-4" />
                     </FarnaviPillButton>
                     <FarnaviPillButton
                       href="/login"

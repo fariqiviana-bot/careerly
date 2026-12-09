@@ -1,7 +1,6 @@
 /* ============================================================================
- * FARNAVI EDITORIAL DESIGN SYSTEM (Phase 9A — Extracted from farnavi-home-v5)
- * Strictly scoped under `.fnv-ds` so ZERO rules bleed into `app/print/[id]`
- * or `components/render/*` (8 locked templates).
+ * FARNAVI EDITORIAL DESIGN SYSTEM (v9 Match — Strictly Scoped under `.fnv-ds`)
+ * ZERO rules bleed into `app/globals.css`, `app/print/[id]`, or `components/render/*`.
  * ========================================================================== */
 
 .fnv-ds {
@@ -30,6 +29,14 @@
   --fnv-mist: #dce6e7;
   --fnv-gold: #c3a266;
   --fnv-hairline: #e3dbcc;
+
+  /* v9 palette tokens */
+  --fnv-saf: #9a7420;
+  --fnv-hea: #5e5490;
+  --fnv-mistblue: #365f79;
+  --fnv-ter: #a9573f;
+  --fnv-aubergine: #2a2540;
+  --fnv-peach: #f2b9a0;
 
   --fnv-font-serif: "Fraunces", Georgia, "Times New Roman", serif;
   --fnv-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -77,19 +84,27 @@
 
 /* Frosted editorial glass surfaces */
 .fnv-ds .fnv-glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.38));
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 30px -12px rgba(40, 60, 45, 0.22);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.34));
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 30px -12px rgba(40, 60, 45, 0.25);
 }
 
 .fnv-ds .fnv-glass2 {
-  background: linear-gradient(180deg, rgba(255, 253, 248, 0.88), rgba(255, 253, 248, 0.64));
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.84), rgba(255, 253, 248, 0.6));
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.84);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 24px 50px -30px rgba(50, 60, 45, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 50px -30px rgba(50, 60, 45, 0.35);
+}
+
+.fnv-ds .fnv-float-glass {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.9), rgba(255, 253, 248, 0.74));
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 30px -12px rgba(40, 60, 45, 0.28);
 }
 
 /* Signature organic forest pill button */
@@ -101,7 +116,7 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -6px 14px rgba(0, 0, 0, 0.18),
-    0 14px 30px -10px rgba(34, 53, 42, 0.52),
+    0 14px 30px -10px rgba(34, 53, 42, 0.55),
     0 0 0 4px rgba(255, 255, 255, 0.35);
   transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
 }
@@ -134,17 +149,30 @@
 
 .fnv-ds .fnv-btn-ghost {
   color: var(--fnv-ink);
-  background: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.52);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 24px -14px rgba(40, 60, 45, 0.24);
   transition: background-color 180ms ease, transform 180ms ease, border-color 180ms ease;
 }
 
 .fnv-ds .fnv-btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 253, 248, 0.88);
+  background: rgba(255, 253, 248, 0.86);
   border-color: var(--fnv-sage200);
+  transform: translateY(-1px);
+}
+
+/* Light pill button inside dark Farnavi Promise band */
+.fnv-ds .fnv-btn-light {
+  color: #29243a;
+  background: #f6f1e7;
+  box-shadow: 0 14px 30px -10px rgba(10, 8, 22, 0.55), 0 0 0 4px rgba(255, 255, 255, 0.2);
+  transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.fnv-ds .fnv-btn-light:hover {
+  background: #ffffff;
   transform: translateY(-1px);
 }
 
@@ -159,23 +187,44 @@
   padding: 0 2px;
 }
 
+/* Soft radial halo behind Step text columns so silk ribbon never impairs legibility */
+.fnv-ds .fnv-step-halo {
+  position: relative;
+  z-index: 2;
+}
+.fnv-ds .fnv-step-halo::before {
+  content: "";
+  position: absolute;
+  inset: -72px -72px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(246, 244, 236, 0.97),
+    rgba(246, 244, 236, 0.9) 65%,
+    rgba(246, 244, 236, 0)
+  );
+  filter: blur(8px);
+  pointer-events: none;
+}
+
 /* Soft watercolor section washes */
 .fnv-ds .fnv-tpls-bg {
   background:
-    radial-gradient(50% 60% at 50% 55%, rgba(201, 215, 194, 0.52), transparent 70%),
+    radial-gradient(50% 60% at 50% 55%, rgba(201, 215, 194, 0.55), transparent 70%),
     linear-gradient(180deg, var(--fnv-ivory), #f1f0e6 50%, var(--fnv-ivory));
 }
 
 .fnv-ds .fnv-s2-bg {
   background:
-    radial-gradient(40% 30% at 92% 18%, rgba(247, 210, 188, 0.52), transparent 70%),
-    radial-gradient(45% 35% at 4% 55%, rgba(201, 215, 194, 0.65), transparent 70%),
+    radial-gradient(40% 30% at 92% 18%, rgba(247, 210, 188, 0.55), transparent 70%),
+    radial-gradient(45% 35% at 4% 55%, rgba(201, 215, 194, 0.7), transparent 70%),
     linear-gradient(180deg, var(--fnv-ivory) 0%, #f2f1e7 30%, #eef1e8 70%, var(--fnv-ivory) 100%);
 }
 
 .fnv-ds .fnv-b4-bg {
   background:
-    radial-gradient(60% 50% at 15% 30%, rgba(201, 215, 194, 0.52), transparent 70%),
+    radial-gradient(60% 50% at 15% 30%, rgba(201, 215, 194, 0.55), transparent 70%),
     radial-gradient(50% 45% at 88% 70%, rgba(247, 210, 188, 0.45), transparent 70%),
     var(--fnv-ivory);
 }
@@ -186,12 +235,37 @@
 
 .fnv-ds .fnv-s6-bg {
   background:
-    radial-gradient(50% 60% at 50% 60%, rgba(224, 232, 218, 0.7), transparent 75%),
+    radial-gradient(50% 60% at 50% 60%, rgba(224, 232, 218, 0.72), transparent 75%),
     var(--fnv-ivory);
 }
 
+/* v9 dark Farnavi Promise band */
+.fnv-ds .fnv-promise-band {
+  background: var(--fnv-aubergine) url("/marketing/fluid/promise.webp") center bottom / cover no-repeat;
+  color: #f3efe6;
+}
+
+/* v9 glossy fluid Bento tiles */
+.fnv-ds .fnv-fluid-tile {
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 50px -30px rgba(50, 60, 45, 0.35);
+}
+.fnv-ds .fnv-tile-tk { background-image: url("/marketing/fluid/tracker.webp"); }
+.fnv-ds .fnv-tile-tm { background-image: url("/marketing/fluid/matches.webp"); }
+.fnv-ds .fnv-tile-ti { background-image: url("/marketing/fluid/interview.webp"); }
+.fnv-ds .fnv-tile-tcl { background-image: url("/marketing/fluid/cover.webp"); }
+.fnv-ds .fnv-tile-sage { background-image: url("/marketing/fluid/sagetile.webp"); }
+
+.fnv-ds .fnv-tile-card-shadow {
+  box-shadow: 0 12px 26px -16px rgba(40, 30, 20, 0.35);
+}
+
+/* v9 Pro / 90-Day highlighted pricing card */
 .fnv-ds .fnv-pro-card {
-  background: linear-gradient(170deg, rgba(255, 253, 248, 0.96), rgba(253, 241, 232, 0.86));
+  background: linear-gradient(170deg, rgba(255, 253, 248, 0.95), rgba(253, 241, 232, 0.86));
   border: 1.5px solid var(--fnv-sage400);
   box-shadow: 0 28px 54px -28px rgba(34, 53, 42, 0.36);
 }
@@ -205,9 +279,15 @@
   background: radial-gradient(circle at 50% 50%, var(--fnv-forest) 0 3px, var(--fnv-sage200) 3.5px);
 }
 
+/* Magnifying glass dark green handle */
+.fnv-ds .fnv-lens-handle {
+  background: linear-gradient(90deg, #22352a, #56705a 45%, #22352a);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fnv-ds .fnv-btn-primary,
-  .fnv-ds .fnv-btn-ghost {
+  .fnv-ds .fnv-btn-ghost,
+  .fnv-ds .fnv-btn-light {
     transition: none;
   }
 }
