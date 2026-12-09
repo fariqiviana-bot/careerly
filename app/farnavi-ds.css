@@ -291,3 +291,47 @@
     transition: none;
   }
 }
+
+/* Dual-layer isolated foliage breeze for /login (static hills underneath, swaying leaves on top) */
+@keyframes fnvLoginLeavesLeft {
+  0%, 100% {
+    transform: rotate(0deg) skewX(0deg) translate3d(0, 0, 0);
+  }
+  32% {
+    transform: rotate(1.75deg) skewX(-0.9deg) translate3d(3px, -1px, 0);
+  }
+  68% {
+    transform: rotate(-1.05deg) skewX(0.55deg) translate3d(-2px, 0.5px, 0);
+  }
+}
+
+@keyframes fnvLoginLeavesRight {
+  0%, 100% {
+    transform: rotate(0deg) skewX(0deg) translate3d(0, 0, 0);
+  }
+  38% {
+    transform: rotate(-1.85deg) skewX(0.95deg) translate3d(-3px, -1px, 0);
+  }
+  74% {
+    transform: rotate(1.1deg) skewX(-0.55deg) translate3d(2px, 0.5px, 0);
+  }
+}
+
+.fnv-ds .fnv-login-leaves-left {
+  transform-origin: 18% 100%;
+  animation: fnvLoginLeavesLeft 8.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fnv-ds .fnv-login-leaves-right {
+  transform-origin: 82% 100%;
+  animation: fnvLoginLeavesRight 10.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fnv-ds .fnv-login-leaves-left,
+  .fnv-ds .fnv-login-leaves-right {
+    animation: none !important;
+  }
+}
