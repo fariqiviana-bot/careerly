@@ -3,16 +3,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Sparkles, Search, Columns3, FileText, CalendarDays, Mail, Clock, CheckCircle2, Bookmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
+import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
 import { FarnaviPillButton } from "@/components/ds/primitives";
@@ -115,9 +110,57 @@ const V9_FAQS = [
   },
 ];
 
+
+const BENTO_MATCH_JOBS: { title: string; meta: string; score?: number; stale?: boolean }[] = [
+  { title: "Senior UX Designer", meta: "Delivery Hero · Berlin", score: 88 },
+  { title: "Product Designer", meta: "Revolut · Remote EU", score: 81 },
+  { title: "UI Designer", meta: "Posted 94 days ago", stale: true },
+  { title: "UX Researcher", meta: "Spotify · Stockholm", score: 84 },
+  { title: "Design Lead", meta: "Klarna · Stockholm", score: 76 },
+  { title: "Product Designer", meta: "Zalando · Berlin", score: 79 },
+  { title: "Service Designer", meta: "Booking.com · Amsterdam", score: 73 },
+];
+
+const BENTO_MATCH_ROWS = [
+  { id: "mq1", offset: 0, dirClass: "" },
+  { id: "mq2", offset: 3, dirClass: "is-rev" },
+  { id: "mq3", offset: 5, dirClass: "is-slow" },
+];
+
+const BENTO_TRACKER_EVENTS = [
+  { kind: "mail", title: "Klarna replied", sub: "Product Designer · invite to chat", time: "2m", bg: "#F6DDD5", fg: "#A9573F" },
+  { kind: "cal", title: "Interview booked", sub: "N26 · Wed 11:00", time: "1h", bg: "#E8E2F4", fg: "#5E5490" },
+  { kind: "clock", title: "Follow up with Booking.com", sub: "No reply after 7 days", time: "Thu", bg: "#F6E7BE", fg: "#9A7420" },
+  { kind: "check", title: "Applied to Zalando", sub: "Sent: Resume · Product v3", time: "Mon", bg: "#E0E8DA", fg: "#2E4636" },
+  { kind: "mark", title: "Saved Spotify role", sub: "UX Researcher · 84% match", time: "Sun", bg: "#DDEAF2", fg: "#365F79" },
+];
+
+const BENTO_SAGE_CHAT = [
+  { from: "me", text: "Make my Klarna bullets sound less junior" },
+  { from: "ai", text: "Done. 3 lines rewritten from your real projects. Review them?" },
+  { from: "me", text: "How do I explain my 6-month gap?" },
+];
+
 export function LandingPage() {
   const { authenticated } = useStore();
-  const [activeTpl, setActiveTpl] = useState(1); // Single Column centered
+  const [activeTpl, setActiveTpl] = useState(1);
+  const [bentoTrackerFeed, setBentoTrackerFeed] = useState(() =>
+    BENTO_TRACKER_EVENTS.map((ev, idx) => ({ ...ev, uid: idx })).reverse()
+  );
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    let counter = BENTO_TRACKER_EVENTS.length;
+    const timer = window.setInterval(() => {
+      const nextEv = BENTO_TRACKER_EVENTS[counter % BENTO_TRACKER_EVENTS.length];
+      const uid = counter++;
+      setBentoTrackerFeed((prev) => [{ ...nextEv, uid }, ...prev.slice(0, 5)]);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, []);
+ // Single Column centered
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   // Dynamic continuous silk ribbon positioning (mirrors v9 script, responsive to viewport)
@@ -1289,150 +1332,265 @@ export function LandingPage() {
               calm workspace.
             </p>
           </div>
+          {/* Magic UI Bento Grid (Farnavi Editorial Tokens, Plain CSS Keyframes) */}
+          <BentoGrid className="mt-12 sm:mt-14">
+            {/* 1. Job matches: Col 1, Rows 1-2 */}
+            <BentoCard
+              className="is-matches lg:col-start-1 lg:row-start-1 lg:row-end-3"
+              eyebrow="Job matches"
+              name="Roles that fit, with a heads-up on stale posts."
+              description="Each role gets a match score from your real experience."
+              href="/jobs"
+              cta="See my matches →"
+              accentColor="#365F79"
+              bgImage="/marketing/bento/matches.jpg"
+              Icon={Search}
+              background={
+                <div>
+                  {BENTO_MATCH_ROWS.map((row) => {
+                    const ordered = BENTO_MATCH_JOBS.slice(row.offset).concat(
+                      BENTO_MATCH_JOBS.slice(0, row.offset)
+                    );
+                    const loopItems = [...ordered, ...ordered];
+                    return (
+                      <div key={row.id} className="fnv-bento-mq-row">
+                        <div className={`fnv-bento-mq ${row.dirClass}`}>
+                          {loopItems.map((job, idx) => (
+                            <div
+                              key={`${row.id}-${idx}`}
+                              className={`fnv-bento-job ${job.stale ? "is-stale" : ""}`}
+                            >
+                              <b>{job.title}</b>
+                              <small>{job.meta}</small>
+                              <div className="fnv-bento-job-m">
+                                <span className="fnv-bento-job-bar">
+                                  <i style={{ width: `${job.score ?? 0}%` }} />
+                                </span>
+                                <span className="fnv-bento-job-s">
+                                  {job.stale ? "Looks stale" : `${job.score}%`}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              }
+            />
 
-          <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr]">
-            {/* 1. Tall Left Tile: Job Tracker (fluid/tracker.webp) */}
-            <div className="fnv-fluid-tile fnv-tile-tk flex flex-col rounded-[26px] p-6 lg:row-span-2">
-              <span className="fnv-mono text-[var(--fnv-ter)]">Job tracker</span>
-              <h3 className="mt-2.5 fnv-serif text-[23px] sm:text-[25px] font-normal leading-[1.15]">
-                Every application, deadline and next step on one board.
-              </h3>
-              <p className="mt-2 text-[14.5px] leading-[1.5] text-[var(--fnv-ink2)]">
-                See which resume you sent, who replied, and what to do next.
-              </p>
+            {/* 2. Job tracker: Col 2, Rows 1-3 (Tallest centre) */}
+            <BentoCard
+              className="is-tracker lg:col-start-2 lg:row-start-1 lg:row-end-4"
+              eyebrow="Job tracker"
+              name="Every application, deadline and next step on one board."
+              description="See which resume you sent, who replied, and what to do next."
+              href="/tracker"
+              cta="Open the tracker →"
+              accentColor="#A9573F"
+              bgImage="/marketing/bento/tracker.jpg"
+              Icon={Columns3}
+              background={
+                <div className="fnv-bento-list">
+                  {bentoTrackerFeed.map((ev) => (
+                    <div key={ev.uid} className="fnv-bento-nt">
+                      <span
+                        className="fnv-bento-nt-dot"
+                        style={{ backgroundColor: ev.bg, color: ev.fg }}
+                      >
+                        {ev.kind === "mail" && <Mail className="h-[18px] w-[18px]" />}
+                        {ev.kind === "cal" && <CalendarDays className="h-[18px] w-[18px]" />}
+                        {ev.kind === "clock" && <Clock className="h-[18px] w-[18px]" />}
+                        {ev.kind === "check" && <CheckCircle2 className="h-[18px] w-[18px]" />}
+                        {ev.kind === "mark" && <Bookmark className="h-[18px] w-[18px]" />}
+                      </span>
+                      <div className="min-w-0">
+                        <b className="truncate">{ev.title}</b>
+                        <small className="truncate">{ev.sub}</small>
+                      </div>
+                      <span className="fnv-bento-nt-t">{ev.time}</span>
+                    </div>
+                  ))}
+                </div>
+              }
+            />
 
-              <div className="my-6 grid flex-1 grid-cols-3 gap-2 sm:gap-2.5">
-                <div className="rounded-[16px] bg-[var(--fnv-sage50)]/75 p-2.5">
-                  <div className="fnv-mono mb-2 text-[9px] text-[var(--fnv-ink3)]">Saved · 4</div>
-                  <div className="fnv-tile-card-shadow mb-2 rounded-[12px] bg-[var(--fnv-paper)] p-2.5 text-[12px]">
-                    <b className="block font-semibold">Zalando</b>
-                    <span className="text-[11px] text-[var(--fnv-ink3)]">Product Designer</span>
+            {/* 3. Cover letter: Col 1, Row 3 (Short tile) */}
+            <BentoCard
+              shortMask
+              className="is-cover lg:col-start-1 lg:row-start-3 lg:row-end-4"
+              eyebrow="Cover letter"
+              name="Your resume + the job post = a first draft in your voice."
+              href="/documents?tab=cover"
+              cta="Write my letter →"
+              accentColor="#9A7420"
+              bgImage="/marketing/bento/cover.jpg"
+              Icon={Mail}
+              background={
+                <div className="fnv-bento-beam">
+                  <svg
+                    className="h-full w-full"
+                    viewBox="0 0 380 236"
+                    preserveAspectRatio="none"
+                  >
+                    <defs>
+                      <linearGradient id="fnvBentoGoldBeam" x1="0" x2="1">
+                        <stop offset="0" stopColor="#C3A266" stopOpacity="0" />
+                        <stop offset="0.5" stopColor="#C3A266" />
+                        <stop offset="1" stopColor="#9A7420" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M74 42 C130 42 140 66 190 66"
+                      stroke="#E7DCC6"
+                      strokeWidth="2"
+                      fill="none"
+                    />
+                    <path
+                      d="M74 96 C130 96 140 72 190 72"
+                      stroke="#E7DCC6"
+                      strokeWidth="2"
+                      fill="none"
+                    />
+                    <path
+                      d="M190 69 L306 69"
+                      stroke="#E7DCC6"
+                      strokeWidth="2"
+                      fill="none"
+                    />
+                    <path
+                      className="fnv-bento-flow"
+                      d="M74 42 C130 42 140 66 190 66"
+                      stroke="url(#fnvBentoGoldBeam)"
+                      strokeWidth="3"
+                      fill="none"
+                    />
+                    <path
+                      className="fnv-bento-flow"
+                      style={{ animationDelay: "0.6s" }}
+                      d="M74 96 C130 96 140 72 190 72"
+                      stroke="url(#fnvBentoGoldBeam)"
+                      strokeWidth="3"
+                      fill="none"
+                    />
+                    <path
+                      className="fnv-bento-flow"
+                      style={{ animationDelay: "1.2s" }}
+                      d="M190 69 L306 69"
+                      stroke="url(#fnvBentoGoldBeam)"
+                      strokeWidth="3"
+                      fill="none"
+                    />
+                  </svg>
+
+                  {/* Left Node 1: Resume */}
+                  <div className="fnv-bento-node" style={{ left: 26, top: 18 }}>
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="#56705A" strokeWidth="1.7">
+                      <path d="M7 3h7l4 4v14H7z" />
+                      <path d="M10 11h5M10 14h5M10 17h3" />
+                    </svg>
                   </div>
-                  <div className="fnv-tile-card-shadow rounded-[12px] bg-[var(--fnv-paper)] p-2.5 text-[12px]">
-                    <b className="block font-semibold">Spotify</b>
-                    <span className="text-[11px] text-[var(--fnv-ink3)]">UX Researcher</span>
+
+                  {/* Left Node 2: Job Post */}
+                  <div className="fnv-bento-node" style={{ left: 26, top: 72 }}>
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="#365F79" strokeWidth="1.7">
+                      <rect x="4" y="7" width="16" height="12" rx="2" />
+                      <path d="M9 7V5h6v2" />
+                    </svg>
+                  </div>
+
+                  {/* Center Hub: Farnavi Leaf Mark */}
+                  <div className="fnv-bento-node is-hub" style={{ left: 159, top: 38 }}>
+                    <img
+                      src="/marketing/mark.webp"
+                      alt=""
+                      className="h-8 w-auto object-contain"
+                    />
+                  </div>
+
+                  {/* Right Node: Cover Letter */}
+                  <div className="fnv-bento-node" style={{ left: 302, top: 45 }}>
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="#9A7420" strokeWidth="1.7">
+                      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+                      <path d="M4 7l8 6 8-6" />
+                    </svg>
                   </div>
                 </div>
+              }
+            />
 
-                <div className="rounded-[16px] bg-[var(--fnv-sage50)]/75 p-2.5">
-                  <div className="fnv-mono mb-2 text-[9px] text-[var(--fnv-ink3)]">Applied · 6</div>
-                  <div className="fnv-tile-card-shadow mb-2 rounded-[12px] bg-[var(--fnv-paper)] p-2.5 text-[12px]">
-                    <b className="block font-semibold">Booking.com</b>
-                    <span className="text-[11px] text-[var(--fnv-ink3)]">Amsterdam</span>
-                    <span className="mt-1.5 inline-block rounded-full bg-[var(--fnv-peach50)] px-2 py-0.5 text-[10px] font-semibold text-[var(--fnv-clay)]">
-                      Follow up Thu
-                    </span>
+            {/* 4. Interview prep: Col 3, Row 1 (Short tile) */}
+            <BentoCard
+              shortMask
+              className="is-interview lg:col-start-3 lg:row-start-1 lg:row-end-2"
+              eyebrow="Interview prep"
+              name="Practice for the role you applied to."
+              href="/interviews"
+              cta="Start practicing →"
+              accentColor="#5E5490"
+              bgImage="/marketing/bento/interview.jpg"
+              Icon={CalendarDays}
+              background={
+                <div className="fnv-bento-cal">
+                  <h6>
+                    Dec 13 – 19, 2026 <span>This week</span>
+                  </h6>
+                  <div className="fnv-bento-cal-g">
+                    {["S", "M", "T", "W", "T", "F", "S"].map((d, idx) => (
+                      <i key={idx}>{d}</i>
+                    ))}
+                    {[13, 14, 15, 16, 17, 18, 19].map((day) => (
+                      <b key={day} className={day === 16 ? "is-day" : undefined}>
+                        {day}
+                      </b>
+                    ))}
                   </div>
-                  <div className="fnv-tile-card-shadow rounded-[12px] bg-[var(--fnv-paper)] p-2.5 text-[12px]">
-                    <b className="block font-semibold">Klarna</b>
-                    <span className="text-[11px] text-[var(--fnv-ink3)]">Stockholm</span>
+                  <div className="fnv-bento-cal-ev">
+                    N26 · Wed 16 · 11:00
+                    <span className="block font-medium">8 practice questions ready</span>
                   </div>
                 </div>
+              }
+            />
 
-                <div className="rounded-[16px] bg-[var(--fnv-sage50)]/75 p-2.5">
-                  <div className="fnv-mono mb-2 text-[9px] text-[var(--fnv-ink3)]">
-                    Interview · 1
-                  </div>
-                  <div className="fnv-tile-card-shadow rounded-[12px] bg-[var(--fnv-paper)] p-2.5 text-[12px] ring-[1.5px] ring-[var(--fnv-sage400)]">
-                    <b className="block font-semibold">N26</b>
-                    <span className="text-[11px] text-[var(--fnv-ink3)]">Berlin · Wed 11:00</span>
-                    <span className="mt-1.5 inline-block rounded-full bg-[var(--fnv-sage100)] px-2 py-0.5 text-[10px] font-semibold text-[var(--fnv-forest)]">
-                      Prep ready
-                    </span>
+            {/* 5. Sage · your AI guide: Col 3, Rows 2-3 */}
+            <BentoCard
+              className="is-sage lg:col-start-3 lg:row-start-2 lg:row-end-4"
+              eyebrow="Sage · your AI guide"
+              name="Ask what to fix, or how to explain a gap."
+              description="Answers come from your real resume, never invented."
+              href="/ai"
+              cta="Ask Sage →"
+              accentColor="var(--fnv-sage600)"
+              bgImage="/marketing/bento/sagetile.jpg"
+              customIcon={
+                <img
+                  src="/marketing/mark.webp"
+                  alt=""
+                  className="h-5 w-auto object-contain"
+                />
+              }
+              background={
+                <div className="fnv-bento-chat">
+                  {BENTO_SAGE_CHAT.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`fnv-bento-bub ${msg.from === "me" ? "is-me" : "is-ai"}`}
+                      style={{ animationDelay: `${idx * 0.5}s` }}
+                    >
+                      {msg.text}
+                    </div>
+                  ))}
+                  <div className="fnv-bento-typing">
+                    <i />
+                    <i />
+                    <i />
                   </div>
                 </div>
-              </div>
-
-              <Link
-                href="/tracker"
-                className="inline-flex w-fit items-center gap-2 border-b-[1.5px] border-[var(--fnv-sage400)] pb-0.5 text-[15px] font-semibold text-[var(--fnv-forest)]"
-              >
-                Open the tracker <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            {/* 2. Top-Middle Tile: Job Matches (fluid/matches.webp) */}
-            <div className="fnv-fluid-tile fnv-tile-tm rounded-[26px] p-6">
-              <span className="fnv-mono text-[var(--fnv-mistblue)]">Job matches</span>
-              <h3 className="mt-2.5 fnv-serif text-[23px] sm:text-[25px] font-normal leading-[1.15]">
-                Roles that fit, with a heads-up on stale posts.
-              </h3>
-              <div className="mt-4 space-y-2.5 text-[13px]">
-                <div className="fnv-tile-card-shadow flex items-center justify-between rounded-[14px] bg-[var(--fnv-paper)] px-3.5 py-2.5">
-                  <div>
-                    <b className="block font-semibold">Senior UX Designer</b>
-                    <span className="text-[11.5px] text-[var(--fnv-ink3)]">
-                      Delivery Hero · Berlin
-                    </span>
-                  </div>
-                  <span className="fnv-serif text-[18px] text-[var(--fnv-mistblue)]">88%</span>
-                </div>
-                <div className="fnv-tile-card-shadow flex items-center justify-between rounded-[14px] bg-[var(--fnv-paper)] px-3.5 py-2.5">
-                  <div>
-                    <b className="block font-semibold">Product Designer</b>
-                    <span className="text-[11.5px] text-[var(--fnv-ink3)]">
-                      Revolut · Remote EU
-                    </span>
-                  </div>
-                  <span className="fnv-serif text-[18px] text-[var(--fnv-mistblue)]">81%</span>
-                </div>
-                <div className="fnv-tile-card-shadow flex items-center justify-between rounded-[14px] bg-[var(--fnv-paper)] px-3.5 py-2.5 opacity-75">
-                  <div>
-                    <b className="block font-semibold">UI Designer</b>
-                    <span className="text-[11.5px] text-[var(--fnv-ink3)]">Posted 94 days ago</span>
-                  </div>
-                  <span className="rounded-full bg-[var(--fnv-peach50)] px-2.5 py-1 text-[11px] font-semibold text-[var(--fnv-clay)]">
-                    Looks stale
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Top-Right Tile: Interview Prep (fluid/interview.webp) */}
-            <div className="fnv-fluid-tile fnv-tile-ti rounded-[26px] p-6">
-              <span className="fnv-mono text-[var(--fnv-hea)]">Interview prep</span>
-              <h3 className="mt-2.5 fnv-serif text-[23px] sm:text-[25px] font-normal leading-[1.15]">
-                Practice questions for the role you applied to.
-              </h3>
-              <div className="fnv-tile-card-shadow mt-4 rounded-[16px] bg-[var(--fnv-paper)] p-4 fnv-serif text-[17px] leading-[1.4] text-[var(--fnv-ink)]">
-                &ldquo;Tell me about a time you changed a team&apos;s mind with research.&rdquo;
-                <small className="mt-2.5 block fnv-sans text-[11.5px] text-[var(--fnv-ink3)]">
-                  From the N26 job post · STAR draft from your resume
-                </small>
-              </div>
-            </div>
-
-            {/* 4. Bottom-Middle Tile: Cover Letter (fluid/cover.webp) */}
-            <div className="fnv-fluid-tile fnv-tile-tcl rounded-[26px] p-6">
-              <span className="fnv-mono text-[var(--fnv-saf)]">Cover letter</span>
-              <h3 className="mt-2.5 fnv-serif text-[23px] sm:text-[25px] font-normal leading-[1.15]">
-                A first draft in your voice.
-              </h3>
-              <div className="fnv-tile-card-shadow mt-5 -rotate-[1.5deg] rounded-[12px] bg-[var(--fnv-paper)] p-4.5">
-                <div className="space-y-2.5">
-                  <div className="h-[7px] w-full rounded bg-[#E9E2D5]" />
-                  <div className="h-[7px] w-full rounded bg-[#E9E2D5]" />
-                  <div className="h-[7px] w-4/5 rounded bg-[#E9E2D5]" />
-                  <div className="h-[7px] w-full rounded bg-[#E9E2D5]" />
-                  <div className="h-[7px] w-3/5 rounded bg-[#E9E2D5]" />
-                </div>
-              </div>
-            </div>
-
-            {/* 5. Bottom-Right Tile: Sage · Your AI Guide (fluid/sagetile.webp) */}
-            <div className="fnv-fluid-tile fnv-tile-sage rounded-[26px] p-6">
-              <span className="fnv-mono text-[var(--fnv-sage600)]">Sage · your AI guide</span>
-              <h3 className="mt-2.5 fnv-serif text-[23px] sm:text-[25px] font-normal leading-[1.15]">
-                Ask what to fix, or how to explain a gap.
-              </h3>
-              <div className="mt-4 ml-auto max-w-[88%] rounded-[16px] rounded-br-[4px] bg-[var(--fnv-forest)] px-3.5 py-2.5 text-[13px] leading-[1.45] text-[#F3EFE6]">
-                Make my Klarna bullets sound less junior
-              </div>
-              <div className="fnv-tile-card-shadow mt-2.5 max-w-[88%] rounded-[16px] rounded-bl-[4px] bg-[var(--fnv-paper)] px-3.5 py-2.5 text-[13px] leading-[1.45] text-[var(--fnv-ink)]">
-                Done — 3 lines rewritten from your real projects. Review them?
-              </div>
-            </div>
-          </div>
+              }
+            />
+          </BentoGrid>
         </div>
       </section>
 

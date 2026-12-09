@@ -1365,3 +1365,593 @@
   .fnv-ds .fnv-h13-swallow { top: 64px; width: 70px; }
 }
 /* === END HERO V13 SCOPED STYLES === */
+
+/* === MAGIC UI BENTO SECTION SCOPED STYLES === */
+.fnv-ds .fnv-bento-grid {
+  max-width: 1180px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 236px);
+  gap: 18px;
+}
+
+.fnv-ds .fnv-bento-card {
+  position: relative;
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--fnv-paper);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 0 0 1px rgba(46, 70, 54, 0.06),
+    0 2px 4px rgba(46, 70, 54, 0.04),
+    0 24px 50px -30px rgba(50, 60, 45, 0.35);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  isolation: isolate;
+  transition: box-shadow 0.3s ease-out;
+}
+
+.fnv-ds .fnv-bento-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image: var(--fnv-bento-bg);
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: scaleY(-1);
+  opacity: 0.95;
+}
+
+.fnv-ds .fnv-bento-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0) 30%, rgba(255, 253, 248, 0.62) 100%);
+}
+
+.fnv-ds .fnv-bento-card:hover {
+  box-shadow:
+    0 0 0 1px rgba(46, 70, 54, 0.1),
+    0 30px 60px -30px rgba(50, 60, 45, 0.45);
+}
+
+/* Animated preview layer at top, masked softly toward bottom text */
+.fnv-ds .fnv-bento-anim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, transparent 34%, #000 62%);
+  mask-image: linear-gradient(to top, transparent 34%, #000 62%);
+  transition: transform 0.3s ease-out;
+  transform-origin: top center;
+}
+
+.fnv-ds .fnv-bento-card.is-short .fnv-bento-anim {
+  -webkit-mask-image: linear-gradient(to top, transparent 40%, #000 58%);
+  mask-image: linear-gradient(to top, transparent 40%, #000 58%);
+}
+
+.fnv-ds .fnv-bento-card:hover .fnv-bento-anim {
+  transform: scale(1.04);
+}
+
+/* Bottom copy block */
+.fnv-ds .fnv-bento-txt {
+  position: relative;
+  z-index: 2;
+  padding: 22px 24px;
+  transition: transform 0.3s ease-out;
+}
+
+.fnv-ds .fnv-bento-card.is-short .fnv-bento-txt {
+  padding-top: 0;
+  padding-bottom: 20px;
+}
+
+.fnv-ds .fnv-bento-card:hover .fnv-bento-txt {
+  transform: translateY(-34px);
+}
+
+.fnv-ds .fnv-bento-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: rgba(255, 253, 248, 0.88);
+  display: grid;
+  place-items: center;
+  color: var(--fnv-bento-c);
+  box-shadow: 0 4px 10px -6px rgba(0, 0, 0, 0.3);
+  margin-bottom: 10px;
+  transition: transform 0.3s ease-out;
+}
+
+.fnv-ds .fnv-bento-card.is-short .fnv-bento-ic {
+  margin-bottom: 7px;
+}
+
+.fnv-ds .fnv-bento-card:hover .fnv-bento-ic {
+  transform: scale(0.82);
+}
+
+.fnv-ds .fnv-bento-eyebrow {
+  display: block;
+  color: var(--fnv-bento-c);
+  font-size: 10.5px;
+}
+
+.fnv-ds .fnv-bento-h3 {
+  font-family: var(--fnv-font-serif);
+  font-weight: 400;
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--fnv-ink);
+  margin-top: 5px;
+}
+
+.fnv-ds .fnv-bento-desc {
+  font-size: 14px;
+  color: var(--fnv-ink2);
+  line-height: 1.45;
+  margin-top: 6px;
+}
+
+.fnv-ds .fnv-bento-cta {
+  position: absolute;
+  inset-inline-start: 24px;
+  bottom: 18px;
+  z-index: 3;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fnv-forest);
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.3s ease-out, transform 0.3s ease-out;
+}
+
+.fnv-ds .fnv-bento-cta:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fnv-ds .fnv-bento-card:hover .fnv-bento-cta,
+.fnv-ds .fnv-bento-card:focus-within .fnv-bento-cta {
+  opacity: 1;
+  transform: none;
+}
+
+/* 1. Job matches marquee */
+@keyframes fnvBentoMq {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.fnv-ds .fnv-bento-mq-row {
+  margin-top: 22px;
+  overflow: hidden;
+}
+
+.fnv-ds .fnv-bento-mq-row + .fnv-bento-mq-row {
+  margin-top: 12px;
+}
+
+.fnv-ds .fnv-bento-mq {
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  animation: fnvBentoMq 28s linear infinite;
+}
+
+.fnv-ds .fnv-bento-mq.is-rev {
+  animation-direction: reverse;
+  animation-duration: 34s;
+}
+
+.fnv-ds .fnv-bento-mq.is-slow {
+  animation-duration: 40s;
+}
+
+.fnv-ds .fnv-bento-card:hover .fnv-bento-mq {
+  animation-play-state: paused;
+}
+
+.fnv-ds .fnv-bento-job {
+  width: 176px;
+  flex: none;
+  background: rgba(255, 253, 248, 0.94);
+  border: 1px solid rgba(46, 70, 54, 0.08);
+  border-radius: 16px;
+  padding: 12px 13px;
+  font-size: 12.5px;
+  box-shadow: 0 10px 22px -16px rgba(30, 40, 50, 0.45);
+}
+
+.fnv-ds .fnv-bento-job b {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--fnv-ink);
+}
+
+.fnv-ds .fnv-bento-job small {
+  color: var(--fnv-ink3);
+  font-size: 11px;
+}
+
+.fnv-ds .fnv-bento-job-m {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 9px;
+}
+
+.fnv-ds .fnv-bento-job-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 3px;
+  background: #E4EAEE;
+  margin-inline-end: 10px;
+  overflow: hidden;
+}
+
+.fnv-ds .fnv-bento-job-bar i {
+  display: block;
+  height: 100%;
+  background: #365F79;
+  border-radius: 3px;
+}
+
+.fnv-ds .fnv-bento-job-s {
+  font-family: var(--fnv-font-serif);
+  font-size: 19px;
+  line-height: 1;
+  color: #365F79;
+}
+
+.fnv-ds .fnv-bento-job.is-stale .fnv-bento-job-s {
+  font-family: var(--fnv-font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #C9785A;
+  background: #FDF1E8;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+/* 2. Job tracker animated notification stack */
+@keyframes fnvBentoPop {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fnv-ds .fnv-bento-list {
+  position: absolute;
+  inset-inline: 22px;
+  top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fnv-ds .fnv-bento-nt {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: rgba(255, 253, 248, 0.96);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 26px -16px rgba(40, 30, 20, 0.4);
+  border: 1px solid rgba(46, 70, 54, 0.07);
+  animation: fnvBentoPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.fnv-ds .fnv-bento-nt-dot {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.fnv-ds .fnv-bento-nt b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fnv-ink);
+}
+
+.fnv-ds .fnv-bento-nt small {
+  display: block;
+  font-size: 12px;
+  color: var(--fnv-ink3);
+}
+
+.fnv-ds .fnv-bento-nt-t {
+  margin-inline-start: auto;
+  font-size: 11px;
+  color: var(--fnv-ink3);
+  white-space: nowrap;
+  align-self: flex-start;
+}
+
+/* 3. Cover letter animated SVG beam */
+@keyframes fnvBentoFlow {
+  from {
+    stroke-dashoffset: 228;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.fnv-ds .fnv-bento-beam {
+  position: absolute;
+  inset: 0;
+}
+
+.fnv-ds .fnv-bento-node {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--fnv-paper);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 22px -12px rgba(40, 30, 20, 0.45);
+  border: 1px solid rgba(46, 70, 54, 0.08);
+}
+
+.fnv-ds .fnv-bento-node.is-hub {
+  width: 62px;
+  height: 62px;
+}
+
+.fnv-ds .fnv-bento-flow {
+  stroke-dasharray: 28 200;
+  animation: fnvBentoFlow 2.4s linear infinite;
+}
+
+/* 4. Interview prep week calendar + pulsing ring */
+@keyframes fnvBentoPing {
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.fnv-ds .fnv-bento-cal {
+  position: absolute;
+  inset-inline-end: 16px;
+  top: 12px;
+  width: 244px;
+  background: rgba(255, 253, 248, 0.96);
+  border-radius: 16px;
+  padding: 10px 12px 8px;
+  box-shadow: 0 12px 26px -16px rgba(40, 30, 20, 0.4);
+  border: 1px solid rgba(46, 70, 54, 0.06);
+  transform: rotate(2deg);
+}
+
+.fnv-ds .fnv-bento-cal h6 {
+  font-family: var(--fnv-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fnv-ink);
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.fnv-ds .fnv-bento-cal h6 span {
+  color: var(--fnv-ink3);
+  font-weight: 500;
+}
+
+.fnv-ds .fnv-bento-cal-g {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  font-size: 10px;
+  text-align: center;
+  color: var(--fnv-ink2);
+}
+
+.fnv-ds .fnv-bento-cal-g i {
+  font-style: normal;
+  color: var(--fnv-ink3);
+  font-size: 9px;
+}
+
+.fnv-ds .fnv-bento-cal-g b {
+  font-weight: 400;
+  padding: 3px 0;
+  border-radius: 7px;
+}
+
+.fnv-ds .fnv-bento-cal-g b.is-day {
+  background: #5E5490;
+  color: #ffffff;
+  font-weight: 600;
+  position: relative;
+}
+
+.fnv-ds .fnv-bento-cal-g b.is-day::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9px;
+  border: 2px solid #5E5490;
+  opacity: 0.5;
+  animation: fnvBentoPing 1.8s ease-out infinite;
+}
+
+.fnv-ds .fnv-bento-cal-ev {
+  margin-top: 6px;
+  background: #EEEAF6;
+  color: #5E5490;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+
+/* 5. Sage chat bubbles + typing dots */
+@keyframes fnvBentoTyping {
+  0%, 60%, 100% {
+    transform: none;
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.fnv-ds .fnv-bento-chat {
+  position: absolute;
+  inset-inline: 20px;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fnv-ds .fnv-bento-bub {
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  max-width: 88%;
+  line-height: 1.45;
+  box-shadow: 0 10px 22px -16px rgba(40, 30, 20, 0.4);
+  animation: fnvBentoPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.fnv-ds .fnv-bento-bub.is-me {
+  margin-inline-start: auto;
+  background: var(--fnv-forest);
+  color: #F3EFE6;
+  border-end-end-radius: 4px;
+}
+
+.fnv-ds .fnv-bento-bub.is-ai {
+  background: var(--fnv-paper);
+  color: var(--fnv-ink);
+  border: 1px solid rgba(46, 70, 54, 0.06);
+  border-end-start-radius: 4px;
+}
+
+.fnv-ds .fnv-bento-typing {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--fnv-paper);
+  border: 1px solid rgba(46, 70, 54, 0.06);
+  padding: 12px 14px;
+  border-radius: 16px;
+  border-end-start-radius: 4px;
+  width: max-content;
+}
+
+.fnv-ds .fnv-bento-typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fnv-sage400);
+  animation: fnvBentoTyping 1.2s infinite;
+}
+
+.fnv-ds .fnv-bento-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.fnv-ds .fnv-bento-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Tablet breakpoint (761px - 1023px) */
+@media (max-width: 1023px) and (min-width: 761px) {
+  .fnv-ds .fnv-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .fnv-ds .fnv-bento-card {
+    min-height: 360px;
+  }
+}
+
+/* Mobile Layout (760px and below) */
+@media (max-width: 760px) {
+  .fnv-ds .fnv-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 14px;
+  }
+
+  .fnv-ds .fnv-bento-card {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+
+  .fnv-ds .fnv-bento-card.is-matches { min-height: 450px; }
+  .fnv-ds .fnv-bento-card.is-tracker { min-height: 560px; }
+  .fnv-ds .fnv-bento-card.is-cover   { min-height: 320px; }
+  .fnv-ds .fnv-bento-card.is-interview { min-height: 330px; }
+  .fnv-ds .fnv-bento-card.is-sage    { min-height: 480px; }
+
+  .fnv-ds .fnv-bento-beam {
+    width: 380px;
+    height: 236px;
+    bottom: auto;
+    left: 50%;
+    margin-left: -190px;
+    transform: scale(0.9);
+    transform-origin: top center;
+  }
+
+  .fnv-ds .fnv-bento-card .fnv-bento-txt {
+    transform: none !important;
+    padding-bottom: 14px;
+  }
+
+  .fnv-ds .fnv-bento-cta {
+    opacity: 1 !important;
+    transform: none !important;
+    position: static;
+    display: block;
+    padding-inline: 24px;
+    padding-bottom: 22px;
+  }
+}
+
+/* Accessibility: stop all bento animations under prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .fnv-ds .fnv-bento-card,
+  .fnv-ds .fnv-bento-anim,
+  .fnv-ds .fnv-bento-txt,
+  .fnv-ds .fnv-bento-ic,
+  .fnv-ds .fnv-bento-cta,
+  .fnv-ds .fnv-bento-mq,
+  .fnv-ds .fnv-bento-nt,
+  .fnv-ds .fnv-bento-flow,
+  .fnv-ds .fnv-bento-cal-g b.is-day::after,
+  .fnv-ds .fnv-bento-bub,
+  .fnv-ds .fnv-bento-typing i {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* === END MAGIC UI BENTO SECTION SCOPED STYLES === */
