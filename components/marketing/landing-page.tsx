@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
-import { TornLayer } from "@/components/marketing/torn-edge";
 import { FarnaviPillButton } from "@/components/ds/primitives";
 
 interface ShowcaseTemplate {
@@ -186,370 +185,240 @@ export function LandingPage() {
   return (
     <div className="w-full overflow-x-clip">
       {/* =====================================================================
-          SECTION 1: HERO (v9 Watercolor Sky + Open-Book Sapling Desk + Studio UI)
+          SECTION 1: HERO (v13 Final Split Layout — Hero-Only Objects)
          ===================================================================== */}
-      <div className="px-2 pt-2 sm:px-3.5 sm:pt-3.5">
-        <section className="relative mx-auto max-w-[1412px] overflow-hidden rounded-[24px] sm:rounded-[30px] bg-[#cfdccb] pb-12 sm:pb-16 lg:min-h-[1210px]">
-          {/* Underlying desk botanical illustration (v9 desk.webp with open-book sapling on right) */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[#F4EEE2]"
-            style={{
-              backgroundImage: "url('/marketing/desk.webp')",
-              backgroundRepeat: "no-repeat",
-              backgroundSize: "max(100%, 1540px) auto",
-              backgroundPosition: "center 100%",
-            }}
-          />
+      <section className="fnv-h13-stage" aria-label="Farnavi AI Resume Builder">
+        {/* Two soft desktop radial glows (hidden on mobile per v13 spec) */}
+        <div
+          aria-hidden="true"
+          className="fnv-h13-glow"
+          style={{ left: -120, bottom: -160, width: 760, height: 520, background: "rgba(242,185,160,.55)" }}
+        />
+        <div
+          aria-hidden="true"
+          className="fnv-h13-glow"
+          style={{ right: -140, top: -120, width: 620, height: 420, background: "rgba(246,231,190,.55)" }}
+        />
 
-          {/* Torn paper watercolor sky — richer sage top + warm peach lower blush */}
-          <TornLayer
-            variant="hero"
-            topClassName="pointer-events-none absolute inset-0 fnv-grain"
-          >
-            <Image
-              src="/marketing/sky.webp"
-              alt=""
-              fill
-              priority
-              sizes="(max-width: 1440px) 100vw, 1412px"
-              className="object-cover object-top scale-[1.02] saturate-[1.22] contrast-[1.04]"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  "radial-gradient(60% 42% at 80% 8%, rgba(154,183,155,0.34), transparent 70%), radial-gradient(58% 44% at 18% 58%, rgba(242,185,160,0.34), transparent 72%), linear-gradient(180deg, rgba(207,220,203,0.16) 0%, rgba(248,244,236,0.06) 44%, rgba(242,185,160,0.14) 76%, rgba(248,244,236,0) 100%)",
-              }}
-            />
-          </TornLayer>
+        {/* Floating Glass Pill Navbar inside top of hero panel */}
+        <MarketingNavbar variant="hero" />
 
-          {/* Floating Glass Navbar */}
-          <MarketingNavbar variant="hero" />
-
-          {/* Hero Copy — Exact v9 wording */}
-          <div className="relative z-10 mx-auto max-w-4xl px-5 pt-24 sm:pt-36 text-center">
-            <div className="fnv-glass mx-auto inline-flex items-center gap-2.5 rounded-full py-1 pl-1.5 pr-4 text-[12px] sm:text-[13.5px] font-medium text-[var(--fnv-ink2)]">
-              <span className="rounded-full bg-[var(--fnv-forest)] px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold tracking-[0.06em] text-white">
-                NEW
-              </span>
-              <span className="hidden sm:inline">
-                Honest AI tailoring — it never invents your experience
-              </span>
-              <span className="sm:hidden">Honest AI that never invents your experience</span>
-            </div>
-
-            <h1 className="mt-5 sm:mt-[26px] fnv-serif text-[36px] sm:text-[66px] lg:text-[84px] font-light leading-[1.06] sm:leading-[1.0] tracking-[-0.025em] text-[var(--fnv-ink)]">
-              The AI resume builder{" "}
-              <br className="hidden sm:block" />
-              that helps you <em className="font-light text-[var(--fnv-forest)]">grow</em>,{" "}
-              <span className="fnv-sans font-semibold tracking-[-0.05em] text-[32px] sm:text-[58px] lg:text-[74px]">
-                honestly.
-              </span>
-            </h1>
-
-            <p className="mx-auto mt-4 sm:mt-6 max-w-[640px] text-[16px] sm:text-[19px] leading-[1.55] text-[var(--fnv-ink2)]">
-              <span className="hidden sm:inline">
-                Write your resume, check it with our ATS resume checker, and tailor it to any job
-                post in one click. Farnavi rewords what you&apos;ve really done. It never makes
-                anything up.
-              </span>
-              <span className="sm:hidden">
-                Write, check and tailor your resume to any job, using only what you&apos;ve really
-                done.
-              </span>
-            </p>
-
-            <div className="mt-6 sm:mt-[34px] flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3.5 px-2 sm:px-0">
-              <FarnaviPillButton href={startHref} size="lg">
-                <span>{authenticated ? "Open my workspace" : "Build my resume, free"}</span>
-                <ArrowRight className="h-4 w-4" />
-              </FarnaviPillButton>
-              <FarnaviPillButton href="/checker" variant="ghost" size="lg">
-                Check my resume
-              </FarnaviPillButton>
-            </div>
-
-            <div className="mt-4 sm:mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12.5px] sm:text-[13.5px] text-[var(--fnv-ink2)]">
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[var(--fnv-sage600)]" />
-                No credit card
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[var(--fnv-sage600)]" />
-                PDF &amp; DOCX export
-              </span>
-              <span className="hidden sm:inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[var(--fnv-sage600)]" />
-                ATS-safe templates marked
-              </span>
-            </div>
-          </div>
-
-          {/* Interactive Product Window + Floating Editorial Cards + Magnifying Lens with Dark Green Handle */}
-          <div className="relative z-10 mx-auto mt-9 sm:mt-14 max-w-[1360px] px-3 sm:px-6">
-            {/* Left Floating Cards (xl+) */}
-            <div className="hidden xl:block">
-              <div className="fnv-float-glass absolute left-6 top-[110px] z-20 w-[206px] rounded-[16px] px-4 py-3.5">
-                <div className="fnv-mono text-[10px] text-[var(--fnv-ink3)]">ATS readability</div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="fnv-serif text-[40px] leading-none text-[var(--fnv-ink)]">96</span>
-                  <span className="text-[13px] text-[var(--fnv-ink3)]">/ 100</span>
-                </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#e7e1d4]">
-                  <div
-                    className="h-full w-[96%] rounded-full"
-                    style={{
-                      background: "linear-gradient(90deg, var(--fnv-sage400), var(--fnv-forest))",
-                    }}
-                  />
-                </div>
-                <div className="mt-2 text-[11.5px] font-semibold text-[var(--fnv-sage600)]">
-                  Standard headings · real, readable text
-                </div>
-              </div>
-
-              <div className="fnv-float-glass absolute left-9 top-[310px] z-20 flex w-[236px] items-start gap-2.5 rounded-[16px] px-3.5 py-3 text-[12.5px] leading-[1.4]">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-[var(--fnv-peach200)] text-sm text-[var(--fnv-ink)]">
-                  ✦
-                </span>
-                <div>
-                  <b className="font-semibold text-[var(--fnv-ink)]">Quantified 3 bullets</b>
-                  <p className="text-[var(--fnv-ink3)]">Using only numbers you gave us.</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Floating Promise Note (xl+) — leaves desk sapling unobstructed */}
-            <div className="hidden xl:block">
-              <div className="fnv-float-glass absolute right-5 top-[48px] z-20 w-[196px] rotate-[3deg] rounded-[16px] px-4 py-4">
-                <div className="fnv-mono text-[10px] text-[var(--fnv-clay)]">Our promise</div>
-                <div className="mt-2 fnv-serif text-[20px] italic leading-[1.2] text-[var(--fnv-ink)]">
-                  No invented experience.{" "}
-                  <span className="text-[var(--fnv-forest)]">Ever.</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Main Frosted Studio Window */}
-            <div className="fnv-glass relative mx-auto w-full max-w-[968px] rounded-[22px] p-2 sm:p-2.5">
-              {/* Top Window Bar */}
-              <div className="flex h-9 sm:h-[38px] items-center gap-2 px-2.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#E9A58A]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-[#E8CE8E]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-[#A9C2A3]" />
-                <div className="mx-auto hidden sm:flex items-center gap-1 rounded-full bg-white/55 p-1 text-[12.5px] font-medium text-[var(--fnv-ink2)]">
-                  <span className="px-3.5 py-1 rounded-full">Write</span>
-                  <span className="px-3.5 py-1 rounded-full">Design</span>
-                  <span className="px-3.5 py-1 rounded-full">Check</span>
-                  <span className="px-3.5 py-1 rounded-full bg-white text-[var(--fnv-ink)] shadow-xs">
-                    Tailor
-                  </span>
-                </div>
-                <span className="ml-auto sm:ml-0 fnv-mono text-[10px] text-[var(--fnv-ink3)]">
-                  Saved · v12
-                </span>
-              </div>
-
-              {/* 3-Column Studio Body */}
-              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[168px_1fr_286px]">
-                {/* Left Sidebar */}
-                <div className="hidden md:block rounded-[14px] bg-[var(--fnv-paper)]/85 p-3.5">
-                  <div className="fnv-mono mb-2.5 pl-2 text-[10px] text-[var(--fnv-ink3)]">
-                    Sections
-                  </div>
-                  {[
-                    { label: "Profile", active: false },
-                    { label: "Experience", active: true },
-                    { label: "Education", active: false },
-                    { label: "Skills", active: false },
-                    { label: "Projects", active: false },
-                    { label: "Languages", active: false },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className={cn(
-                        "flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13px]",
-                        item.active
-                          ? "bg-[var(--fnv-sage100)] font-semibold text-[var(--fnv-ink)]"
-                          : "text-[var(--fnv-ink2)]"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "h-4 w-4 rounded-[5px]",
-                          item.active ? "bg-[var(--fnv-sage400)]" : "bg-[var(--fnv-sage200)]"
-                        )}
-                      />
-                      {item.label}
-                    </div>
-                  ))}
-                  <div className="mt-1 px-2.5 py-2 text-[13px] font-medium text-[var(--fnv-sage600)]">
-                    + Add section
-                  </div>
-                </div>
-
-                {/* Center A4 Document Stage */}
-                <div className="relative flex justify-center overflow-hidden rounded-[14px] bg-gradient-to-b from-[#EDE6D8] to-[#E6DECE] px-3 pt-5 pb-6 md:h-[466px] md:pb-0">
-                  <div className="w-full max-w-[380px] rounded-[3px] bg-[var(--fnv-paper)] p-6 sm:px-8 sm:py-7 text-[8.5px] leading-[1.5] text-[#333] shadow-[0_18px_40px_-16px_rgba(50,40,30,0.35)]">
-                    <div className="fnv-serif text-[23px] leading-tight text-[var(--fnv-ink)]">
-                      Lena Moradi
-                    </div>
-                    <div className="mt-0.5 text-[9.5px] font-semibold tracking-[0.04em] text-[var(--fnv-sage600)]">
-                      PRODUCT DESIGNER
-                    </div>
-                    <div className="mt-1 text-[7.5px] text-[#888]">
-                      Berlin · lena.moradi@mail.com · linkedin.com/in/lenamoradi
-                    </div>
-
-                    <div className="fnv-mono mt-3.5 mb-1.5 border-b border-[#e6e0d4] pb-0.5 text-[7.5px] tracking-[0.14em] text-[var(--fnv-sage600)]">
-                      EXPERIENCE
-                    </div>
-                    <div className="flex justify-between text-[9px] font-semibold text-[#222]">
-                      <span>Senior Product Designer, Tapsi</span>
-                      <span className="font-normal text-[#999] text-[8px]">2022 — now</span>
-                    </div>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-3">
-                      <li>
-                        Led the redesign of rider onboarding,{" "}
-                        <span className="fnv-ok">increasing activation by 18%</span> in two quarters.
-                      </li>
-                      <li>
-                        Built a <span className="fnv-hl">design system</span> used by 6 squads across
-                        web and mobile.
-                      </li>
-                      <li>
-                        Ran 40+ usability sessions; turned findings into a shared research library.
-                      </li>
-                    </ul>
-
-                    <div className="mt-2 flex justify-between text-[9px] font-semibold text-[#222]">
-                      <span>Product Designer, Digikala</span>
-                      <span className="font-normal text-[#999] text-[8px]">2019 — 2022</span>
-                    </div>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-3">
-                      <li>Shipped checkout improvements that cut drop-off by 11%.</li>
-                      <li>
-                        Partnered with data science on <span className="fnv-hl">A/B testing</span>{" "}
-                        for search.
-                      </li>
-                    </ul>
-
-                    <div className="fnv-mono mt-3 mb-1 border-b border-[#e6e0d4] pb-0.5 text-[7.5px] tracking-[0.14em] text-[var(--fnv-sage600)]">
-                      EDUCATION
-                    </div>
-                    <div className="flex justify-between text-[8.5px] font-semibold text-[#222]">
-                      <span>B.A. Visual Communication, University of Tehran</span>
-                      <span className="font-normal text-[#999] text-[8px]">2015 — 2019</span>
-                    </div>
-
-                    <div className="fnv-mono mt-3 mb-1 border-b border-[#e6e0d4] pb-0.5 text-[7.5px] tracking-[0.14em] text-[var(--fnv-sage600)]">
-                      SKILLS
-                    </div>
-                    <div>Figma · Prototyping · User research · Design systems · HTML/CSS</div>
-                  </div>
-                </div>
-
-                {/* Right AI Tailor Panel */}
-                <div className="hidden md:flex rounded-[14px] bg-[var(--fnv-paper)]/85 p-3.5 flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--fnv-ink)]">
-                      <span>Tailor to job</span>
-                      <span className="fnv-mono text-[9.5px] text-[var(--fnv-sage600)]">
-                        AI · Honest mode
-                      </span>
-                    </div>
-
-                    <div className="mt-2.5 flex items-center gap-2.5 rounded-[12px] border border-[#eee7da] bg-white p-3">
-                      <div className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[9px] bg-[#1DB954] text-sm font-bold text-white">
-                        S
-                      </div>
-                      <div className="min-w-0 text-[12.5px] leading-tight">
-                        <div className="truncate font-semibold text-[var(--fnv-ink)]">
-                          Senior Product Designer
-                        </div>
-                        <div className="truncate text-[var(--fnv-ink3)]">
-                          Spotify · Stockholm · Hybrid
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Conic Match Score Ring */}
-                    <div
-                      className="relative mx-auto mt-4 mb-1.5 grid h-[118px] w-[118px] place-items-center rounded-full"
-                      style={{
-                        background:
-                          "conic-gradient(var(--fnv-sage600) 0 87%, #E8E1D3 87% 100%)",
-                      }}
-                    >
-                      <div className="absolute inset-[10px] rounded-full bg-[var(--fnv-paper)]" />
-                      <div className="relative text-center">
-                        <span className="fnv-serif block text-[36px] leading-none text-[var(--fnv-ink)]">
-                          87%
-                        </span>
-                        <span className="text-[10.5px] text-[var(--fnv-ink3)]">match</span>
-                      </div>
-                    </div>
-
-                    <div className="fnv-mono mt-2 text-[10px] text-[var(--fnv-ink3)]">Keywords</div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <span className="rounded-full bg-[var(--fnv-sage100)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fnv-forest)]">
-                        design system
-                      </span>
-                      <span className="rounded-full bg-[var(--fnv-sage100)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fnv-forest)]">
-                        A/B testing
-                      </span>
-                      <span className="rounded-full bg-[var(--fnv-sage100)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fnv-forest)]">
-                        onboarding
-                      </span>
-                      <span className="rounded-full border border-dashed border-[var(--fnv-peach400)] bg-[var(--fnv-peach50)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fnv-clay)]">
-                        accessibility
-                      </span>
-                      <span className="rounded-full border border-dashed border-[var(--fnv-peach400)] bg-[var(--fnv-peach50)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fnv-clay)]">
-                        mentoring
-                      </span>
-                    </div>
-                  </div>
-
-                  <FarnaviPillButton
-                    href={startHref}
-                    size="sm"
-                    className="mt-3.5 h-10 w-full text-[13.5px]"
-                  >
-                    Apply 4 honest suggestions
-                  </FarnaviPillButton>
-                </div>
-              </div>
-
-              {/* Hero Magnifying Lens + Dark Green Handle (exact v9 geometry over window) */}
-              <div
-                aria-hidden
-                className="pointer-events-none hidden lg:block absolute left-[240px] top-[202px] z-20"
+        {/* Left-aligned (desktop) / Centered (mobile) Editorial Copy */}
+        <div className="fnv-h13-copy">
+          <div className="fnv-h13-eyebrow">AI resume builder</div>
+          <h1 className="fnv-h13-h1">
+            Your resume,
+            <br />
+            tailored{" "}
+            <em>
+              honestly
+              <svg
+                className="fnv-h13-ul"
+                viewBox="0 0 200 22"
+                preserveAspectRatio="none"
+                aria-hidden="true"
               >
-                {/* Dark green handle */}
-                <div
-                  className="fnv-lens-handle absolute left-[170px] top-[174px] h-[116px] w-[22px] rounded-[12px] shadow-md"
-                  style={{ transform: "rotate(-45deg)", transformOrigin: "top center" }}
+                <defs>
+                  <filter id="fnv-h13-pc">
+                    <feTurbulence baseFrequency="1.2" numOctaves={2} seed={3} />
+                    <feDisplacementMap in="SourceGraphic" scale={2.2} />
+                  </filter>
+                </defs>
+                <path
+                  d="M3,14 C50,6 120,5 196,9 M10,18 C70,12 130,11 188,14"
+                  stroke="#F2B9A0"
+                  strokeWidth={3.6}
+                  fill="none"
+                  strokeLinecap="round"
+                  opacity={0.95}
+                  filter="url(#fnv-h13-pc)"
                 />
-                {/* Circular glass lens */}
-                <div className="relative grid h-[206px] w-[206px] place-items-center overflow-hidden rounded-full border-[7px] border-white/85 bg-[#FFFDF8]/94 shadow-[0_0_0_1.5px_rgba(46,70,54,0.25),inset_0_-20px_30px_rgba(200,190,170,0.25),0_30px_50px_-18px_rgba(30,45,35,0.5)]">
-                  <div
-                    className="pointer-events-none absolute inset-0 rounded-full"
-                    style={{
-                      background:
-                        "radial-gradient(60% 40% at 35% 20%, rgba(255,255,255,0.75), transparent 60%)",
-                    }}
-                  />
-                  <div className="relative px-6 text-[16.5px] leading-[1.45] text-[#2a2a2a]">
-                    Led the redesign of rider onboarding,{" "}
-                    <span className="fnv-ok">increasing activation by&nbsp;18%</span>
-                  </div>
+              </svg>
+            </em>
+            .
+          </h1>
+          <p className="fnv-h13-sub">
+            <span className="fnv-h13-d">
+              Write it, check it like an ATS would, and tailor it to every job in one click. We
+              reword what you&apos;ve really done, never invent it.
+            </span>
+            <span className="fnv-h13-m">
+              Write, check and tailor it to any job. We never invent your experience.
+            </span>
+          </p>
+
+          <div className="fnv-h13-ctas">
+            <Link href={startHref} className="fnv-h13-btn fnv-h13-btn-dark">
+              <span>Build my resume, free</span>
+              <span aria-hidden="true">&nbsp;→</span>
+            </Link>
+            <Link href="/checker" className="fnv-h13-btn fnv-h13-btn-glass">
+              Check my resume
+            </Link>
+          </div>
+
+          <div className="fnv-h13-ticks">
+            <span>Free to start, no credit card</span>
+          </div>
+
+          <div className="fnv-h13-alt">
+            Free, no credit card · <Link href="/checker">Check my resume</Link>
+          </div>
+        </div>
+
+        {/* Mobile tilted peach depth sheet behind resume window */}
+        <div aria-hidden="true" className="fnv-h13-back" />
+
+        {/* Product Window (Desktop: Resume Sheet + Honest Tailor Panel | Mobile: Tilted Sheet) */}
+        <div className="fnv-h13-win">
+          <div className="fnv-h13-bar">
+            <i className="fnv-h13-dot" style={{ background: "#E9A28C" }} />
+            <i className="fnv-h13-dot" style={{ background: "#E8CB8A" }} />
+            <i className="fnv-h13-dot" style={{ background: "#A9C2A4" }} />
+            <div className="fnv-h13-tabs">
+              <span className="fnv-h13-tab">Write</span>
+              <span className="fnv-h13-tab">Check</span>
+              <span className="fnv-h13-tab is-on">Tailor</span>
+            </div>
+            <span className="fnv-h13-saved">SAVED · V12</span>
+          </div>
+
+          <div className="fnv-h13-body">
+            <div className="fnv-h13-doc">
+              <div className="fnv-h13-sheet">
+                <div className="fnv-h13-nm">Lena Moradi</div>
+                <div className="fnv-h13-rl">PRODUCT DESIGNER</div>
+                <div className="fnv-h13-ct">
+                  Berlin · lena.moradi@mail.com · linkedin.com/in/lenamoradi
+                </div>
+
+                <h5>EXPERIENCE</h5>
+                <div className="fnv-h13-job">
+                  Senior Product Designer, Tapsi<span>2022 — now</span>
+                </div>
+                <div className="fnv-h13-li is-hl">
+                  Led the redesign of rider <mark>onboarding</mark>, increasing activation by 18%
+                  in two quarters.
+                </div>
+                <div className="fnv-h13-li">
+                  Built a <mark>design system</mark> used by 6 squads across web and mobile.
+                </div>
+                <div className="fnv-h13-li">
+                  Ran 40+ usability sessions; turned findings into a shared research library.
+                </div>
+
+                <div className="fnv-h13-job" style={{ marginTop: 14 }}>
+                  Product Designer, Digikala<span>2019 — 2022</span>
+                </div>
+                <div className="fnv-h13-li">
+                  Shipped checkout improvements that cut drop-off by 11%.
+                </div>
+                <div className="fnv-h13-li">
+                  Mentored 3 junior designers through their first product launches.
+                </div>
+
+                <h5>EDUCATION</h5>
+                <div className="fnv-h13-job">
+                  B.A. Visual Communication, University of Tehran<span>2019</span>
+                </div>
+
+                <h5>SKILLS</h5>
+                <div className="fnv-h13-li is-plain">
+                  Figma · Design systems · Prototyping · User research · A/B testing · Workshop
+                  facilitation
+                </div>
+              </div>
+            </div>
+
+            <div className="fnv-h13-panel">
+              <div className="fnv-h13-ph">
+                <b>Tailor to job</b>
+                <i>HONEST MODE</i>
+              </div>
+
+              <div className="fnv-h13-jobc">
+                <div className="fnv-h13-jl">S</div>
+                <div>
+                  <div className="fnv-h13-jobc-t">Senior Product Designer</div>
+                  <div className="fnv-h13-jobc-s">Spotify · Stockholm</div>
+                </div>
+                <div className="fnv-h13-ring">
+                  <span>87%</span>
+                </div>
+              </div>
+
+              <div className="fnv-h13-kw">KEYWORDS FROM THE JOB</div>
+              <div className="fnv-h13-chips">
+                <span>onboarding</span>
+                <span>design system</span>
+                <span>A/B testing</span>
+                <span>mentoring</span>
+                <span className="is-no">Kubernetes</span>
+              </div>
+
+              <div className="fnv-h13-sug">
+                <div className="fnv-h13-sug-k">SUGGESTED EDIT</div>
+                <p>
+                  Move &ldquo;onboarding&rdquo; to the top bullet. Kubernetes isn&apos;t in your
+                  experience, so we won&apos;t add it.
+                </p>
+                <div className="fnv-h13-acts">
+                  <span className="is-a">Accept</span>
+                  <span>Edit</span>
+                  <span>Skip</span>
                 </div>
               </div>
             </div>
           </div>
-        </section>
-      </div>
+        </div>
+
+        {/* Hero-Only Colored-Pencil Objects (public/hero/*) */}
+        <div className="fnv-h13-inner" aria-hidden="true">
+          <img className="fnv-h13-obj fnv-h13-swallow" src="/hero/h_swallow.png" alt="" />
+        </div>
+        <img
+          aria-hidden="true"
+          className="fnv-h13-obj fnv-h13-balloon"
+          src="/hero/h_balloon.png"
+          alt=""
+        />
+        <img
+          aria-hidden="true"
+          className="fnv-h13-obj fnv-h13-key"
+          src="/hero/h_key.png"
+          alt=""
+        />
+
+        {/* Floating Cards Anchored to Product Window */}
+        <div className="fnv-h13-float fnv-h13-f1">
+          <div className="fnv-h13-f1-k">ATS READABILITY</div>
+          <div className="fnv-h13-f1-n">
+            96 <small>/ 100</small>
+          </div>
+          <div className="fnv-h13-bar2">
+            <i />
+          </div>
+          <p>Standard headings, real readable text</p>
+        </div>
+
+        <div className="fnv-h13-float fnv-h13-f3">
+          <div className="fnv-h13-ring">
+            <span>87%</span>
+          </div>
+          <div>
+            <b>Match for Spotify</b>
+            <p>Senior Product Designer</p>
+          </div>
+        </div>
+
+        <div className="fnv-h13-float fnv-h13-f2">
+          <div className="fnv-h13-f2-ic">✦</div>
+          <div>
+            <b>No invented experience</b>
+            <p>Every change uses only what you&apos;ve really done.</p>
+          </div>
+        </div>
+      </section>
 
       {/* =====================================================================
           SECTION 2: TEMPLATES SHOWCASE (v9 style + real 8 locked templates)

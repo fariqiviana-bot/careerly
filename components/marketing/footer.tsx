@@ -85,8 +85,8 @@ export function MarketingFooter({ variant = "torn" }: { variant?: "torn" | "comp
   }
 
   return (
-    <footer className="px-2.5 pb-3 sm:px-3.5 sm:pb-4">
-      <section className="relative mx-auto max-w-[1412px] overflow-hidden rounded-[26px] sm:rounded-[30px] bg-[#F4EEE2] pt-16 pb-5 sm:pt-20 sm:pb-6">
+    <footer className="px-2.5 pb-3 sm:px-4 sm:pb-4">
+      <section className="relative w-full overflow-hidden rounded-[26px] sm:rounded-[30px] bg-[#F4EEE2] pt-16 pb-5 sm:pt-20 sm:pb-6">
         {/* Botanical meadow revealed below torn paper */}
         <div className="pointer-events-none absolute inset-0">
           <Image

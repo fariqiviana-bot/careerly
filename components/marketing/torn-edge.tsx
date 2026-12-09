@@ -1,6 +1,9 @@
-import React from "react";
+"use client";
 
-function seededRandom(seed: number) {
+import React, { useMemo } from "react";
+import { cn } from "@/lib/utils";
+
+function createSeededRandom(seed: number) {
   let s = seed;
   return () => {
     s = (s * 16807) % 2147483647;
@@ -8,86 +11,84 @@ function seededRandom(seed: number) {
   };
 }
 
-function buildPolygonClip(
-  variant: "hero" | "footer",
-  offset: number,
-  extraJagged = false
-): string {
-  const W = 1412;
-  const H = variant === "hero" ? 1210 : 760;
-  const r = seededRandom(variant === "hero" ? 7 : 13);
-  const amp = variant === "hero" ? 22 : 20;
-  const detail = 12;
-  const steps = Math.ceil(W / detail);
+function buildPercentagePolygon(variant: "hero" | "footer") {
+  const isHero = variant === "hero";
+  const r = createSeededRandom(isHero ? 7 : 13);
+  const steps = 140;
+  const mainPts: string[] = [];
+  const fringePts: string[] = [];
 
-  const pts: Array<[number, number]> = [];
   for (let i = 0; i <= steps; i++) {
-    const x = Math.min(W, i * detail);
-    const t = x / W;
-    const base =
-      variant === "hero"
-        ? 860 +
-          120 * Math.sin(t * Math.PI) -
-          170 * Math.exp(-Math.pow((t - 0.08) / 0.08, 2)) -
-          210 * Math.exp(-Math.pow((t - 0.93) / 0.07, 2)) +
-          40 * Math.sin(t * 19)
-        : 380 +
-          45 * Math.sin(t * Math.PI * 2.2 + 1) +
-          40 * Math.exp(-Math.pow((t - 0.5) / 0.14, 2)) +
-          22 * Math.sin(t * 23) -
-          70 * Math.exp(-Math.pow((t - 0.1) / 0.07, 2)) -
-          230 * Math.exp(-Math.pow((t - 0.85) / 0.09, 2));
+    const t = i / steps;
+    const xPct = (t * 100).toFixed(2);
+    let yRatio: number;
 
-    const noise = (r() - 0.5) * amp;
-    const fringeBump = extraJagged ? 6 + (i % 3) * 3 : 0;
-    const y = Math.max(0, Math.min(H, base + noise + offset + fringeBump));
-    pts.push([(x / W) * 100, (y / H) * 100]);
+    if (isHero) {
+      // Dips down behind the center studio window, rises smoothly on left (CV stack) and right (sapling & pages)
+      const rawY =
+        835 +
+        118 * Math.sin(t * Math.PI) -
+        210 * Math.exp(-Math.pow((t - 0.085) / 0.115, 2)) -
+        255 * Math.exp(-Math.pow((t - 0.91) / 0.115, 2)) +
+        30 * Math.sin(t * 19) +
+        (r() - 0.5) * 18;
+      yRatio = Math.max(0.45, Math.min(0.88, rawY / 1180));
+    } else {
+      const rawY =
+        380 +
+        45 * Math.sin(t * Math.PI * 2.2 + 1) +
+        40 * Math.exp(-Math.pow((t - 0.5) / 0.14, 2)) +
+        22 * Math.sin(t * 23) -
+        70 * Math.exp(-Math.pow((t - 0.1) / 0.07, 2)) -
+        230 * Math.exp(-Math.pow((t - 0.85) / 0.09, 2)) +
+        (r() - 0.5) * 18;
+      yRatio = Math.max(0.18, Math.min(0.72, rawY / 760));
+    }
+
+    const yPct = (yRatio * 100).toFixed(2);
+    const fringeOffset = (isHero ? 0.65 : 0.9) + (i % 3) * 0.22;
+    const fPct = Math.min(99.5, yRatio * 100 + fringeOffset).toFixed(2);
+    mainPts.push(`${xPct}% ${yPct}%`);
+    fringePts.push(`${xPct}% ${fPct}%`);
   }
 
-  const poly: Array<[number, number]> = [
-    [0, 0],
-    ...pts,
-    [100, 0],
-  ];
-
-  return `polygon(${poly.map(([px, py]) => `${px.toFixed(2)}% ${py.toFixed(2)}%`).join(",")})`;
+  return {
+    mainClip: `polygon(0% 0%, ${mainPts.join(", ")}, 100% 0%)`,
+    fringeClip: `polygon(0% 0%, ${fringePts.join(", ")}, 100% 0%)`,
+  };
 }
-
-export const HERO_SKY_CLIP = buildPolygonClip("hero", 0, false);
-export const HERO_FRINGE_CLIP = buildPolygonClip("hero", 6, true);
-export const FOOTER_TOP_CLIP = buildPolygonClip("footer", 0, false);
-export const FOOTER_FRINGE_CLIP = buildPolygonClip("footer", 6, true);
 
 export function TornLayer({
   variant,
-  children,
   topClassName,
   topStyle,
+  children,
 }: {
   variant: "hero" | "footer";
-  children?: React.ReactNode;
   topClassName?: string;
   topStyle?: React.CSSProperties;
+  children?: React.ReactNode;
 }) {
-  const fringeClip = variant === "hero" ? HERO_FRINGE_CLIP : FOOTER_FRINGE_CLIP;
-  const topClip = variant === "hero" ? HERO_SKY_CLIP : FOOTER_TOP_CLIP;
+  const { mainClip, fringeClip } = useMemo(() => buildPercentagePolygon(variant), [variant]);
 
   return (
     <>
       <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[#FBF7EE]"
+        aria-hidden="true"
+        className="pointer-events-none hidden md:block absolute inset-0 z-[1]"
         style={{
+          background: "#FBF7EE",
           clipPath: fringeClip,
-          filter: variant === "hero" ? "drop-shadow(0 6px 10px rgba(30,45,35,.26))" : undefined,
+          filter: "drop-shadow(0 6px 10px rgba(30,45,35,0.22))",
         }}
       />
+
       <div
-        aria-hidden
-        className={topClassName}
+        aria-hidden="true"
+        className={cn("pointer-events-none absolute inset-0 z-[2] overflow-hidden", topClassName)}
         style={{
-          clipPath: topClip,
           ...topStyle,
+          clipPath: mainClip,
         }}
       >
         {children}
