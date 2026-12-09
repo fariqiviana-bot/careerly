@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
+import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
 import { FarnaviPillButton } from "@/components/ds/primitives";
 
@@ -177,16 +178,110 @@ export function LandingPage() {
   }, []);
 
   const startHref = authenticated ? "/documents" : "/login?mode=register";
-  const count = LOCKED_TEMPLATES.length;
-  const shiftTemplate = (delta: number) => setActiveTpl((prev) => (prev + delta + count) % count);
-  const getOffsetIndex = (offset: number) => (activeTpl + offset + count) % count;
-  const visibleSlots = [-2, -1, 0, 1, 2];
+  const [carouselApi, setCarouselApi] = useState<CarouselApi>();
+  const tweenNodesRef = useRef<(HTMLDivElement | null)[]>([]);
+  const slideZRef = useRef<(HTMLDivElement | null)[]>([]);
+
+  const shiftTemplate = useCallback(
+    (delta: number) => {
+      if (carouselApi) {
+        if (delta > 0) carouselApi.scrollNext();
+        else carouselApi.scrollPrev();
+      } else {
+        setActiveTpl((prev) => (prev + delta + LOCKED_TEMPLATES.length) % LOCKED_TEMPLATES.length);
+      }
+    },
+    [carouselApi]
+  );
+
+  const goToTemplate = useCallback(
+    (idx: number) => {
+      if (carouselApi) {
+        carouselApi.scrollTo(idx);
+      } else {
+        setActiveTpl(idx);
+      }
+    },
+    [carouselApi]
+  );
+
+  const applyEmblaTween = useCallback((api: CarouselApi) => {
+    if (!api) return;
+    const engine = api.internalEngine();
+    const scrollProgress = api.scrollProgress();
+    const snapList = api.scrollSnapList();
+    const total = LOCKED_TEMPLATES.length;
+
+    snapList.forEach((scrollSnap, snapIndex) => {
+      const baseDiff = scrollSnap - scrollProgress;
+      const slidesInSnap = engine.slideRegistry[snapIndex] || [];
+
+      slidesInSnap.forEach((slideIndex) => {
+        let diffToTarget = baseDiff;
+        if (engine.options.loop) {
+          engine.slideLooper.loopPoints.forEach((loopItem) => {
+            const target = loopItem.target();
+            if (slideIndex === loopItem.index && target !== 0) {
+              const sign = Math.sign(target);
+              if (sign === -1) diffToTarget = scrollSnap - (1 + scrollProgress);
+              if (sign === 1) diffToTarget = scrollSnap + (1 - scrollProgress);
+            }
+          });
+        }
+
+        const slideUnits = diffToTarget * total;
+        const absDist = Math.abs(slideUnits);
+        const clamped = Math.min(absDist, 2.2);
+
+        // Enhancv-style crisp depth: ZERO blur, ZERO rotation, full opacity=1 so side resume text stays razor-sharp
+        const scale = 1 - Math.min(clamped * 0.085, 0.16);
+        const translateY = Math.min(clamped * 12, 24);
+
+        const node = tweenNodesRef.current[slideIndex];
+        if (node) {
+          node.style.transform = `translateY(${Math.round(translateY)}px) scale(${scale.toFixed(3)})`;
+          node.style.opacity = "1";
+        }
+
+
+        const wrap = slideZRef.current[slideIndex];
+        if (wrap) {
+          wrap.style.zIndex = absDist < 0.45 ? "30" : absDist < 1.45 ? "20" : "10";
+        }
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!carouselApi) return;
+
+    const onSelect = () => setActiveTpl(carouselApi.selectedScrollSnap());
+    const onScroll = () => applyEmblaTween(carouselApi);
+
+    onSelect();
+    applyEmblaTween(carouselApi);
+
+    carouselApi.on("select", onSelect);
+    carouselApi.on("scroll", onScroll);
+    carouselApi.on("reInit", onSelect);
+    carouselApi.on("reInit", onScroll);
+
+    return () => {
+      carouselApi.off("select", onSelect);
+      carouselApi.off("scroll", onScroll);
+      carouselApi.off("reInit", onSelect);
+      carouselApi.off("reInit", onScroll);
+    };
+  }, [carouselApi, applyEmblaTween]);
 
   return (
     <div className="w-full overflow-x-clip">
       {/* =====================================================================
           SECTION 1: HERO (v13 Final Split Layout — Hero-Only Objects)
          ===================================================================== */}
+      {/* Always-Pinned Floating Craft.do Glass Navbar (Desktop & Mobile) */}
+      <MarketingNavbar variant="hero" />
+
       <section className="fnv-h13-stage" aria-label="Farnavi AI Resume Builder">
         {/* Two soft desktop radial glows (hidden on mobile per v13 spec) */}
         <div
@@ -199,9 +294,6 @@ export function LandingPage() {
           className="fnv-h13-glow"
           style={{ right: -140, top: -120, width: 620, height: 420, background: "rgba(246,231,190,.55)" }}
         />
-
-        {/* Floating Glass Pill Navbar inside top of hero panel */}
-        <MarketingNavbar variant="hero" />
 
         {/* Left-aligned (desktop) / Centered (mobile) Editorial Copy */}
         <div className="fnv-h13-copy">
@@ -457,90 +549,98 @@ export function LandingPage() {
             <ChevronRight className="h-5 w-5" />
           </button>
 
-          <div className="flex items-center justify-center gap-5 sm:gap-7 py-4">
-            {visibleSlots.map((offset) => {
-              const idx = getOffsetIndex(offset);
-              const tpl = LOCKED_TEMPLATES[idx];
-              const isCenter = offset === 0;
-              const isOuter = Math.abs(offset) === 2;
-              const rotateDeg = offset * 2;
-
-              return (
-                <div
-                  key={`${tpl.seriesId}-${offset}`}
-                  onClick={() => !isCenter && setActiveTpl(idx)}
-                  className={cn(
-                    "relative shrink-0 transition-all duration-300",
-                    isOuter && "hidden lg:block",
-                    !isCenter && !isOuter && "hidden md:block",
-                    isCenter
-                      ? "z-10 w-[270px] sm:w-[320px]"
-                      : "w-[235px] xl:w-[262px] opacity-90 hover:opacity-100 cursor-pointer"
-                  )}
-                  style={{
-                    transform: isCenter
-                      ? undefined
-                      : `rotate(${rotateDeg}deg) translateY(${Math.abs(offset) * 14}px)`,
-                  }}
-                >
-                  {isCenter && (
-                    <Image
-                      src="/marketing/sprig.webp"
-                      alt=""
-                      width={190}
-                      height={94}
-                      className="pointer-events-none absolute -right-8 -top-7 sm:-right-12 sm:-top-8 z-20 w-[124px] sm:w-[180px] rotate-[18deg] drop-shadow-[0_8px_10px_rgba(30,45,35,0.16)]"
-                    />
-                  )}
-
-                  <div
-                    className={cn(
-                      "relative rounded-[22px] p-2.5 sm:p-3 transition-shadow",
-                      isCenter
-                        ? "bg-white/80 shadow-[0_40px_60px_-26px_rgba(34,53,42,0.5)] ring-[1.5px] ring-[var(--fnv-sage400)]"
-                        : "bg-white/55 border border-white/80 shadow-[0_20px_40px_-22px_rgba(40,55,45,0.35)]"
-                    )}
+          <Carousel
+            setApi={setCarouselApi}
+            opts={{
+              align: "center",
+              loop: true,
+              startIndex: 1,
+              dragFree: false,
+              skipSnaps: false,
+              duration: 28,
+            }}
+            className="w-full cursor-grab active:cursor-grabbing select-none"
+          >
+            <CarouselContent className="-ml-2 sm:-ml-4 pt-14 sm:pt-16 pb-10 items-start">
+              {LOCKED_TEMPLATES.map((tpl, idx) => {
+                const isCenter = idx === activeTpl;
+                return (
+                  <CarouselItem
+                    key={tpl.seriesId}
+                    ref={(el) => {
+                      slideZRef.current[idx] = el;
+                    }}
+                    className="relative pl-2 sm:pl-4 basis-[76%] sm:basis-[322px] lg:basis-[336px]"
                   >
-                    <div className="relative aspect-[210/297] w-full overflow-hidden rounded-[10px] bg-[var(--fnv-paper)]">
-                      {/* Curated v9 color accent band along top of card */}
-                      <div
-                        aria-hidden
-                        className="absolute inset-x-0 top-0 z-10 h-[4px]"
-                        style={{ backgroundColor: tpl.accent }}
-                      />
+                    <div
+                      ref={(el) => {
+                        tweenNodesRef.current[idx] = el;
+                      }}
+                      onClick={() => !isCenter && goToTemplate(idx)}
+                      className={cn(
+                        "relative w-full origin-top",
+                        !isCenter && "cursor-pointer"
+                      )}
+                    >
                       <Image
-                        src={tpl.previewSrc}
-                        alt={tpl.name}
-                        fill
-                        sizes={isCenter ? "320px" : "262px"}
-                        className="object-cover object-top"
+                        src="/marketing/sprig.webp"
+                        alt=""
+                        width={190}
+                        height={94}
+                        className={cn(
+                          "pointer-events-none absolute -right-10 -top-10 sm:-right-14 sm:-top-12 z-20 w-[108px] sm:w-[140px] rotate-[12deg] drop-shadow-[0_6px_10px_rgba(30,45,35,0.12)] transition-opacity duration-300",
+                          isCenter ? "opacity-100" : "opacity-0"
+                        )}
                       />
-                    </div>
 
-                    {isCenter && (
-                      <div className="absolute inset-x-5 bottom-5 z-10 flex justify-center">
-                        <FarnaviPillButton
-                          href="/templates"
-                          size="sm"
-                          className="h-[42px] px-5 text-[14px]"
+                      <div
+                        className={cn(
+                          "relative rounded-[16px] p-[6px] sm:p-[8px] backdrop-blur-md transition-[background-color,box-shadow,border-color] duration-300",
+                          isCenter
+                            ? "bg-[#56705A]/[0.13] border border-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_28px_52px_-22px_rgba(34,53,42,0.34)]"
+                            : "bg-[#2E4636]/[0.055] border border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_14px_28px_-18px_rgba(34,53,42,0.18)]"
+                        )}
+                      >
+                        <div className="relative aspect-[210/297] w-full overflow-hidden rounded-[10px] bg-white shadow-[0_1px_4px_rgba(29,42,34,0.08)]">
+                          <Image
+                            src={tpl.previewSrc}
+                            alt={tpl.name}
+                            fill
+                            quality={95}
+                            draggable={false}
+                            sizes="(max-width: 640px) 92vw, 680px"
+                            className="object-cover object-top"
+                          />
+                        </div>
+
+                        <div
+                          className={cn(
+                            "absolute inset-x-5 bottom-5 z-10 flex justify-center transition-all duration-300",
+                            isCenter ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2 pointer-events-none"
+                          )}
                         >
-                          Use this template <ArrowRight className="h-3.5 w-3.5" />
-                        </FarnaviPillButton>
+                          <FarnaviPillButton
+                            href="/templates"
+                            size="sm"
+                            className="h-[42px] px-5 text-[14px]"
+                          >
+                            Use this template <ArrowRight className="h-3.5 w-3.5" />
+                          </FarnaviPillButton>
+                        </div>
                       </div>
-                    )}
-                  </div>
 
-                  {/* Clean v9 single-line caption: Name + muted grey tag */}
-                  <div className="mt-4 text-center text-[13.5px] font-semibold text-[var(--fnv-ink2)]">
-                    {tpl.name}
-                    <small className="ml-2 text-[12.5px] font-normal text-[var(--fnv-ink3)]">
-                      {tpl.tag}
-                    </small>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                      <div className="mt-4 text-center text-[13.5px] font-semibold text-[var(--fnv-ink2)]">
+                        {tpl.name}
+                        <small className="ml-2 text-[12.5px] font-normal text-[var(--fnv-ink3)]">
+                          {tpl.tag}
+                        </small>
+                      </div>
+                    </div>
+                  </CarouselItem>
+                );
+              })}
+            </CarouselContent>
+          </Carousel>
 
           {/* Pagination Dots */}
           <div className="mt-5 flex items-center justify-center gap-2">
@@ -549,7 +649,7 @@ export function LandingPage() {
                 key={t.seriesId}
                 type="button"
                 aria-label={`Show ${t.name}`}
-                onClick={() => setActiveTpl(i)}
+                onClick={() => goToTemplate(i)}
                 className={cn(
                   "h-[7px] rounded-full transition-all cursor-pointer",
                   i === activeTpl
