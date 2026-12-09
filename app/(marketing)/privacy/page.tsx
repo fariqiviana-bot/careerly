@@ -48,14 +48,14 @@ export default function PrivacyPage() {
         <li>To enforce fair-use rate limits, prevent abuse, and send transactional auth emails.</li>
       </ul>
 
-      <h2>3. Subprocessors &amp; AI Processing</h2>
+            <h2>3. Subprocessors &amp; AI Processing</h2>
       <p>
         When you explicitly trigger an AI feature (such as Bullet Rewrite, Semantic Match, Honest
         Tailoring, AI Copilot, or Vision PDF Import), Farnavi routes the request over encrypted
-        HTTPS to our configured AI inference providers using role-specific models —{" "}
-        <strong>Claude Haiku 5.5</strong>, <strong>Gemini 3.8</strong>, and{" "}
-        <strong>GPT-6 Luna</strong> — depending on whether the task is writing, semantic analysis,
-        or visual PDF parsing.
+        HTTPS to our configured AI inference provider —{" "}
+        <strong>DeepSeek (<code>deepseek-chat</code>)</strong> by default, or role-specific
+        writing, analysis, and vision models routed via our configured OpenAI-compatible inference
+        endpoint when multi-model routing is enabled.
       </p>
       <ul>
         <li>
