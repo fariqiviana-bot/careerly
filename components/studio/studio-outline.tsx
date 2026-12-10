@@ -47,7 +47,7 @@ export function StudioOutline({
   const dashOffset = circ * (1 - Math.min(100, Math.max(0, calc.score)) / 100);
 
   return (
-    <aside className="v5-panel flex flex-col p-3.5">
+    <aside className="v5-panel flex min-w-0 flex-col overflow-hidden p-3.5">
       {/* Completeness Ring Card */}
       <div className="flex items-center gap-3 rounded-[12px] border border-[#EFEFEE] bg-[#FAFBFA] px-3 py-2.5">
         <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
@@ -103,7 +103,7 @@ export function StudioOutline({
                 type="button"
                 onClick={() => onSelectSection(sec.id)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-[9px] px-2 py-[7px] text-left text-[12.5px] transition-colors",
+                  "flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-[7px] text-left text-[12.5px] transition-colors",
                   isSelected
                     ? "bg-[#F1F2F0] font-medium text-[#0E100F]"
                     : "text-[#4A4F4C] hover:bg-[#F7F8F6] hover:text-[#0E100F]"
@@ -119,7 +119,7 @@ export function StudioOutline({
                 >
                   {sec.done && <Check strokeWidth={2.2} className="h-2.5 w-2.5" />}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{sec.label}</span>
+                <span title={sec.label} className="min-w-0 flex-1 truncate">{sec.label}</span>
                 <span className="shrink-0 text-[10.5px] tabular-nums text-[#878C89]">
                   {sec.boost}
                 </span>
@@ -175,7 +175,7 @@ export function StudioOutline({
                   type="button"
                   onClick={() => onSelectSection(secKey)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-[9px] px-2 py-[7px] text-left text-[12.5px] transition-colors",
+                    "flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-[7px] text-left text-[12.5px] transition-colors",
                     active
                       ? "bg-[#F1F2F0] font-medium text-[#0E100F]"
                       : "text-[#4A4F4C] hover:bg-[#F7F8F6] hover:text-[#0E100F]"
@@ -184,7 +184,7 @@ export function StudioOutline({
                   <span className="grid h-[15px] w-[15px] shrink-0 place-items-center rounded-full bg-[#22704C] text-white">
                     <Check strokeWidth={2.2} className="h-2.5 w-2.5" />
                   </span>
-                  <span className="truncate">{extra}</span>
+                  <span title={extra} className="min-w-0 flex-1 truncate">{extra}</span>
                 </button>
               );
             })}

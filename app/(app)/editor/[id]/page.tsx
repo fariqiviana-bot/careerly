@@ -90,6 +90,16 @@ import {
 type StudioTab = "content" | "designer" | "analyzer" | "tailor";
 type SaveState = "syncing" | "saving" | "saved" | "offline" | "conflict";
 
+const STUDIO_INSPECTOR_STORAGE_KEY = "farnavi.studio.inspectorWidth";
+const STUDIO_INSPECTOR_DEFAULT = 420;
+const STUDIO_INSPECTOR_MIN = 360;
+const STUDIO_INSPECTOR_MAX = 600;
+
+function clampInspectorWidth(w: number): number {
+  if (!Number.isFinite(w)) return STUDIO_INSPECTOR_DEFAULT;
+  return Math.min(STUDIO_INSPECTOR_MAX, Math.max(STUDIO_INSPECTOR_MIN, Math.round(w)));
+}
+
 function buildTailoredPreviewContent(base: Content, proposals: TailorPreviewPayload["proposals"]): Content {
   const next: any = JSON.parse(JSON.stringify(base));
   for (const prop of proposals) {
@@ -272,6 +282,97 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [tailorPreview, setTailorPreview] = useState<TailorPreviewPayload | null>(null);
   const [tailorViewMode, setTailorViewMode] = useState<"before" | "after">("after");
   const [tailorResetSignal, setTailorResetSignal] = useState(0);
+  const [inspectorWidth, setInspectorWidth] = useState<number>(STUDIO_INSPECTOR_DEFAULT);
+  const [isResizingInspector, setIsResizingInspector] = useState(false);
+  const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STUDIO_INSPECTOR_STORAGE_KEY);
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) {
+          setInspectorWidth(clampInspectorWidth(parsed));
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const persistInspectorWidth = useCallback((nextWidth: number) => {
+    const clamped = clampInspectorWidth(nextWidth);
+    setInspectorWidth(clamped);
+    try {
+      window.localStorage.setItem(STUDIO_INSPECTOR_STORAGE_KEY, String(clamped));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+  }, []);
+
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      resizeDragRef.current = { startX: e.clientX, startWidth: inspectorWidth };
+      setIsResizingInspector(true);
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+    },
+    [inspectorWidth]
+  );
+
+  const handleResizePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = resizeDragRef.current;
+      if (!drag) return;
+      const next = drag.startWidth + (e.clientX - drag.startX);
+      persistInspectorWidth(next);
+    },
+    [persistInspectorWidth]
+  );
+
+  const endInspectorResize = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    setIsResizingInspector(false);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+  }, []);
+
+  const handleResizeKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        persistInspectorWidth(inspectorWidth - 16);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        persistInspectorWidth(inspectorWidth + 16);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        persistInspectorWidth(STUDIO_INSPECTOR_MIN);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        persistInspectorWidth(STUDIO_INSPECTOR_MAX);
+      }
+    },
+    [inspectorWidth, persistInspectorWidth]
+  );
   const [dbVersions, setDbVersions] = useState<BackendVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState("");
@@ -1607,28 +1708,127 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         </div>
       </div>
 
-      {/* MAIN 3-COLUMN STUDIO WORKSPACE (4 Separate Rounded Panels Total, gap 10px) */}
-      <div className="grid grid-cols-1 items-start gap-[10px] lg:grid-cols-[232px_minmax(0,1fr)_356px] xl:grid-cols-[246px_minmax(0,1fr)_380px]">
-        {/* PANEL 2: LEFT OUTLINE */}
-        <div className="hidden lg:sticky lg:top-[74px] lg:block lg:max-h-[calc(100vh-84px)] lg:overflow-y-auto scrollbar-thin">
-          <StudioOutline
-            doc={doc}
-            activeSection={activeSection}
-            onSelectSection={(sec) => {
-              if (studioTab !== "content") setStudioTab("content");
-              setActiveSection(sec);
-            }}
-            onAddNewSection={() => {
-              if (studioTab !== "content") setStudioTab("content");
-              setAddSectionSignal((n) => n + 1);
-            }}
-          />
-        </div>
-
-        {/* PANEL 3: CENTER SOFT CANVAS */}
+      {/* MAIN 3-COLUMN STUDIO WORKSPACE: Left Inspector (Resizable) -> Center Canvas -> Right Outline */}
+      <div
+        className="v5-studio-grid"
+        style={{ "--studio-inspector-w": `${inspectorWidth}px` } as React.CSSProperties}
+      >
+        {/* PANEL 2: LEFT INSPECTOR (Resizable 360px..600px, default 420px) */}
         <section
           className={cn(
-            "v5-panel v5-canvas-bg relative flex min-w-0 flex-col overflow-hidden p-3 sm:p-4 lg:min-h-[calc(100vh-84px)]",
+            "v5-panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[74px] lg:max-h-[calc(100vh-84px)]",
+            mobilePane === "preview" && "hidden lg:flex"
+          )}
+        >
+          {/* Inspector Text-Only Underline Tabs */}
+          <div className="grid shrink-0 grid-cols-4 border-b border-[#EFEFEE] px-2 pt-1.5">
+            {[
+              { id: "content" as const, label: "Content Editor" },
+              { id: "designer" as const, label: "Designer & Layout" },
+              { id: "analyzer" as const, label: "Analyzer & Fix" },
+              { id: "tailor" as const, label: "Job Matcher" },
+            ].map((tab) => {
+              const active = studioTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStudioTab(tab.id)}
+                  className={cn(
+                    "relative pb-2.5 pt-1.5 text-center text-[11.5px] leading-tight transition-colors",
+                    active
+                      ? "font-semibold text-[#0E100F]"
+                      : "font-medium text-[#878C89] hover:text-[#4A4F4C]"
+                  )}
+                >
+                  <span className="block px-1">{tab.label}</span>
+                  {active && (
+                    <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0E100F]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Inspector Scrollable Body */}
+          <div className="flex-1 overflow-y-auto p-3.5 scrollbar-thin">
+            {studioTab === "content" && (
+              <ContentEditorPanel
+                doc={doc}
+                activeSection={activeSection}
+                onSelectSection={setActiveSection}
+                onRequestUpgrade={() => router.push("/pricing")}
+                hideOverviewCard
+                addSectionSignal={addSectionSignal}
+              />
+            )}
+
+            {studioTab === "designer" && (
+              <DesignerPanel
+                doc={doc}
+                headerFooter={headerFooter}
+                customLabels={customLabels}
+                onHeaderFooterChange={setHeaderFooter}
+                onCustomLabelsChange={setCustomLabels}
+                onRequestUpgrade={() => router.push("/pricing")}
+              />
+            )}
+
+            {(studioTab === "analyzer" || studioTab === "tailor") && (
+              <AnalyzerTailorPanel
+                doc={doc}
+                mode={studioTab}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onTailorPreviewChange={(preview) => {
+                  setTailorPreview(preview);
+                  if (preview) setTailorViewMode("after");
+                }}
+                externalTailorResetSignal={tailorResetSignal}
+                onJumpToSection={(sec) => {
+                  if (sec === "designer") {
+                    setStudioTab("designer");
+                    return;
+                  }
+                  setStudioTab("content");
+                  setActiveSection(sec);
+                }}
+              />
+            )}
+          </div>
+        </section>
+
+        {/* 6px DRAG HANDLE BETWEEN INSPECTOR & CANVAS (Desktop >=1024px only) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize editor panel"
+          aria-valuemin={STUDIO_INSPECTOR_MIN}
+          aria-valuemax={STUDIO_INSPECTOR_MAX}
+          aria-valuenow={inspectorWidth}
+          tabIndex={0}
+          data-testid="studio-inspector-resize-handle"
+          data-dragging={isResizingInspector ? "true" : "false"}
+          title="Drag to resize · Double-click to reset to 420 px · Use Left/Right arrows (±16 px)"
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={endInspectorResize}
+          onPointerCancel={endInspectorResize}
+          onDoubleClick={() => persistInspectorWidth(STUDIO_INSPECTOR_DEFAULT)}
+          onKeyDown={handleResizeKeyDown}
+          className="v5-resize-handle relative hidden lg:sticky lg:top-[74px] lg:flex lg:h-[calc(100vh-84px)] lg:items-center lg:justify-center"
+        >
+          <span className="v5-resize-grip" />
+          {isResizingInspector && (
+            <span className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-12 whitespace-nowrap rounded-[6px] bg-[#0E100F] px-2 py-0.5 text-[11px] font-medium tabular-nums text-white shadow-sm">
+              {inspectorWidth} px
+            </span>
+          )}
+        </div>
+
+        {/* PANEL 3: CENTER SOFT CANVAS (minmax(0,1fr), 40px horizontal paper margin on desktop) */}
+        <section
+          className={cn(
+            "v5-panel v5-canvas-bg v5-studio-canvas-col relative flex min-w-0 flex-col overflow-hidden p-3 sm:p-4 lg:min-h-[calc(100vh-84px)]",
             mobilePane === "edit" && "hidden lg:flex"
           )}
         >
@@ -1704,19 +1904,19 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             </div>
           </div>
 
-          {/* Page Meta Labels Above Resume Paper */}
-          {canvasView === "recruiter" && (
-            <div className="mx-auto mb-1.5 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#878C89]">
-              <span>PAGE 1 OF {totalPages}</span>
-              <span>{pageSizeLabel}</span>
-            </div>
-          )}
+          {/* Paper Stage Wrapper: 16px panel padding + 24px stage padding = 40px margin each side on desktop */}
+          <div className="relative flex-1 lg:px-[24px]">
+            {/* Page Meta Labels Above Resume Paper */}
+            {canvasView === "recruiter" && (
+              <div className="mx-auto mb-1.5 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#878C89]">
+                <span>PAGE 1 OF {totalPages}</span>
+                <span>{pageSizeLabel}</span>
+              </div>
+            )}
 
-          {/* Resume Paper + Optional Source Chips during Tailor Diff Preview */}
-          <div className="relative flex-1">
             {canvasView === "recruiter" ? (
               <div className="relative">
-                <div className="fnv-v5-render-host min-w-0 max-w-full overflow-x-auto">
+                <div className="fnv-v5-render-host min-w-0 max-w-full overflow-x-hidden">
                   <ResumeRender
                     doc={previewDocForCanvas}
                     activeTab={activeSheetTab}
@@ -1827,89 +2027,21 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           </div>
         </section>
 
-        {/* PANEL 4: RIGHT INSPECTOR */}
-        <section
-          className={cn(
-            "v5-panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[74px] lg:max-h-[calc(100vh-84px)]",
-            mobilePane === "preview" && "hidden lg:flex"
-          )}
-        >
-          {/* Inspector Text-Only Underline Tabs */}
-          <div className="grid shrink-0 grid-cols-4 border-b border-[#EFEFEE] px-2 pt-1.5">
-            {[
-              { id: "content" as const, label: "Content Editor" },
-              { id: "designer" as const, label: "Designer & Layout" },
-              { id: "analyzer" as const, label: "Analyzer & Fix" },
-              { id: "tailor" as const, label: "Job Matcher" },
-            ].map((tab) => {
-              const active = studioTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStudioTab(tab.id)}
-                  className={cn(
-                    "relative pb-2.5 pt-1.5 text-center text-[11.5px] leading-tight transition-colors",
-                    active
-                      ? "font-semibold text-[#0E100F]"
-                      : "font-medium text-[#878C89] hover:text-[#4A4F4C]"
-                  )}
-                >
-                  <span className="block px-1">{tab.label}</span>
-                  {active && (
-                    <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0E100F]" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Inspector Scrollable Body */}
-          <div className="flex-1 overflow-y-auto p-3.5 scrollbar-thin">
-            {studioTab === "content" && (
-              <ContentEditorPanel
-                doc={doc}
-                activeSection={activeSection}
-                onSelectSection={setActiveSection}
-                onRequestUpgrade={() => router.push("/pricing")}
-                hideOverviewCard
-                addSectionSignal={addSectionSignal}
-              />
-            )}
-
-            {studioTab === "designer" && (
-              <DesignerPanel
-                doc={doc}
-                headerFooter={headerFooter}
-                customLabels={customLabels}
-                onHeaderFooterChange={setHeaderFooter}
-                onCustomLabelsChange={setCustomLabels}
-                onRequestUpgrade={() => router.push("/pricing")}
-              />
-            )}
-
-            {(studioTab === "analyzer" || studioTab === "tailor") && (
-              <AnalyzerTailorPanel
-                doc={doc}
-                mode={studioTab}
-                onRequestUpgrade={() => router.push("/pricing")}
-                onTailorPreviewChange={(preview) => {
-                  setTailorPreview(preview);
-                  if (preview) setTailorViewMode("after");
-                }}
-                externalTailorResetSignal={tailorResetSignal}
-                onJumpToSection={(sec) => {
-                  if (sec === "designer") {
-                    setStudioTab("designer");
-                    return;
-                  }
-                  setStudioTab("content");
-                  setActiveSection(sec);
-                }}
-              />
-            )}
-          </div>
-        </section>
+        {/* PANEL 4: RIGHT OUTLINE + RESUME COMPLETENESS (260px at 1024-1279px, 280px at >=1280px) */}
+        <div className="hidden min-w-0 lg:sticky lg:top-[74px] lg:block lg:max-h-[calc(100vh-84px)] lg:overflow-y-auto scrollbar-thin">
+          <StudioOutline
+            doc={doc}
+            activeSection={activeSection}
+            onSelectSection={(sec) => {
+              if (studioTab !== "content") setStudioTab("content");
+              setActiveSection(sec);
+            }}
+            onAddNewSection={() => {
+              if (studioTab !== "content") setStudioTab("content");
+              setAddSectionSignal((n) => n + 1);
+            }}
+          />
+        </div>
       </div>
       {/* EXPORT MODAL */}
       <ResponsiveModal

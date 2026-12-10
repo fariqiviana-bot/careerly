@@ -2394,3 +2394,57 @@
   box-shadow: inset 0 0 0 1px #22704C, 0 0 0 2px rgba(34, 112, 76, 0.18);
 }
 /* === END APP UI V5 STEP 0 CONTROLS & PAGE HEADER === */
+
+/* === APP UI V5 STEP 1 STUDIO 3-COL RESIZABLE GRID === */
+.fnv-ds.app-v5 .v5-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .fnv-ds.app-v5 .v5-studio-grid {
+    grid-template-columns: var(--studio-inspector-w, 420px) 10px minmax(0, 1fr) 260px;
+    column-gap: 0;
+    row-gap: 10px;
+  }
+
+  .fnv-ds.app-v5 .v5-studio-canvas-col {
+    margin-right: 10px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fnv-ds.app-v5 .v5-studio-grid {
+    grid-template-columns: var(--studio-inspector-w, 420px) 10px minmax(0, 1fr) 280px;
+  }
+}
+
+.fnv-ds.app-v5 .v5-resize-handle {
+  width: 6px;
+  margin-inline: auto;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+}
+
+.fnv-ds.app-v5 .v5-resize-grip {
+  width: 4px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: #C9CCC9;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.fnv-ds.app-v5 .v5-resize-handle:hover .v5-resize-grip,
+.fnv-ds.app-v5 .v5-resize-handle:focus-visible .v5-resize-grip,
+.fnv-ds.app-v5 .v5-resize-handle[data-dragging="true"] .v5-resize-grip {
+  background-color: #22704C;
+}
+
+.fnv-ds.app-v5 .v5-resize-handle:focus-visible .v5-resize-grip {
+  box-shadow: 0 0 0 2px rgba(34, 112, 76, 0.25);
+}
+/* === END APP UI V5 STEP 1 STUDIO 3-COL RESIZABLE GRID === */
