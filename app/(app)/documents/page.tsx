@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/select";
 import { DocCard } from "@/components/doc-card";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
-import { PageHeader, EmptyState, DangerConfirm } from "@/components/shared";
+import { PageCanvas, PageHeader, EmptyState, DangerConfirm } from "@/components/shared";
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import {
   Plus,
@@ -323,7 +323,7 @@ function DocumentsInner() {
   const isPro = entitlements?.tier === "pro";
 
   return (
-    <div className="space-y-6">
+    <PageCanvas>
       <PageHeader
         title="My Documents"
         sub="Your resumes, matching cover letters, and 30-day recovery trash across all 8 locked series."
@@ -346,6 +346,7 @@ function DocumentsInner() {
         }
       />
 
+      <div className="space-y-6">
       {/* Live Single-Source Entitlements & Free Quota Strip */}
       {authenticated && entitlements && (
         <div
@@ -696,7 +697,8 @@ function DocumentsInner() {
         onOpenChange={setPaywallOpen}
         paywall={paywallInfo}
       />
-    </div>
+      </div>
+    </PageCanvas>
   );
 }
 

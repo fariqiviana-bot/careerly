@@ -7,14 +7,49 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, Dr
 import { Button } from "@/components/ui/button";
 import { STATUS, type TrackStatus } from "@/lib/catalog";
 
-export function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  sub,
+  actions,
+  count,
+}: {
+  title: string;
+  sub?: string;
+  actions?: React.ReactNode;
+  count?: number;
+}) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-3xl md:text-4xl">{title}</h1>
-        {sub && <p className="mt-1 text-sm text-muted-foreground">{sub}</p>}
+    <div className="mb-[20px] flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="v5-page-title">{title}</h1>
+          {typeof count === "number" && (
+            <span className="inline-flex items-center rounded-full bg-[#F4F4F5] px-2.5 py-0.5 text-[13px] font-medium tabular-nums text-[#878C89]">
+              {count}
+            </span>
+          )}
+        </div>
+        {sub && (
+          <p className="mt-1 text-[13.5px] leading-snug text-[#878C89] md:truncate">
+            {sub}
+          </p>
+        )}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function PageCanvas({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("v5-panel p-[26px_28px_30px] mt-[10px]", className)}>
+      {children}
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PageHeader, EmptyState, ResponsiveModal, Field, ScoreRing } from "@/components/shared";
+import { PageCanvas, PageHeader, EmptyState, ResponsiveModal, Field, ScoreRing } from "@/components/shared";
 import { Plus, MessagesSquare, Sparkles, Mic, ArrowRight } from "lucide-react";
 
 export default function Interviews() {
@@ -27,7 +27,7 @@ export default function Interviews() {
   const active = interviews.find((i) => i.id === practice);
 
   if (active) return (
-    <div className="mx-auto max-w-2xl">
+    <PageCanvas>
       <PageHeader title={active.title} sub={`${active.company} · ${active.mode} · ${active.seniority}`} actions={<Button variant="outline" className="rounded-full" onClick={() => { setPractice(null); setIdx(0); setDone(false); }}>Exit practice</Button>} />
       {done ? (
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-10 text-center">
@@ -50,11 +50,11 @@ export default function Interviews() {
           </div>
         </div>
       )}
-    </div>
+    </PageCanvas>
   );
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="Interviews" sub="AI-generated questions tailored to the role — practice with STAR hints." actions={<Button className="rounded-full" onClick={() => setCreate(true)}><Plus className="mr-1 h-4 w-4" />New interview</Button>} />
       {interviews.length === 0 ? (
         <EmptyState icon={<MessagesSquare className="h-6 w-6" />} title="No interviews yet" sub="Create one from a job title — or from your tracker — and start practicing." action={<Button className="rounded-full" onClick={() => setCreate(true)}>Create interview</Button>} />
@@ -75,7 +75,7 @@ export default function Interviews() {
         footer={<Button disabled={!form.title} onClick={() => { addInterview(form); setCreate(false); toast.success("Questions generated with AI ✓"); setForm({ title: "", company: "", seniority: "Mid", mode: "Basic", resume: "" }); }}>Generate with AI</Button>}>
         <div className="space-y-4">
           <Tabs value={form.mode} onValueChange={(v) => setForm({ ...form, mode: v })}>
-            <TabsList className="w-full rounded-full"><TabsTrigger value="Basic" className="flex-1 rounded-full">Basic</TabsTrigger><TabsTrigger value="Personalized" className="flex-1 rounded-full">Personalized ✨</TabsTrigger></TabsList>
+            <TabsList className="w-full rounded-full"><TabsTrigger value="Basic" className="flex-1 rounded-full">Basic</TabsTrigger><TabsTrigger value="Personalized" className="flex-1 rounded-full">Personalized</TabsTrigger></TabsList>
           </Tabs>
           <Field label="Job title" required><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Job title from the job ad" /></Field>
           <Field label="Company"><Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></Field>
@@ -83,6 +83,6 @@ export default function Interviews() {
           {form.mode === "Personalized" && <Field label="Resume"><Select value={form.resume} onValueChange={(v) => setForm({ ...form, resume: v })}><SelectTrigger><SelectValue placeholder="Pick a resume" /></SelectTrigger><SelectContent>{docs.filter((d) => d.type === "resume" || d.type === "tailored").map((d) => <SelectItem key={d.id} value={d.id}>{d.title}</SelectItem>)}</SelectContent></Select></Field>}
         </div>
       </ResponsiveModal>
-    </div>
+    </PageCanvas>
   );
 }

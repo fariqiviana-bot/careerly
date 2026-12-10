@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger, DrawerFooter } from "@/components/ui/drawer";
-import { PageHeader, Field } from "@/components/shared";
+import { PageCanvas, PageHeader, Field } from "@/components/shared";
 import { Plus, Minus, SlidersHorizontal, RefreshCw } from "lucide-react";
 
 const NODES = [
@@ -21,7 +21,7 @@ export default function CareerMap() {
   const [seed, setSeed] = useState(0);
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="Career map" sub="Where your profile can take you — with fit and salary on every node." actions={<>
         <Drawer>
           <DrawerTrigger asChild><Button variant="outline" className="rounded-full"><SlidersHorizontal className="mr-1 h-4 w-4" />Preferences</Button></DrawerTrigger>
@@ -59,13 +59,13 @@ export default function CareerMap() {
               </g>
             );
           })}
-          <circle cx="400" cy="210" r="46" fill="#e6b5a1" />
-          <circle cx="400" cy="210" r="46" fill="none" stroke="#c98d72" strokeWidth="2" />
-          <text x="400" y="206" textAnchor="middle" fontSize="13" fontWeight="700" fill="#5c3a2b">Viana</text>
-          <text x="400" y="222" textAnchor="middle" fontSize="10" fill="#5c3a2b">You</text>
+          <circle cx="400" cy="210" r="46" fill="#EDF4EF" />
+          <circle cx="400" cy="210" r="46" fill="none" stroke="#22704C" strokeWidth="2" />
+          <text x="400" y="206" textAnchor="middle" fontSize="13" fontWeight="700" fill="#17432F">Viana</text>
+          <text x="400" y="222" textAnchor="middle" fontSize="10" fill="#17432F">You</text>
         </svg>
       </div>
       <p className="mt-3 text-center text-xs text-muted-foreground">Click a node for details · fits update when you change preferences.</p>
-    </div>
+    </PageCanvas>
   );
 }

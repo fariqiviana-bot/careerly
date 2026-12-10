@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
-import { PageHeader, Field } from "@/components/shared";
+import { PageCanvas, PageHeader, Field } from "@/components/shared";
 import { Linkedin, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +17,7 @@ export default function LinkedInCoach() {
   const pct = Math.round((done.filter(Boolean).length / LINKEDIN_STEPS.length) * 100);
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <PageCanvas>
       <PageHeader title="LinkedIn Coach" sub="A 15-step profile optimization, guided by Sage." />
       {!connected ? (
         <div className="rounded-2xl border border-border bg-card p-6">
@@ -42,6 +42,6 @@ export default function LinkedInCoach() {
           </div>
         </div>
       )}
-    </div>
+    </PageCanvas>
   );
 }

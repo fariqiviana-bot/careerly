@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
-import { PageHeader, ResponsiveModal, Field, ScoreRing } from "@/components/shared";
+import { PageCanvas, PageHeader, ResponsiveModal, Field, ScoreRing } from "@/components/shared";
 import {
   apiDeleteAccount,
   apiForgotPassword,
@@ -93,7 +93,7 @@ export default function Settings() {
   };
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="Settings" sub="Profile, career data, autofill and account — everything in one place." />
       <Tabs defaultValue="profile" orientation="vertical" className="gap-6 md:flex">
         <TabsList className="mb-4 flex h-auto w-full justify-start overflow-x-auto rounded-full scrollbar-thin md:mb-0 md:w-52 md:flex-col md:items-stretch md:rounded-2xl md:bg-card md:p-2 md:border md:border-border">
@@ -278,6 +278,6 @@ export default function Settings() {
           </Field>
         </div>
       </ResponsiveModal>
-    </div>
+    </PageCanvas>
   );
 }

@@ -2,7 +2,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { GradientPanel } from "@/components/shared";
+import { PageCanvas, PageHeader } from "@/components/shared";
 import { Sparkles, Send, Upload, Linkedin, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -27,26 +27,60 @@ export default function AI() {
   };
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-180px)] max-w-2xl flex-col">
-      <GradientPanel className="mb-4 p-4" calm>
-        <div className="glass flex items-center gap-3 rounded-xl px-4 py-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><Sparkles className="h-4 w-4" /></div>
-          <div><div className="font-medium">Sage</div><div className="text-xs text-muted-foreground">Your AI career assistant</div></div>
+    <PageCanvas>
+      <PageHeader
+        title="Sage"
+        sub="Your AI career assistant for resumes, tailoring, interviews, and job search."
+      />
+      <div className="mx-auto flex h-[calc(100vh-250px)] min-h-[420px] max-w-2xl flex-col">
+        <div className="mb-4 flex items-center gap-3 rounded-[12px] border border-[#EFEFEE] bg-[#FAFBFA] px-4 py-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[#22704C] text-white">
+            <Sparkles strokeWidth={1.5} className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-semibold text-[#0E100F]">Sage</div>
+            <div className="text-[12px] text-[#878C89]">Your AI career assistant</div>
+          </div>
         </div>
-      </GradientPanel>
-      <div className="flex-1 space-y-3 overflow-y-auto pb-4 scrollbar-thin">
-        {msgs.map((m, i) => <div key={i} className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed", m.me ? "ml-auto bg-primary text-primary-foreground" : "bg-card border border-border")}>{m.text}</div>)}
-        <div ref={endRef} />
+        <div className="flex-1 space-y-3 overflow-y-auto pb-4 scrollbar-thin">
+          {msgs.map((m, i) => (
+            <div
+              key={i}
+              className={cn(
+                "max-w-[85%] rounded-[14px] px-4 py-2.5 text-[13.5px] leading-relaxed",
+                m.me
+                  ? "ml-auto bg-[#17432F] text-white"
+                  : "border border-[#EFEFEE] bg-[#FAFBFA] text-[#0E100F]"
+              )}
+            >
+              {m.text}
+            </div>
+          ))}
+          <div ref={endRef} />
+        </div>
+        <div className="mb-2.5 flex flex-wrap gap-1.5">
+          {[
+            { l: "Import your old resume", i: Upload },
+            { l: "Import from LinkedIn", i: Linkedin },
+            { l: "Ask me questions", i: HelpCircle },
+          ].map((c) => (
+            <Button key={c.l} variant="outline" size="sm" className="text-xs" onClick={() => send(c.l)}>
+              <c.i strokeWidth={1.5} className="mr-1 h-3.5 w-3.5" />
+              {c.l}
+            </Button>
+          ))}
+        </div>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Make changes, edit, or ask anything about your career…"
+          />
+          <Button type="submit" size="icon" aria-label="Send message">
+            <Send strokeWidth={1.5} className="h-4 w-4" />
+          </Button>
+        </form>
       </div>
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        {[{ l: "Import your old resume", i: Upload }, { l: "Import from LinkedIn", i: Linkedin }, { l: "Ask me questions", i: HelpCircle }].map((c) => (
-          <Button key={c.l} variant="outline" size="sm" className="rounded-full text-xs" onClick={() => send(c.l)}><c.i className="mr-1 h-3 w-3" />{c.l}</Button>
-        ))}
-      </div>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Make changes, edit, or ask anything about your career…" className="rounded-full" />
-        <Button type="submit" size="icon" className="rounded-full"><Send className="h-4 w-4" /></Button>
-      </form>
-    </div>
+    </PageCanvas>
   );
 }

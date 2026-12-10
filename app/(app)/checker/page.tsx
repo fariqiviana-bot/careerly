@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PageHeader, ScoreRing, GradientPanel, Field, DangerConfirm } from "@/components/shared";
+import { PageCanvas, PageHeader, ScoreRing, Field, DangerConfirm } from "@/components/shared";
 import { Upload, Lock, CheckCircle2, Sparkles, FileSearch, AlertCircle, Plus, FileText, Trash2, X } from "lucide-react";
 
 const STOP_WORDS = new Set(["with","from","that","this","your","have","will","work","team","role","experience","years","looking","strong","skills","about","their","what","when","where","which","while","within","would","could","should","into","more","most","other","some","such","than","then","them","these","they","through","under","until","very","were","been","being","both","each","even","make","made","many","must","need","only","over","same","take","well","also","back","good","high","just","know","like","long","next","open","part","plus","join","help","able"]);
@@ -125,7 +125,7 @@ export default function Checker() {
   ] as const;
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="ATS Checker" sub="Compare your resume against any job description in real time." actions={
         <Button className="rounded-full" onClick={() => { setAnalyzed(false); setJd(""); }}><Upload className="mr-1 h-4 w-4" />New check</Button>} />
 
@@ -331,13 +331,11 @@ export default function Checker() {
                 </div>
               </div>
 
-              <GradientPanel className="p-5">
-                <div className="glass flex flex-col items-start gap-3 rounded-xl p-4 md:flex-row md:items-center">
-                  <Sparkles className="h-5 w-5 shrink-0 text-accent-foreground" />
-                  <div className="flex-1 text-sm"><b>Deep analysis:</b> repetitive verbs, credibility signals, interview risks & employment gaps.</div>
-                  <Button size="sm" className="rounded-full" onClick={() => router.push("/pricing")}>Unlock full report</Button>
-                </div>
-              </GradientPanel>
+              <div className="flex flex-col items-start gap-3 rounded-[14px] border border-[#E7E7E6] bg-[#F7F8F6] p-4 md:flex-row md:items-center">
+                <Sparkles strokeWidth={1.5} className="h-5 w-5 shrink-0 text-[#22704C]" />
+                <div className="flex-1 text-[13.5px] text-[#4A4F4C]"><b className="text-[#0E100F]">Deep analysis:</b> repetitive verbs, credibility signals, interview risks &amp; employment gaps.</div>
+                <Button size="sm" onClick={() => router.push("/pricing")}>Unlock full report</Button>
+              </div>
             </>
           ) : (
             <div className="flex h-full min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-sage-line bg-card p-10 text-center">
@@ -356,6 +354,6 @@ export default function Checker() {
         desc={`"${resumes.find((r) => r.id === confirmDeleteId)?.title ?? "This file"}" will be permanently removed from your ATS Checker and Documents.`}
         onConfirm={() => { if (confirmDeleteId) handleDeleteResume(confirmDeleteId); }}
       />
-    </div>
+    </PageCanvas>
   );
 }

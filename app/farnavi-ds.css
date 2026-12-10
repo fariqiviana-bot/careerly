@@ -2081,7 +2081,7 @@
   --panel-ring: 0 0 0 1px rgba(16, 24, 20, 0.05);
   --panel-radius: 20px;
   --bar-radius: 16px;
-  --control-radius: 9px;
+  --control-radius: 10px;
   --chip-radius: 6px;
   --gap: 10px;
 
@@ -2100,6 +2100,35 @@
 
   --warn: #A34E62;
   --warn-50: #F8EFF1;
+
+  /* Scoped shadcn v5 token overrides (app only — marketing globals.css untouched) */
+  --primary: #17432F;
+  --primary-foreground: #FFFFFF;
+  --ring: #22704C;
+  --radius: 10px;
+  --background: #F2F3F1;
+  --foreground: #0E100F;
+  --card: #FFFFFF;
+  --card-foreground: #0E100F;
+  --popover: #FFFFFF;
+  --popover-foreground: #0E100F;
+  --secondary: #F4F4F5;
+  --secondary-foreground: #0E100F;
+  --muted: #F4F4F5;
+  --muted-foreground: #878C89;
+  --accent: #F1F2F0;
+  --accent-foreground: #0E100F;
+  --destructive: #A34E62;
+  --destructive-foreground: #FFFFFF;
+  --border: #E7E7E6;
+  --input: #E7E7E6;
+  --peach: #A34E62;
+  --peach-soft: #F8EFF1;
+  --sage: #22704C;
+  --sage-soft: #C3D8CA;
+  --sage-mist: #EDF4EF;
+  --sage-line: #C3D8CA;
+  --cream: #F2F3F1;
 
   background-color: var(--app-bg);
   color: var(--ink);
@@ -2274,3 +2303,94 @@
   background-color: #F8EFF1;
 }
 /* === END APP UI V5 STUDIO CANVAS & DOCK === */
+
+/* === APP UI V5 STEP 0 CONTROLS & PAGE HEADER === */
+.fnv-ds.app-v5 .v5-page-title {
+  font-family: var(--fnv-font-serif);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+@media (max-width: 639px) {
+  .fnv-ds.app-v5 .v5-page-title {
+    font-size: 28px;
+  }
+}
+
+/* Uniform v5 Buttons across app pages (flat forest primary, crisp white secondary, 10px radius, no pill/gloss) */
+.fnv-ds.app-v5 [data-slot="button"] {
+  border-radius: 10px;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fnv-ds.app-v5 [data-slot="button"].rounded-full {
+  border-radius: 10px;
+}
+
+.fnv-ds.app-v5 [data-slot="button"].bg-primary {
+  background-color: #17432F;
+  color: #FFFFFF;
+}
+
+.fnv-ds.app-v5 [data-slot="button"].bg-primary:hover:not(:disabled) {
+  background-color: #113525;
+}
+
+.fnv-ds.app-v5 [data-slot="button"].border.bg-background {
+  background-color: #FFFFFF;
+  color: #0E100F;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px #E7E7E6;
+}
+
+.fnv-ds.app-v5 [data-slot="button"].border.bg-background:hover:not(:disabled) {
+  background-color: #F1F2F0;
+  color: #0E100F;
+}
+
+.fnv-ds.app-v5 [data-slot="button"].bg-destructive {
+  background-color: #F8EFF1;
+  color: #A34E62;
+  box-shadow: inset 0 0 0 1px rgba(163, 78, 98, 0.24);
+}
+
+.fnv-ds.app-v5 [data-slot="button"].bg-destructive:hover:not(:disabled) {
+  background-color: #F1DFE4;
+}
+
+/* Uniform v5 Inputs (36px height, 10px radius, white, inset border, 2px sage focus ring) */
+.fnv-ds.app-v5 [data-slot="input"] {
+  height: 36px;
+  border-radius: 10px;
+  background-color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px #E7E7E6;
+  color: #0E100F;
+  font-size: 13px;
+}
+
+.fnv-ds.app-v5 [data-slot="input"].rounded-full {
+  border-radius: 10px;
+}
+
+.fnv-ds.app-v5 [data-slot="input"]:focus-visible {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px #22704C, 0 0 0 2px rgba(34, 112, 76, 0.22);
+}
+
+.fnv-ds.app-v5 [data-slot="input"][data-testid="editor-title-input"] {
+  height: 32px;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.fnv-ds.app-v5 [data-slot="input"][data-testid="editor-title-input"]:focus-visible {
+  background-color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px #22704C, 0 0 0 2px rgba(34, 112, 76, 0.18);
+}
+/* === END APP UI V5 STEP 0 CONTROLS & PAGE HEADER === */

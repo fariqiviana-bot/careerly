@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { PageHeader, Field, ResponsiveModal, StatCard } from "@/components/shared";
+import { PageCanvas, PageHeader, Field, ResponsiveModal, StatCard } from "@/components/shared";
 import { NumberTicker } from "@/components/magicui";
 import { DollarSign, Send, GraduationCap, Users } from "lucide-react";
 
@@ -24,7 +24,7 @@ export default function Tools() {
   const doneN = Object.values(lessons).filter(Boolean).length;
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="Career tools" sub="Salary insight, recruiter distribution, learning paths and human coaching." />
       <Tabs defaultValue="salary">
         <TabsList className="mb-6 w-full justify-start overflow-x-auto rounded-full scrollbar-thin md:w-auto">
@@ -117,6 +117,6 @@ export default function Tools() {
         footer={<Button onClick={() => { toast.success("Session requested — check your email"); setBook(null); }}>Request session</Button>}>
         <div className="space-y-4"><Field label="Preferred date"><Input type="date" /></Field><Field label="What do you want to work on?"><Input placeholder="Resume, interviews, negotiation…" /></Field></div>
       </ResponsiveModal>
-    </div>
+    </PageCanvas>
   );
 }

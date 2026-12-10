@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
-import { PageHeader, ResponsiveModal, StatCard, Field } from "@/components/shared";
+import { PageCanvas, PageHeader, ResponsiveModal, StatCard, Field } from "@/components/shared";
 import { NumberTicker } from "@/components/magicui";
 import { Zap, Check, ArrowRight, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,7 @@ export default function AutoApply() {
   };
 
   if (!autoConfigured) return (
-    <div className="mx-auto max-w-2xl">
+    <PageCanvas>
       <PageHeader title="Auto Apply" sub="Set up once. Apply every day — up to 20 tailored applications daily with Pro." />
       <div className="mb-6">
         <div className="mb-2 flex justify-between text-xs text-muted-foreground"><span>Documents · {step + 1} of 4</span><span>{STEPS[step]}</span></div>
@@ -103,11 +103,11 @@ export default function AutoApply() {
           <Button className="rounded-full" onClick={next}>{step === 3 ? "Complete" : "Next"}<ArrowRight className="ml-1 h-4 w-4" /></Button>
         </div>
       </div>
-    </div>
+    </PageCanvas>
   );
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="Auto Apply" sub="Auto Apply is on — we prepare tailored applications, you approve them." actions={
         <Badge variant="secondary" className="rounded-full px-3 py-1"><Zap className="mr-1 h-3.5 w-3.5 text-accent-foreground" />{credits} credit{credits === 1 ? "" : "s"}</Badge>} />
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -148,6 +148,6 @@ export default function AutoApply() {
           </Tabs>
         )}
       </ResponsiveModal>
-    </div>
+    </PageCanvas>
   );
 }

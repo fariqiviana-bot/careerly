@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { TEMPLATE_CATALOG, previewOf, fileOf, gdocOf, type Tpl } from "@/lib/template-catalog";
 import { useStore, templateContentForSeries } from "@/lib/store";
 import { Button } from "@/components/ui/button";
-import { PageHeader, ResponsiveModal } from "@/components/shared";
+import { PageCanvas, PageHeader, ResponsiveModal } from "@/components/shared";
 import { Crown, Download, ExternalLink, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -59,7 +59,7 @@ export default function Templates() {
   };
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader
         title="Templates"
         sub="8 curated resume architectures — each with matching cover letter and references in A4 & US Letter."
@@ -240,6 +240,6 @@ export default function Templates() {
           </div>
         </ResponsiveModal>
       )}
-    </div>
+    </PageCanvas>
   );
 }

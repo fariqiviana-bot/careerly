@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { PageHeader } from "@/components/shared";
+import { PageCanvas, PageHeader } from "@/components/shared";
 import { Search, LifeBuoy, MessageCircle, BookOpen } from "lucide-react";
 
 const POSTS = ["Kickresume vs LinkedIn: The Full Comparison", "How to Get a Job With No Experience in 2026", "How Long Does It Take to Hear Back From a Job?", "How to Prepare for a Phone Interview"];
@@ -14,7 +14,7 @@ const POSTS = ["Kickresume vs LinkedIn: The Full Comparison", "How to Get a Job 
 export default function Help() {
   const [q, setQ] = useState("");
   return (
-    <div className="mx-auto max-w-3xl">
+    <PageCanvas>
       <PageHeader title="Help center" sub="Guides for resumes, cover letters, jobs, tracker, interviews and billing." />
       <div className="relative mb-6"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search help articles…" /></div>
 
@@ -48,6 +48,6 @@ export default function Help() {
           <ul className="mt-2 space-y-1.5">{POSTS.map((p) => <li key={p}><button className="text-left text-xs text-primary hover:underline" onClick={() => toast.info("Article (demo)")}>{p}</button></li>)}</ul>
         </div>
       </div>
-    </div>
+    </PageCanvas>
   );
 }

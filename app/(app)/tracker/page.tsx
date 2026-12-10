@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  PageCanvas,
   PageHeader,
   ResponsiveModal,
   StatusBadge,
@@ -139,7 +140,7 @@ export default function Tracker() {
   );
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader
         title="Job tracker"
         sub="Clip open ATS links or paste any job posting, attach tailored resumes, and track every stage."
@@ -466,6 +467,6 @@ export default function Tracker() {
           }
         }}
       />
-    </div>
+    </PageCanvas>
   );
 }

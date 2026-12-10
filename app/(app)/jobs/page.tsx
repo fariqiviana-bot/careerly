@@ -10,12 +10,12 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { PageHeader, ResponsiveModal, Field } from "@/components/shared";
+import { PageCanvas, PageHeader, ResponsiveModal, Field } from "@/components/shared";
 import { Search, Heart, Sparkles, Star, Zap, MapPin, SlidersHorizontal, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function RiskBadge({ risk }: { risk: Job["risk"] }) {
-  return <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", risk === "Low" ? "bg-[#e6f0e8] text-[#33613d]" : "bg-[#f6ecdd] text-[#7c5a2e]")}>{risk} ghost-job risk</span>;
+  return <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", risk === "Low" ? "bg-[#EDF4EF] text-[#22704C]" : "bg-[#F8EFF1] text-[#A34E62]")}>{risk} ghost-job risk</span>;
 }
 
 function parseMaxSalaryK(sal: string): number {
@@ -77,7 +77,7 @@ export default function Jobs() {
   );
 
   return (
-    <div>
+    <PageCanvas>
       <PageHeader title="Find jobs" sub="Fresh, real, open roles — with ghost-job risk on every card." actions={
         <label className="flex items-center gap-2 text-sm text-muted-foreground">Email alerts<Switch checked={alerts} onCheckedChange={(b) => { setAlerts(b); toast.success(b ? "Job alert created" : "Alert paused"); }} /></label>} />
 
@@ -148,6 +148,6 @@ export default function Jobs() {
           <div className="text-xs text-muted-foreground">Auto Apply credits: <b>{credits}</b> · Pro gets 20/day.</div>
         </div>
       </ResponsiveModal>
-    </div>
+    </PageCanvas>
   );
 }
