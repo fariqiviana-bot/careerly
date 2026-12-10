@@ -2185,11 +2185,14 @@
   box-shadow: var(--panel-ring);
 }
 
-.fnv-ds.app-v5 .v5-canvas-bg {
+.fnv-ds.app-v5 .v5-canvas-bg,
+.fnv-ds.app-v5 .v5-panel.v5-canvas-bg {
+  background-color: #F7F6F0;
   background-image:
     radial-gradient(rgba(60, 80, 65, 0.08) 1px, transparent 1.25px),
     linear-gradient(170deg, #FCFBF7 0%, #F7F6F0 45%, #F0F4EE 100%);
   background-size: 20px 20px, 100% 100%;
+  background-repeat: repeat, no-repeat;
 }
 
 .fnv-ds.app-v5 .v5-resume-paper {
@@ -2238,40 +2241,26 @@
 /* === END APP UI V5 TOKENS & SHELL === */
 
 /* === APP UI V5 STUDIO CANVAS & DOCK === */
-/* Move ResumeRender toolbar to bottom floating dock & hide duplicate sheet tabs + Compare Original without modifying components/render/* */
+/* Keep ResumeRender host transparent so .v5-canvas-bg gradient + dots stay visible behind paper */
+.fnv-ds.app-v5 .fnv-v5-render-host,
 .fnv-ds.app-v5 .fnv-v5-render-host > div {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 18px;
-  padding-top: 4px;
+  background: transparent !important;
+  padding-top: 2px;
   padding-bottom: 12px;
 }
 
+/* Hide legacy internal ResumeRender toolbar (replaced by unified centered 14px bottom dock inside Studio canvas) */
 .fnv-ds.app-v5 .fnv-v5-render-host > div > div:first-child {
-  margin-bottom: 0 !important;
-  border-radius: 12px !important;
-  border: 1px solid rgba(16, 24, 20, 0.07) !important;
-  background: rgba(255, 255, 255, 0.96) !important;
-  padding: 5px 10px !important;
-  box-shadow:
-    0 0 0 1px rgba(16, 24, 20, 0.04),
-    0 8px 24px -10px rgba(14, 16, 15, 0.16) !important;
-}
-
-/* Hide internal Resume/Cover/References tabs (now in Studio Top Bar) and their divider */
-.fnv-ds.app-v5 .fnv-v5-render-host > div > div:first-child > div:nth-child(1),
-.fnv-ds.app-v5 .fnv-v5-render-host > div > div:first-child > div:nth-child(2) {
   display: none !important;
 }
 
-/* Hide Compare Original button & its preceding divider */
-.fnv-ds.app-v5 .fnv-v5-render-host > div > div:first-child > div:nth-last-child(2),
-.fnv-ds.app-v5 .fnv-v5-render-host > div > div:first-child > button:last-child {
+/* Hide duplicate internal "Page 1 of 1 (A4) · A4 (210 × 297 mm)" label rendered inside MasterSeriesCanvas */
+.fnv-ds.app-v5 .fnv-v5-render-host > div > div:last-child > div > div > div:first-child > div:first-child:not(:only-child) {
   display: none !important;
 }
 
 /* Soft v5 Resume paper shadow */
+.fnv-ds.app-v5 .fnv-v5-render-host > div > div:last-child > div > div > div:first-child > div:nth-child(2),
 .fnv-ds.app-v5 .fnv-v5-render-host [data-resume-page],
 .fnv-ds.app-v5 .fnv-v5-render-host .resume-page-frame {
   border-radius: 3px !important;
@@ -2279,6 +2268,17 @@
     0 0 0 1px rgba(16, 24, 20, 0.04),
     0 2px 6px rgba(16, 24, 20, 0.05),
     0 26px 50px -22px rgba(30, 50, 38, 0.24) !important;
+}
+
+/* Floating centered white bottom dock inside canvas (radius 14px) */
+.fnv-ds.app-v5 .v5-canvas-dock {
+  background-color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px rgba(16, 24, 20, 0.06),
+    0 12px 28px -14px rgba(14, 16, 15, 0.22);
 }
 
 /* Tailor Before/After inline diff highlights */

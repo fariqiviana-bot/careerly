@@ -259,6 +259,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [autoFitBusy, setAutoFitBusy] = useState(false);
+  const [editOnPage, setEditOnPage] = useState(true);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig>({
     headerText: "",
     footerText: "",
@@ -1446,7 +1447,42 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     String(doc.settings?.pageSize || "A4").toLowerCase() === "letter"
       ? "US LETTER · 8.5 × 11 IN"
       : "A4 · 210 × 297 MM";
-  const totalPages = Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1));
+  const maxPagesForSeries = ["11", "12", "14"].includes(sId) ? 2 : 3;
+  const activePageSize: "A4" | "Letter" =
+    String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4";
+  const totalPages = Math.min(
+    maxPagesForSeries,
+    Math.max(1, Number(doc.settings?.pageCount) || 1)
+  );
+  const sheetMetaLabel =
+    activeSheetTab === "cover"
+      ? "COVER LETTER"
+      : activeSheetTab === "references"
+        ? "REFERENCES"
+        : `PAGE 1 OF ${totalPages}`;
+
+  const handleRunAutoFit = async () => {
+    setAutoFitBusy(true);
+    try {
+      const res = await apiSmartAutoFit({
+        content: doc.content,
+        seriesId: sId,
+        pageSize: activePageSize,
+        targetPages: totalPages as 1 | 2 | 3,
+      });
+      updateDoc(doc.id, {
+        settings: {
+          ...(doc.settings || {}),
+          ...res.settings,
+        } as any,
+      });
+      toast.success(res.summary);
+    } catch {
+      toast.error("Auto-Fit failed");
+    } finally {
+      setAutoFitBusy(false);
+    }
+  };
 
   const handleAcceptAndSaveTailoredCopy = () => {
     if (!tailorPreview) return;
@@ -1662,7 +1698,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             type="button"
             onClick={() => setAiDrawerOpen(true)}
             title="Open Farnavi AI Copilot"
-            className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] bg-[#22704C] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#17432F]"
+            className="ml-1 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-[#17432F] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#113525]"
           >
             <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5" />
             <span>AI Copilot</span>
@@ -1671,7 +1707,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-[#E7E7E6] bg-white px-3 text-[12px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F2F0]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-white px-3 text-[13px] font-semibold text-[#0E100F] shadow-[inset_0_0_0_1px_#E7E7E6] transition-colors hover:bg-[#F1F2F0]"
           >
             <Download strokeWidth={1.5} className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Download / Export</span>
@@ -1861,66 +1897,30 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={autoFitBusy}
-                onClick={async () => {
-                  setAutoFitBusy(true);
-                  try {
-                    const res = await apiSmartAutoFit({
-                      content: doc.content,
-                      seriesId: sId,
-                      pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
-                      targetPages: (doc.settings?.pageCount || 1) as 1 | 2 | 3,
-                    });
-                    updateDoc(doc.id, {
-                      settings: {
-                        ...(doc.settings || {}),
-                        ...res.settings,
-                      } as any,
-                    });
-                    toast.success(res.summary);
-                  } catch {
-                    toast.error("Auto-Fit failed");
-                  } finally {
-                    setAutoFitBusy(false);
-                  }
-                }}
-                className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#E7E7E6] bg-white/95 px-2.5 text-[11px] font-medium text-[#4A4F4C] transition-colors hover:bg-[#F1F2F0] hover:text-[#0E100F] disabled:opacity-60"
-              >
-                {autoFitBusy ? (
-                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin" />
-                ) : (
-                  <Maximize2 strokeWidth={1.5} className="h-3 w-3" />
-                )}
-                <span>Auto-Fit</span>
-              </button>
-              {liveAnalysis && (
-                <span className="hidden rounded-[6px] bg-[#EDF4EF] px-2 py-1 text-[10.5px] font-medium text-[#22704C] sm:inline-flex">
-                  ATS {liveAnalysis.atsView.parseRate}%
-                </span>
-              )}
-            </div>
+            {liveAnalysis && (
+              <span className="hidden rounded-[6px] bg-[#EDF4EF] px-2 py-1 text-[10.5px] font-medium text-[#22704C] sm:inline-flex">
+                ATS {liveAnalysis.atsView.parseRate}%
+              </span>
+            )}
           </div>
 
           {/* Paper Stage Wrapper: 16px panel padding + 24px stage padding = 40px margin each side on desktop */}
-          <div className="relative flex-1 lg:px-[24px]">
-            {/* Page Meta Labels Above Resume Paper */}
+          <div className="relative flex flex-1 flex-col lg:px-[24px]">
+            {/* Single Uppercase Muted Page Label Above Resume Paper */}
             {canvasView === "recruiter" && (
-              <div className="mx-auto mb-1.5 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#878C89]">
-                <span>PAGE 1 OF {totalPages}</span>
+              <div className="mx-auto mb-2 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#878C89]">
+                <span>{sheetMetaLabel}</span>
                 <span>{pageSizeLabel}</span>
               </div>
             )}
 
             {canvasView === "recruiter" ? (
-              <div className="relative">
+              <div className="relative flex-1">
                 <div className="fnv-v5-render-host min-w-0 max-w-full overflow-x-hidden">
                   <ResumeRender
                     doc={previewDocForCanvas}
                     activeTab={activeSheetTab}
-                    onPatch={tailorPreview ? undefined : handlePatchContent}
+                    onPatch={!tailorPreview && editOnPage ? handlePatchContent : undefined}
                     onSelectSection={(sec) => {
                       if (studioTab !== "content") setStudioTab("content");
                       setActiveSection(sec);
@@ -2021,6 +2021,117 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   >
                     Accept &amp; save copy
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: UNIFIED CENTERED WHITE FLOATING BOTTOM DOCK (radius 14px) INSIDE CANVAS */}
+            {canvasView === "recruiter" && (
+              <div className="sticky bottom-3 z-10 mt-auto flex justify-center pt-4">
+                <div
+                  data-testid="studio-canvas-bottom-dock"
+                  className="v5-canvas-dock inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] text-[#4A4F4C]"
+                >
+                  {/* Edit on Page toggle */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editOnPage}
+                    onClick={() => setEditOnPage((v) => !v)}
+                    title="Click any text directly on the resume paper to edit"
+                    className="inline-flex items-center gap-2 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F2F0]"
+                  >
+                    <span>Edit on Page</span>
+                    <span
+                      className={cn(
+                        "relative inline-flex h-[18px] w-[30px] shrink-0 items-center rounded-full transition-colors",
+                        editOnPage ? "bg-[#0E100F]" : "bg-[#D8DAD7]"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform",
+                          editOnPage ? "translate-x-[14px]" : "translate-x-[2px]"
+                        )}
+                      />
+                    </span>
+                  </button>
+
+                  <span className="h-4 w-px bg-[#EFEFEE]" aria-hidden="true" />
+
+                  {/* Auto-Fit */}
+                  <button
+                    type="button"
+                    disabled={autoFitBusy}
+                    onClick={handleRunAutoFit}
+                    className="inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#4A4F4C] transition-colors hover:bg-[#F1F2F0] hover:text-[#0E100F] disabled:opacity-60"
+                  >
+                    {autoFitBusy ? (
+                      <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Maximize2 strokeWidth={1.5} className="h-3.5 w-3.5" />
+                    )}
+                    <span>Auto-Fit</span>
+                  </button>
+
+                  <span className="h-4 w-px bg-[#EFEFEE]" aria-hidden="true" />
+
+                  {/* 1P / 2P / 3P */}
+                  <div className="inline-flex items-center gap-0.5 rounded-[8px] bg-[#F4F4F5] p-0.5">
+                    {([1, 2, 3] as const)
+                      .filter((n) => n <= maxPagesForSeries)
+                      .map((n) => {
+                        const active = activeSheetTab === "resume" && totalPages === n;
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() =>
+                              updateDoc(doc.id, {
+                                activeTab: "resume",
+                                settings: { ...(doc.settings || {}), pageCount: n } as any,
+                              })
+                            }
+                            className={cn(
+                              "rounded-[6px] px-2 py-0.5 text-[11.5px] transition-colors",
+                              active
+                                ? "bg-white font-semibold text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
+                                : "font-medium text-[#4A4F4C] hover:text-[#0E100F]"
+                            )}
+                          >
+                            {n}P
+                          </button>
+                        );
+                      })}
+                  </div>
+
+                  <span className="h-4 w-px bg-[#EFEFEE]" aria-hidden="true" />
+
+                  {/* A4 / US Letter */}
+                  <div className="inline-flex items-center gap-0.5 rounded-[8px] bg-[#F4F4F5] p-0.5">
+                    {(["A4", "Letter"] as const).map((sz) => {
+                      const active = activePageSize === sz;
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() =>
+                            updateDoc(doc.id, {
+                              settings: { ...(doc.settings || {}), pageSize: sz } as any,
+                            })
+                          }
+                          className={cn(
+                            "rounded-[6px] px-2 py-0.5 text-[11.5px] transition-colors",
+                            active
+                              ? "bg-white font-semibold text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
+                              : "font-medium text-[#4A4F4C] hover:text-[#0E100F]"
+                          )}
+                        >
+                          {sz === "Letter" ? "US Letter" : "A4"}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

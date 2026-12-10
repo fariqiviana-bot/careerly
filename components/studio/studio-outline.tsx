@@ -167,7 +167,7 @@ export function StudioOutline({
         {customExtras.length > 0 && (
           <div className="mt-1.5 space-y-0.5">
             {customExtras.map((extra) => {
-              const secKey = `extra-${extra}`;
+              const secKey = `extra:${extra}`;
               const active = activeSection === secKey;
               return (
                 <button

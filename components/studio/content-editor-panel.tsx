@@ -126,6 +126,10 @@ export function ContentEditorPanel({
   };
 
   const isOpen = (sec: string) => !collapsedAll && activeSection === sec;
+  const sectionRowClass = (sec: string) =>
+    isOpen(sec)
+      ? "my-1.5 overflow-hidden rounded-[12px] bg-white ring-1 ring-[#E7E7E6]"
+      : "border-b border-[#EFEFEE] bg-transparent";
 
   const sectionIssues = (sec: string) => calc.issues.filter((i) => i.section === sec);
   const sectionStrengths = (sec: string) => calc.strengths.filter((s) => s.section === sec);
@@ -156,7 +160,7 @@ export function ContentEditorPanel({
   const phraseCategories = ["All", ...Array.from(new Set((PREWRITTEN_PHRASES[phraseModal || "summary"] || []).map((p) => p.role)))];
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-0">
       {/* 1. RESUME COMPLETENESS & QUICK-BOOST CHIPS */}
       {!hideOverviewCard && (<div className="rounded-[14px] border border-[#EFEFEE] bg-[#FAFBFA] p-4">
         <div className="flex items-center justify-between gap-2">
@@ -236,7 +240,7 @@ export function ContentEditorPanel({
                 <span
                   className={cn(
                     "rounded px-1 py-0.2 text-[10px] font-bold",
-                    active ? "bg-white/20 text-white" : "bg-[#e6f0e8] text-[#33613d]"
+                    active ? "bg-white/20 text-white" : "bg-[#e6f0e8] text-[#22704C]"
                   )}
                 >
                   {chip.boost}
@@ -249,11 +253,11 @@ export function ContentEditorPanel({
       </div>)}
 
       {/* 2. PERSONAL DETAILS SECTION */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className={sectionRowClass("personal")}>
         <button
           type="button"
           onClick={() => toggleSection("personal")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
+          className="flex w-full items-center justify-between px-3 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-mist text-primary">
@@ -262,7 +266,7 @@ export function ContentEditorPanel({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 Personal Details
-                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#33613d]">+10%</span>
+                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#22704C]">+10%</span>
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {c.name} · {c.role}
@@ -273,10 +277,10 @@ export function ContentEditorPanel({
         </button>
 
         {isOpen("personal") && (
-          <div className="space-y-4 border-t border-border p-4">
+          <div className="space-y-4 border-t border-[#EFEFEE] bg-white px-3.5 py-3.5">
             {/* Kickresume Section Analysis Mini-Card */}
             {showAnalysis && (sectionStrengths("personal").length > 0 || sectionIssues("personal").length > 0) && (
-              <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 p-3">
+              <div className="space-y-1.5 rounded-[10px] bg-[#FAFBFA] p-2.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Section Analysis</div>
                 {sectionStrengths("personal").map((st, i) => (
                   <div key={i} className="flex items-center gap-2 rounded-lg bg-[#e6f0e8]/70 px-2.5 py-1.5 text-xs text-[#285030]">
@@ -295,7 +299,7 @@ export function ContentEditorPanel({
 
             {/* Template-Aware Photo / Emblem Bar (Resume.io Page 2 + Template & 24) */}
             {sId === "22" ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-sage-line bg-sage-mist/30 p-3">
+              <div className="flex items-center justify-between gap-3 rounded-[10px] bg-[#FAFBFA] p-2.5">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
                     {c.photo ? (
@@ -327,7 +331,7 @@ export function ContentEditorPanel({
                 </div>
               </div>
             ) : sId === "24" ? (
-              <div className="space-y-2 rounded-xl border border-sage-line bg-sage-mist/30 p-3">
+              <div className="space-y-2 rounded-[10px] bg-[#FAFBFA] p-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-semibold">
                     <HeartPulse className="h-4 w-4 text-primary" />
@@ -367,7 +371,7 @@ export function ContentEditorPanel({
               </div>
             ) : (
               /* Resume.io Page 2 Disabled Photo Notice for Non-Photo Templates */
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-[10px] bg-[#FAFBFA] px-3 py-2">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
                     <Lock className="h-4 w-4" />
@@ -515,7 +519,7 @@ export function ContentEditorPanel({
                 {showExtraPersonal ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </button>
               {showExtraPersonal && (
-                <div className="mt-3 grid gap-3 rounded-xl border border-border bg-muted/20 p-3 sm:grid-cols-3">
+                <div className="mt-3 grid gap-3 rounded-[10px] bg-[#FAFBFA] p-2.5 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-[11px] font-medium">Personal Website</label>
                     <Input
@@ -548,11 +552,11 @@ export function ContentEditorPanel({
       </div>
 
       {/* 3. PROFESSIONAL SUMMARY SECTION (Resume.io Page 5 + Rezi Page 10 + Zety Phrases) */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className={sectionRowClass("summary")}>
         <button
           type="button"
           onClick={() => toggleSection("summary")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
+          className="flex w-full items-center justify-between px-3 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-mist text-primary">
@@ -561,7 +565,7 @@ export function ContentEditorPanel({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 {sId === "14" ? "Professional Profile" : "Professional Summary"}
-                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#33613d]">+15%</span>
+                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#22704C]">+15%</span>
               </div>
               <div className="line-clamp-1 text-[11px] text-muted-foreground">
                 {c.summary || "Write 2–4 energetic sentences highlighting your impact"}
@@ -572,9 +576,9 @@ export function ContentEditorPanel({
         </button>
 
         {isOpen("summary") && (
-          <div className="space-y-3 border-t border-border p-4">
+          <div className="space-y-3 border-t border-[#EFEFEE] bg-white px-3.5 py-3.5">
             {showAnalysis && (sectionStrengths("summary").length > 0 || sectionIssues("summary").length > 0) && (
-              <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 p-3">
+              <div className="space-y-1.5 rounded-[10px] bg-[#FAFBFA] p-2.5">
                 {sectionStrengths("summary").map((st, i) => (
                   <div key={i} className="flex items-center gap-2 rounded-lg bg-[#e6f0e8]/70 px-2.5 py-1.5 text-xs text-[#285030]">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -638,7 +642,7 @@ export function ContentEditorPanel({
             {/* Resume.io Page 5 Recruiter Tip & Character Counter */}
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
               <span>Recruiter tip: write 300–550 characters to increase interview chances</span>
-              <span className={cn("font-medium", (c.summary?.length || 0) >= 250 ? "text-[#33613d]" : "text-muted-foreground")}>
+              <span className={cn("font-medium", (c.summary?.length || 0) >= 250 ? "text-[#22704C]" : "text-muted-foreground")}>
                 {c.summary?.length || 0} / 400+
               </span>
             </div>
@@ -647,11 +651,11 @@ export function ContentEditorPanel({
       </div>
 
       {/* 4. WORK EXPERIENCE SECTION (Rezi Bullet Checks + Enhancv Month/Year Picker + Role Overview) */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className={sectionRowClass("experience")}>
         <button
           type="button"
           onClick={() => toggleSection("experience")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
+          className="flex w-full items-center justify-between px-3 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-mist text-primary">
@@ -660,7 +664,7 @@ export function ContentEditorPanel({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 Professional Experience
-                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#33613d]">+25%</span>
+                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#22704C]">+25%</span>
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {(c.experience || []).length} positions · Reverse chronological
@@ -671,9 +675,9 @@ export function ContentEditorPanel({
         </button>
 
         {isOpen("experience") && (
-          <div className="space-y-4 border-t border-border p-4">
+          <div className="space-y-4 border-t border-[#EFEFEE] bg-white px-3.5 py-3.5">
             {showAnalysis && (sectionStrengths("experience").length > 0 || sectionIssues("experience").length > 0) && (
-              <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 p-3">
+              <div className="space-y-1.5 rounded-[10px] bg-[#FAFBFA] p-2.5">
                 {sectionStrengths("experience").map((st, i) => (
                   <div key={i} className="flex items-center gap-2 rounded-lg bg-[#e6f0e8]/70 px-2.5 py-1.5 text-xs text-[#285030]">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -703,7 +707,7 @@ export function ContentEditorPanel({
                 <div
                   key={exp.id || idx}
                   className={cn(
-                    "space-y-3 rounded-xl border p-3.5 transition-all",
+                    "space-y-3 border-t border-[#EFEFEE] pt-3.5 first:border-t-0 first:pt-0 transition-all",
                     exp.hidden ? "border-dashed border-border bg-muted/20 opacity-60" : "border-border bg-background"
                   )}
                 >
@@ -973,13 +977,13 @@ export function ContentEditorPanel({
 
                   {/* Rezi Page 4 Best-Practice Micro-Pills */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", qCheck.hasNumbers ? "bg-[#e6f0e8] text-[#33613d]" : "bg-muted text-muted-foreground")}>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", qCheck.hasNumbers ? "bg-[#e6f0e8] text-[#22704C]" : "bg-muted text-muted-foreground")}>
                       {qCheck.hasNumbers ? "âœ“ Quantified metrics" : "• Add % or numbers"}
                     </span>
-                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", !qCheck.hasWeak ? "bg-[#e6f0e8] text-[#33613d]" : "bg-[#f7e4de] text-[#8a4436]")}>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", !qCheck.hasWeak ? "bg-[#e6f0e8] text-[#22704C]" : "bg-[#f7e4de] text-[#8a4436]")}>
                       {!qCheck.hasWeak ? "âœ“ Strong action verbs" : "! Weak verb detected"}
                     </span>
-                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", !qCheck.hasPronoun ? "bg-[#e6f0e8] text-[#33613d]" : "bg-[#f7e4de] text-[#8a4436]")}>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", !qCheck.hasPronoun ? "bg-[#e6f0e8] text-[#22704C]" : "bg-[#f7e4de] text-[#8a4436]")}>
                       {!qCheck.hasPronoun ? "âœ“ No personal pronouns" : "! Remove 'I / my'"}
                     </span>
                   </div>
@@ -1013,11 +1017,11 @@ export function ContentEditorPanel({
       </div>
 
       {/* 5. EDUCATION SECTION */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className={sectionRowClass("education")}>
         <button
           type="button"
           onClick={() => toggleSection("education")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
+          className="flex w-full items-center justify-between px-3 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-mist text-primary">
@@ -1026,7 +1030,7 @@ export function ContentEditorPanel({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 {sId === "14" ? "Professional Development & Education" : "Education"}
-                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#33613d]">+15%</span>
+                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#22704C]">+15%</span>
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {(c.education || []).length} entries
@@ -1037,9 +1041,9 @@ export function ContentEditorPanel({
         </button>
 
         {isOpen("education") && (
-          <div className="space-y-3 border-t border-border p-4">
+          <div className="space-y-3 border-t border-[#EFEFEE] bg-white px-3.5 py-3.5">
             {(c.education || []).map((ed, idx) => (
-              <div key={ed.id || idx} className="space-y-2.5 rounded-xl border border-border bg-background p-3">
+              <div key={ed.id || idx} className="space-y-2.5 border-t border-[#EFEFEE] pt-3 first:border-t-0 first:pt-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold">{ed.degree || `Education #${idx + 1}`}</span>
                   <Button
@@ -1110,11 +1114,11 @@ export function ContentEditorPanel({
       </div>
 
       {/* 6. CERTIFICATIONS & LICENSES SECTION (Template, 4, 11, 12, 24 Clinical Licenses) */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className={sectionRowClass("certifications")}>
         <button
           type="button"
           onClick={() => toggleSection("certifications")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
+          className="flex w-full items-center justify-between px-3 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-mist text-primary">
@@ -1123,7 +1127,7 @@ export function ContentEditorPanel({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 Certifications & Licenses
-                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#33613d]">+10%</span>
+                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#22704C]">+10%</span>
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {(c.certifications || []).length} credentials (Directly rendered on Template, 4, 11, 12, 24)
@@ -1134,9 +1138,9 @@ export function ContentEditorPanel({
         </button>
 
         {isOpen("certifications") && (
-          <div className="space-y-3 border-t border-border p-4">
+          <div className="space-y-3 border-t border-[#EFEFEE] bg-white px-3.5 py-3.5">
             {(c.certifications || []).map((ct, idx) => (
-              <div key={ct.id || idx} className="space-y-2.5 rounded-xl border border-border bg-background p-3">
+              <div key={ct.id || idx} className="space-y-2.5 border-t border-[#EFEFEE] pt-3 first:border-t-0 first:pt-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold">{ct.name || `Certification #${idx + 1}`}</span>
                   <Button
@@ -1226,11 +1230,11 @@ export function ContentEditorPanel({
       </div>
 
       {/* 7. ADAPTIVE SKILLS & AREAS OF EXPERTISE SECTION */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className={sectionRowClass("skills")}>
         <button
           type="button"
           onClick={() => toggleSection("skills")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
+          className="flex w-full items-center justify-between px-3 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage-mist text-primary">
@@ -1239,7 +1243,7 @@ export function ContentEditorPanel({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 {sId === "11" || sId === "12" ? "Areas of Expertise & Skills" : "Professional & Technical Skills"}
-                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#33613d]">+10%</span>
+                <span className="rounded bg-[#e6f0e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#22704C]">+10%</span>
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {(c.skills || []).length} professional · {(c.technicalSkills || []).length} technical
@@ -1250,7 +1254,7 @@ export function ContentEditorPanel({
         </button>
 
         {isOpen("skills") && (
-          <div className="space-y-4 border-t border-border p-4">
+          <div className="space-y-4 border-t border-[#EFEFEE] bg-white px-3.5 py-3.5">
             {/* Group 1: Professional Skills / Areas of Expertise */}
             <div>
               <label className="mb-1.5 block text-xs font-semibold">
@@ -1364,7 +1368,7 @@ export function ContentEditorPanel({
 
       {/* ADDED EXTRA SECTIONS (Projects, Languages, Awards, Volunteering, etc.) */}
       {(c.extras || []).map((secName) => (
-        <div key={secName} className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+        <div key={secName} className={sectionRowClass(`extra:${secName}`)}>
           <div className="flex w-full items-center justify-between px-4 py-3 text-left">
             <button
               type="button"
@@ -1417,7 +1421,7 @@ export function ContentEditorPanel({
       <button
         type="button"
         onClick={() => setAddSectionOpen(true)}
-        className="flex w-full items-center justify-between rounded-2xl border-2 border-dashed border-sage-line bg-card/60 px-4 py-3.5 text-left transition-colors hover:border-primary hover:bg-sage-mist/30"
+        className="mt-3 flex w-full items-center justify-between rounded-[10px] border border-dashed border-[#D8DAD7] bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#22704C] hover:bg-[#EDF4EF]/40"
       >
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sage-mist text-primary">
