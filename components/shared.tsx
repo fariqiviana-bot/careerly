@@ -68,18 +68,41 @@ export function GradientPanel({ className, children, calm = false }: { className
   );
 }
 
-export function ScoreRing({ value, size = 96, label }: { value: number; size?: number; label?: string }) {
-  const r = (size - 10) / 2, c = 2 * Math.PI * r;
-  const color = value >= 70 ? "#22704C" : "#A34E62";
+export function ScoreRing({
+  value,
+  size = 96,
+  label,
+  ringColor,
+}: {
+  value: number;
+  size?: number;
+  label?: string;
+  ringColor?: string;
+}) {
+  const r = (size - 10) / 2;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.min(100, Math.max(0, value));
+  const color =
+    ringColor ?? (clamped >= 70 ? "#22704C" : clamped >= 40 ? "#4A4F4C" : "#A34E62");
   return (
-    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+    <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#E7E7E6" strokeWidth="8" />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#E7E7E6" strokeWidth="7" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="7"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - clamped / 100)}
+        />
       </svg>
       <div className="absolute text-center">
-        <div className="v5-num text-xl font-normal text-[#0E100F]">{value}</div>
-        {label && <div className="text-[10px] text-muted-foreground">{label}</div>}
+        <div className="v5-num text-[26px] leading-none font-normal text-[#0E100F]">{value}</div>
+        {label && <div className="mt-1 text-[10.5px] text-[#878C89]">{label}</div>}
       </div>
     </div>
   );
