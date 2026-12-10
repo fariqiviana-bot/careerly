@@ -7,6 +7,7 @@ import { ArrowRight, Check, ChevronLeft, ChevronRight, Sparkles, Search, Columns
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
+import { SilkRibbonWebGL } from "@/components/marketing/silk-ribbon-webgl";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
@@ -168,57 +169,7 @@ export function LandingPage() {
   const row1Ref = useRef<HTMLDivElement | null>(null);
   const row2Ref = useRef<HTMLDivElement | null>(null);
   const row3Ref = useRef<HTMLDivElement | null>(null);
-  const [ribbonGeom, setRibbonGeom] = useState<{
-    topA: number;
-    leftA: number;
-    heightA: number;
-    topB: number;
-    leftB: number;
-    heightB: number;
-  } | null>(null);
 
-  useEffect(() => {
-    const computeRibbon = () => {
-      const s2 = s2Ref.current;
-      const r1El = row1Ref.current;
-      const r2El = row2Ref.current;
-      const r3El = row3Ref.current;
-      if (!s2 || !r1El || !r2El || !r3El) return;
-      if (window.innerWidth < 1024) {
-        setRibbonGeom(null);
-        return;
-      }
-      const s2Rect = s2.getBoundingClientRect();
-      const r1 = r1El.getBoundingClientRect().top - s2Rect.top;
-      const r2 = r2El.getBoundingClientRect().top - s2Rect.top;
-      const r3 = r3El.getBoundingClientRect().top - s2Rect.top;
-
-      const H = Math.max(640, r2 + 250 - (r1 - 300));
-      const W = (H * 827) / 768;
-      // Anchor right edge proportionally to v9's 1365 / 1440 ratio
-      const rightAnchor = Math.min(s2Rect.width - 24, s2Rect.width * (1365 / 1440));
-      const L = rightAnchor - W;
-      const H2 = Math.max(760, (r3 + 250 - (r2 + 250)) * 2.05);
-
-      setRibbonGeom({
-        topA: r1 - 300,
-        leftA: L,
-        heightA: H,
-        topB: r2 + 244,
-        leftB: L,
-        heightB: H2,
-      });
-    };
-
-    computeRibbon();
-    const ro = new ResizeObserver(computeRibbon);
-    if (s2Ref.current) ro.observe(s2Ref.current);
-    window.addEventListener("resize", computeRibbon);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", computeRibbon);
-    };
-  }, []);
 
   const startHref = authenticated ? "/documents" : "/login?mode=register";
   const [carouselApi, setCarouselApi] = useState<CarouselApi>();
@@ -759,40 +710,14 @@ export function LandingPage() {
       {/* =====================================================================
           SECTION 4: THREE CALM STEPS WITH CONTINUOUS SILK RIBBON
          ===================================================================== */}
-      <section ref={s2Ref} id="how-it-works" className="fnv-s2-bg relative overflow-hidden py-16 sm:py-28">
+      <section ref={s2Ref} id="how-it-works" className="fnv-s2-bg relative overflow-x-clip pt-16 pb-10 sm:py-28 z-0">
         {/* Continuous Silk Ribbon behind cards (exact v9 swept geometry on desktop) */}
-        {ribbonGeom && (
-          <>
-            <img
-              src="/marketing/ribbon.webp"
-              alt=""
-              aria-hidden
-              className="pointer-events-none hidden lg:block absolute z-0 w-auto max-w-none saturate-110 brightness-108 contrast-95 drop-shadow-[0_30px_40px_rgba(60,70,60,0.12)]"
-              style={{
-                height: `${ribbonGeom.heightA}px`,
-                left: `${ribbonGeom.leftA}px`,
-                top: `${ribbonGeom.topA}px`,
-              }}
-            />
-            <div
-              aria-hidden
-              className="pointer-events-none hidden lg:block absolute z-0"
-              style={{
-                left: `${ribbonGeom.leftB}px`,
-                top: `${ribbonGeom.topB}px`,
-                WebkitMaskImage: "linear-gradient(180deg, #000 62%, transparent 82%)",
-                maskImage: "linear-gradient(180deg, #000 62%, transparent 82%)",
-              }}
-            >
-              <img
-                src="/marketing/ribbon.webp"
-                alt=""
-                className="block w-auto max-w-none -scale-y-100 saturate-110 brightness-108 contrast-95 drop-shadow-[0_30px_40px_rgba(60,70,60,0.12)]"
-                style={{ height: `${ribbonGeom.heightB}px` }}
-              />
-            </div>
-          </>
-        )}
+        <SilkRibbonWebGL
+          sectionRef={s2Ref}
+          row1Ref={row1Ref}
+          row2Ref={row2Ref}
+          row3Ref={row3Ref}
+        />
 
         <div className="relative z-10 mx-auto max-w-[1200px] px-5">
           <div className="mx-auto max-w-2xl text-center">
@@ -861,7 +786,7 @@ export function LandingPage() {
                 alt=""
                 width={260}
                 height={114}
-                className="pointer-events-none hidden sm:block absolute -left-8 -top-[108px] z-10 w-[240px] -rotate-[6deg]"
+                className="pointer-events-none block absolute right-1 -top-12 sm:right-auto sm:-left-8 sm:-top-[108px] z-10 w-[144px] sm:w-[240px] -rotate-[6deg]"
               />
 
               <div className="space-y-3 sm:space-y-0">
@@ -954,7 +879,7 @@ export function LandingPage() {
                 alt=""
                 width={170}
                 height={156}
-                className="pointer-events-none hidden sm:block absolute left-[220px] top-[396px] z-10 w-[160px] rotate-[6deg]"
+                className="pointer-events-none block sm:absolute -mt-7 ml-auto mr-2 sm:m-0 sm:left-[220px] sm:top-[396px] z-20 sm:z-10 w-[96px] sm:w-[160px] rotate-[6deg]"
               />
             </div>
           </div>
@@ -1006,7 +931,7 @@ export function LandingPage() {
                 alt=""
                 width={230}
                 height={134}
-                className="pointer-events-none hidden sm:block absolute -left-10 top-[425px] z-20 w-[224px] -rotate-[7deg]"
+                className="pointer-events-none block sm:absolute -mt-5 ml-auto mr-1 sm:m-0 sm:-left-10 sm:top-[425px] z-20 w-[124px] sm:w-[224px] -rotate-[7deg]"
               />
 
               <div className="mt-4 sm:mt-0 space-y-3 sm:space-y-0">
@@ -1123,7 +1048,7 @@ export function LandingPage() {
                 alt=""
                 width={170}
                 height={114}
-                className="pointer-events-none hidden sm:block absolute -left-10 -top-[82px] z-10 w-[164px] -rotate-[8deg]"
+                className="pointer-events-none block absolute right-1 -top-14 sm:right-auto sm:-left-10 sm:-top-[82px] z-20 sm:z-10 w-[108px] sm:w-[164px] -rotate-[8deg]"
               />
 
               <div className="grid grid-cols-1 gap-4 sm:block">
@@ -1213,7 +1138,7 @@ export function LandingPage() {
                 alt=""
                 width={260}
                 height={148}
-                className="pointer-events-none hidden sm:block absolute right-0 top-[406px] z-10 w-[250px] -rotate-[6deg]"
+                className="pointer-events-none block sm:absolute -mt-6 ml-auto mr-1 sm:m-0 sm:right-0 sm:top-[406px] z-20 sm:z-10 w-[144px] sm:w-[250px] -rotate-[6deg]"
               />
             </div>
           </div>
@@ -1223,8 +1148,8 @@ export function LandingPage() {
       {/* =====================================================================
           SECTION 5: DARK "THE FARNAVI PROMISE" BAND (NEW — fluid/promise.webp)
          ===================================================================== */}
-      <div className="px-2.5 sm:px-6 my-4">
-        <section className="fnv-promise-band relative mx-auto max-w-[1392px] overflow-hidden rounded-[28px] sm:rounded-[40px] py-16 sm:py-28 px-5 sm:px-10">
+      <div className="relative z-10 px-2.5 sm:px-6 my-4">
+        <section className="fnv-promise-band relative mx-auto max-w-[1392px] overflow-hidden rounded-[28px] sm:rounded-[40px] py-16 sm:py-28 px-5 sm:px-10 z-10">
           <div className="mx-auto grid max-w-[1160px] grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-20">
             {/* Left copy */}
             <div className="text-center lg:text-left">

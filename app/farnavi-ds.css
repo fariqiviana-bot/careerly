@@ -1955,3 +1955,107 @@
   }
 }
 /* === END MAGIC UI BENTO SECTION SCOPED STYLES === */
+
+/* === WORKSPACE CRAFT.DO SHELL STYLES === */
+.fnv-ds .fnv-ws-shell {
+  background: #F5F1E8;
+  color: var(--fnv-ink);
+}
+
+.fnv-ds .fnv-ws-sidebar {
+  background: #F5F1E8;
+  border-inline-end: 1px solid rgba(46, 70, 54, 0.08);
+}
+
+.fnv-ds .fnv-ws-canvas {
+  background: #FFFDF8;
+}
+
+@media (min-width: 768px) {
+  .fnv-ds .fnv-ws-canvas-frame {
+    margin: 10px 10px 10px 0;
+    border-radius: 22px;
+    background: #FFFDF8;
+    border: 1px solid rgba(46, 70, 54, 0.08);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.9) inset,
+      0 20px 50px -36px rgba(29, 42, 34, 0.25);
+    overflow-x: clip;
+  }
+}
+
+.fnv-ds .fnv-ws-topbar {
+  background: rgba(255, 253, 248, 0.82);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid rgba(46, 70, 54, 0.07);
+}
+
+.fnv-ds .fnv-ws-nav-item {
+  color: #4A5A4F;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.fnv-ds .fnv-ws-nav-item:hover {
+  background: rgba(255, 253, 248, 0.68);
+  color: #1D2A22;
+}
+
+.fnv-ds .fnv-ws-nav-item[data-active="true"] {
+  background: #FFFDF8;
+  color: #1D2A22;
+  font-weight: 600;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 4px 12px -6px rgba(29, 42, 34, 0.18),
+    0 0 0 1px rgba(46, 70, 54, 0.08);
+}
+
+.fnv-ds .fnv-ws-upgrade {
+  background: linear-gradient(145deg, rgba(232, 240, 228, 0.9) 0%, rgba(255, 253, 248, 0.95) 55%, rgba(250, 234, 222, 0.85) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 12px 26px -18px rgba(46, 70, 54, 0.28);
+}
+
+.fnv-ds .fnv-ws-mobile-bar {
+  background: rgba(255, 253, 248, 0.92);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  border-top: 1px solid rgba(46, 70, 54, 0.09);
+}
+/* === END WORKSPACE CRAFT.DO SHELL STYLES === */
+
+/* === SILK RIBBON RESPONSIVE STAGE === */
+.fnv-ds .fnv-ribbon-stage {
+  position: absolute;
+  top: -8vh;
+  right: 0;
+  height: 116vh;
+  aspect-ratio: 2101 / 1952;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 5%, #000 24%, #000 76%, transparent 95%);
+  mask-image: linear-gradient(to bottom, transparent 5%, #000 24%, #000 76%, transparent 95%);
+}
+
+@media (max-width: 760px) {
+  .fnv-ds .fnv-ribbon-stage {
+    aspect-ratio: 1394 / 2944;
+    height: 120vh;
+    height: 120svh;
+    width: auto;
+    top: -1vh;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0.92;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .fnv-ds .fnv-ribbon-back {
+    display: none;
+  }
+}
+/* === END SILK RIBBON RESPONSIVE STAGE === */
