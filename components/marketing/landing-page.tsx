@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { SilkRibbonWebGL } from "@/components/marketing/silk-ribbon-webgl";
+import { PromiseInteractiveDemo } from "@/components/marketing/promise-interactive-demo";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
@@ -1148,89 +1149,75 @@ export function LandingPage() {
       </section>
 
       {/* =====================================================================
-          SECTION 5: DARK "THE FARNAVI PROMISE" BAND (NEW — fluid/promise.webp)
+          SECTION 5: V5 CHIFFON "THE FARNAVI PROMISE" BAND (fluid/promise-chiffon.webp)
          ===================================================================== */}
       <div className="relative z-10 px-2.5 sm:px-6 my-4">
-        <section className="fnv-promise-band relative mx-auto max-w-[1392px] overflow-hidden rounded-[28px] sm:rounded-[40px] py-16 sm:py-28 px-5 sm:px-10 z-10">
-          <div className="mx-auto grid max-w-[1160px] grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-20">
+        <section className="fnv-promise-band relative mx-auto max-w-[1392px] overflow-hidden rounded-[28px] sm:rounded-[40px] py-14 sm:py-24 px-5 sm:px-10 z-10">
+          <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] lg:gap-14">
             {/* Left copy */}
             <div className="text-center lg:text-left">
-              <div className="fnv-mono text-[var(--fnv-peach)]">The Farnavi promise</div>
-              <h2 className="mt-4 fnv-serif text-[34px] sm:text-5xl lg:text-[60px] font-light leading-[1.05] tracking-[-0.025em] text-[#F6F1E7]">
-                Tailoring that <em className="text-[var(--fnv-peach)]">never</em> invents
-                experience.
+              <div className="fnv-mono text-[#9A5560]">The Farnavi promise</div>
+              <h2 className="mt-4 fnv-serif text-[34px] sm:text-5xl lg:text-[58px] font-light leading-[1.05] tracking-[-0.025em] text-[#1D2A22]">
+                Tailoring that{" "}
+                <em className="relative inline-block text-[#1D2A22]">
+                  never
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 124 12"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute -bottom-1 left-0 h-[9px] w-full overflow-visible"
+                  >
+                    <path
+                      d="M2 8.5 Q 62 1.5, 122 7.5"
+                      fill="none"
+                      stroke="#E2A3A2"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </em>{" "}
+                invents experience.
               </h2>
-              <p className="mx-auto lg:mx-0 mt-5 max-w-[500px] text-[15.5px] sm:text-[18px] leading-[1.6] text-[#F3EFE6]/80">
+              <p className="mx-auto lg:mx-0 mt-5 max-w-[480px] text-[15.5px] sm:text-[17.5px] leading-[1.6] text-[#4A5A4F]">
                 Some AI tools pad resumes with skills you don&apos;t have, and that can cost you in
                 the interview. Farnavi only reorders, rewords and highlights what&apos;s true. You
                 approve every change before it&apos;s saved.
               </p>
-              <div className="mt-7">
+
+              <ul className="mt-6 inline-flex flex-col items-start gap-2 text-[14.5px] font-medium text-[#1D2A22]">
+                <li className="flex items-center gap-2.5">
+                  <span className="inline-grid h-5 w-5 place-items-center rounded-full bg-[#E6EFE7] text-[11px] text-[#2E4636]">
+                    ✓
+                  </span>
+                  <span>Only facts from your resume</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <span className="inline-grid h-5 w-5 place-items-center rounded-full bg-[#E6EFE7] text-[11px] text-[#2E4636]">
+                    ✓
+                  </span>
+                  <span>You approve every change</span>
+                </li>
+              </ul>
+
+              <div className="mt-7 flex flex-wrap items-center justify-center lg:justify-start gap-5">
                 <Link
                   href={startHref}
-                  className="fnv-btn-light inline-flex h-[52px] sm:h-[54px] items-center gap-2.5 rounded-full px-7 text-[15.5px] sm:text-base font-semibold tracking-[-0.01em]"
+                  className="inline-flex h-[50px] sm:h-[52px] items-center gap-2.5 rounded-full bg-[var(--fnv-forest)] px-7 text-[15px] sm:text-[15.5px] font-semibold tracking-[-0.01em] text-[#FFFDF8] shadow-[0_14px_30px_-10px_rgba(30,48,36,0.42),0_0_0_4px_rgba(255,255,255,0.6)] transition duration-200 hover:-translate-y-0.5 hover:bg-[var(--fnv-forest2)]"
                 >
                   <span>Tailor my resume</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
+                <a
+                  href="#how-it-works"
+                  className="text-[14.5px] font-medium text-[#1D2A22] underline decoration-[#1D2A22]/30 underline-offset-4 transition hover:text-[#2E4636] hover:decoration-[#2E4636]"
+                >
+                  See how tailoring works
+                </a>
               </div>
             </div>
 
-            {/* Right Honest Diff Card + Botanical Mark */}
-            <div className="relative mx-auto w-full max-w-[540px]">
-              <Image
-                src="/marketing/mark.webp"
-                alt=""
-                width={52}
-                height={70}
-                className="pointer-events-none absolute -right-1 -top-9 sm:-right-6 sm:-top-11 z-20 h-[52px] sm:h-[70px] w-auto rotate-[12deg] brightness-0 invert opacity-85"
-              />
-
-              <div className="relative rounded-[26px] border border-white/60 bg-[#FBF8F2]/95 p-5 sm:p-7 text-[var(--fnv-ink)] shadow-[0_40px_80px_-40px_rgba(0,0,0,0.6)]">
-                <div className="fnv-mono text-[10.5px] text-[var(--fnv-ink3)]">
-                  Job post asks for
-                </div>
-
-                <div className="mt-3 mb-4 flex flex-wrap gap-2">
-                  <span className="rounded-full bg-[var(--fnv-sage100)] px-3 py-1 text-[12px] font-medium text-[var(--fnv-forest)]">
-                    Figma
-                  </span>
-                  <span className="rounded-full bg-[var(--fnv-sage100)] px-3 py-1 text-[12px] font-medium text-[var(--fnv-forest)]">
-                    Design systems
-                  </span>
-                  <span className="rounded-full border border-dashed border-[var(--fnv-peach400)] bg-[var(--fnv-peach50)] px-3 py-1 text-[12px] font-medium text-[var(--fnv-clay)]">
-                    Kubernetes
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="rounded-[14px] bg-[var(--fnv-paper)] px-4 py-3 text-sm">
-                    <b className="block font-semibold text-[var(--fnv-forest)]">
-                      ✓ Figma, Design systems
-                    </b>
-                    <span className="text-[13px] text-[var(--fnv-ink2)]">
-                      Found in your resume · moved to the top
-                    </span>
-                  </div>
-
-                  <div className="rounded-[14px] bg-[var(--fnv-paper)] px-4 py-3 text-sm">
-                    <b className="block font-semibold text-[var(--fnv-clay)]">✕ Kubernetes</b>
-                    <span className="text-[13px] text-[var(--fnv-ink2)]">
-                      Not in your experience · we won&apos;t add it
-                    </span>
-                  </div>
-
-                  <div className="rounded-[14px] bg-[var(--fnv-sage50)] px-4 py-3 text-sm">
-                    <b className="fnv-mono mb-1 block text-[10.5px] font-medium text-[var(--fnv-sage600)]">
-                      Sage suggests
-                    </b>
-                    <span className="text-[13px] text-[var(--fnv-ink2)]">
-                      Mention your real work with developers on the design-to-code handoff instead.
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* Right: Interactive 10-second looping Resume Demo */}
+            <PromiseInteractiveDemo />
           </div>
         </section>
       </div>
