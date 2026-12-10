@@ -509,7 +509,7 @@ export function LandingPage() {
       {/* =====================================================================
           SECTION 2: TEMPLATES SHOWCASE (v9 style + real 8 locked templates)
          ===================================================================== */}
-      <section id="templates" className="fnv-tpls-bg relative py-16 sm:py-24">
+      <section id="templates" className="fnv-tpls-bg relative overflow-x-clip py-16 sm:py-24">
         <div className="mx-auto max-w-4xl px-5 text-center">
           <div className="fnv-mono text-[var(--fnv-sage600)]">Resume templates</div>
           <h2 className="mt-4 fnv-serif text-[34px] sm:text-5xl md:text-[58px] font-light leading-[1.06] sm:leading-[1.04] tracking-[-0.025em]">
@@ -524,13 +524,13 @@ export function LandingPage() {
           </p>
         </div>
 
-        {/* Interactive Fanned Carousel */}
-        <div className="relative mx-auto mt-10 sm:mt-14 max-w-[1380px] px-4">
+        {/* Interactive Fanned Carousel — Full-bleed edge-to-edge (Enhancv style) */}
+        <div className="relative mt-10 sm:mt-14 w-full">
           <button
             type="button"
             aria-label="Previous template"
             onClick={() => shiftTemplate(-1)}
-            className="fnv-glass absolute left-3 sm:left-8 top-1/2 z-20 grid h-10 w-10 sm:h-[52px] sm:w-[52px] -translate-y-1/2 place-items-center rounded-full text-[var(--fnv-ink)] transition hover:scale-105 cursor-pointer"
+            className="fnv-glass absolute left-3 sm:left-6 lg:left-8 top-1/2 z-20 grid h-10 w-10 sm:h-[52px] sm:w-[52px] -translate-y-1/2 place-items-center rounded-full text-[var(--fnv-ink)] transition hover:scale-105 cursor-pointer"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -538,7 +538,7 @@ export function LandingPage() {
             type="button"
             aria-label="Next template"
             onClick={() => shiftTemplate(1)}
-            className="fnv-glass absolute right-3 sm:right-8 top-1/2 z-20 grid h-10 w-10 sm:h-[52px] sm:w-[52px] -translate-y-1/2 place-items-center rounded-full text-[var(--fnv-ink)] transition hover:scale-105 cursor-pointer"
+            className="fnv-glass absolute right-3 sm:right-6 lg:right-8 top-1/2 z-20 grid h-10 w-10 sm:h-[52px] sm:w-[52px] -translate-y-1/2 place-items-center rounded-full text-[var(--fnv-ink)] transition hover:scale-105 cursor-pointer"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -555,7 +555,7 @@ export function LandingPage() {
             }}
             className="w-full cursor-grab active:cursor-grabbing select-none"
           >
-            <CarouselContent className="-ml-2 sm:-ml-4 pt-14 sm:pt-16 pb-10 items-start">
+            <CarouselContent className="-ml-3 sm:-ml-5 pt-14 sm:pt-16 pb-10 items-start">
               {LOCKED_TEMPLATES.map((tpl, idx) => {
                 const isCenter = idx === activeTpl;
                 return (
@@ -564,7 +564,7 @@ export function LandingPage() {
                     ref={(el) => {
                       slideZRef.current[idx] = el;
                     }}
-                    className="relative pl-2 sm:pl-4 basis-[76%] sm:basis-[322px] lg:basis-[336px]"
+                    className="relative pl-3 sm:pl-5 basis-[76%] sm:basis-[322px] lg:basis-[348px] xl:basis-[376px]"
                   >
                     <div
                       ref={(el) => {
@@ -635,7 +635,9 @@ export function LandingPage() {
               })}
             </CarouselContent>
           </Carousel>
+        </div>
 
+        <div className="mx-auto max-w-[1380px] px-4">
           {/* Pagination Dots */}
           <div className="mt-5 flex items-center justify-center gap-2">
             {LOCKED_TEMPLATES.map((t, i) => (
