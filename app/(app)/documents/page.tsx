@@ -17,7 +17,6 @@ import {
 } from "@/lib/api/documents-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -36,14 +35,10 @@ import {
   Files,
   LayoutGrid,
   List,
-  Crown,
   Trash2,
   RotateCcw,
   Loader2,
-  Sparkles,
-  FileText,
-  ScanEye,
-  Target,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -269,7 +264,6 @@ function DocumentsInner() {
     const seen = new Set<string>();
     const out: Doc[] = [];
 
-    // Include any freshly created store docs not yet in summary page 1
     for (const d of docs) {
       if (!summaryItems.some((s) => s.id === d.id)) {
         out.push(d);
@@ -322,381 +316,479 @@ function DocumentsInner() {
 
   const isPro = entitlements?.tier === "pro";
 
+  const resumeQuotaFull = Boolean(
+    !isPro && entitlements && activeResumeCount >= entitlements.limits.maxResumes
+  );
+  const coverQuotaFull = Boolean(
+    !isPro && entitlements && activeCoverCount >= entitlements.limits.maxCoverLetters
+  );
+  const aiRewritesFull = Boolean(
+    !isPro && entitlements && entitlements.freeCredits.aiRewrites.remaining <= 0
+  );
+  const semanticAuditsFull = Boolean(
+    !isPro && entitlements && entitlements.freeCredits.semanticAudits.remaining <= 0
+  );
+  const visionImportsFull = Boolean(
+    !isPro && entitlements && entitlements.freeCredits.visionImports.remaining <= 0
+  );
+  const anyQuotaFull =
+    resumeQuotaFull ||
+    coverQuotaFull ||
+    aiRewritesFull ||
+    semanticAuditsFull ||
+    visionImportsFull;
+
   return (
     <PageCanvas>
       <PageHeader
-        title="My Documents"
-        sub="Your resumes, matching cover letters, and 30-day recovery trash across all 8 locked series."
+        title="Documents"
+        count={mergedActiveDocs.length}
+        sub="Resumes, cover letters and 30-day trash."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full text-xs"
-              onClick={() => router.push("/pricing")}
-              title="Manage your Farnavi plan"
-            >
-              <Crown className="mr-1.5 h-3.5 w-3.5 text-accent-foreground" />
-              {isPro ? "Pro Plan Active" : "View Plans"}
+          <>
+            {anyQuotaFull && (
+              <Button
+                variant="outline"
+                onClick={() => router.push("/pricing")}
+                title="Manage your Farnavi plan"
+                className="h-9"
+              >
+                View plans
+              </Button>
+            )}
+            <Button onClick={() => setCreateOpen(true)} className="h-9">
+              <Plus strokeWidth={1.5} className="h-4 w-4" />
+              Create new
             </Button>
-            <Button className="rounded-full" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" /> Create New
-            </Button>
-          </div>
+          </>
         }
       />
 
-      <div className="space-y-6">
-      {/* Live Single-Source Entitlements & Free Quota Strip */}
-      {authenticated && entitlements && (
-        <div
-          data-testid="documents-entitlements-bar"
-          className="rounded-2xl border border-border bg-card/90 p-4 shadow-xs"
-        >
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant="secondary"
+      <div className="space-y-5">
+        {/* Live Single-Source Entitlements Bar (slim 44px row, #F7F8F6, radius 12px, ring #EFEFEE) */}
+        {authenticated && entitlements && (
+          <div
+            data-testid="documents-entitlements-bar"
+            className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[12px] bg-[#F7F8F6] px-3.5 py-2 text-[12.5px] ring-1 ring-[#EFEFEE]"
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span
                 className={cn(
-                  "rounded-full px-3 py-1 text-xs font-semibold",
-                  isPro
-                    ? "bg-[#e0e8da] text-[#2e4636]"
-                    : "bg-[#f8f4ec] text-[#4a5a4f] border border-[#e3dbcc]"
+                  "inline-flex shrink-0 items-center rounded-[7px] bg-white px-2.5 py-0.5 text-[12px] font-semibold ring-1 ring-[#EFEFEE]",
+                  isPro ? "text-[#22704C]" : "text-[#0E100F]"
                 )}
               >
-                {isPro ? `Pro Active (${entitlements.sku})` : "Free Plan · Clean PDF on Series 11, 12 & 14"}
-              </Badge>
-              {!isPro && (activeResumeCount > entitlements.limits.maxResumes || activeCoverCount > entitlements.limits.maxCoverLetters) && (
-                <Badge variant="outline" className="rounded-full text-[11px] text-muted-foreground">
-                  Existing documents grandfathered &amp; editable
-                </Badge>
-              )}
+                {isPro ? `Pro (${entitlements.sku})` : "Free plan"}
+              </span>
+              <span className="text-[#878C89]" aria-hidden="true">
+                ·
+              </span>
+              <span className="truncate text-[#4A4F4C]">
+                {isPro
+                  ? "Unlimited documents across all 8 locked series"
+                  : activeResumeCount > entitlements.limits.maxResumes ||
+                      activeCoverCount > entitlements.limits.maxCoverLetters
+                    ? "Clean PDF on Series 11, 12 & 14 · Existing documents remain editable"
+                    : "Clean PDF on Series 11, 12 & 14"}
+              </span>
             </div>
 
             {!isPro && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <FileText className="h-3.5 w-3.5 text-primary" />
-                  Resumes:{" "}
-                  <b className="text-foreground">
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] tabular-nums text-[#878C89]">
+                <span>
+                  Resumes{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      resumeQuotaFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
                     {activeResumeCount}/{entitlements.limits.maxResumes}
-                  </b>
+                  </strong>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <FileText className="h-3.5 w-3.5 text-primary" />
-                  Cover letters:{" "}
-                  <b className="text-foreground">
+                <span>
+                  Covers{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      coverQuotaFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
                     {activeCoverCount}/{entitlements.limits.maxCoverLetters}
-                  </b>
+                  </strong>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  AI rewrites:{" "}
-                  <b className="text-foreground">
-                    {entitlements.freeCredits.aiRewrites.remaining}/{entitlements.freeCredits.aiRewrites.limit}
-                  </b>
+                <span>
+                  AI rewrites{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      aiRewritesFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {entitlements.freeCredits.aiRewrites.remaining}/
+                    {entitlements.freeCredits.aiRewrites.limit}
+                  </strong>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Target className="h-3.5 w-3.5 text-primary" />
-                  JD scan:{" "}
-                  <b className="text-foreground">
-                    {entitlements.freeCredits.semanticAudits.remaining}/{entitlements.freeCredits.semanticAudits.limit}
-                  </b>
+                <span>
+                  JD scan{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      semanticAuditsFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {entitlements.freeCredits.semanticAudits.remaining}/
+                    {entitlements.freeCredits.semanticAudits.limit}
+                  </strong>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <ScanEye className="h-3.5 w-3.5 text-primary" />
-                  Vision import:{" "}
-                  <b className="text-foreground">
-                    {entitlements.freeCredits.visionImports.remaining}/{entitlements.freeCredits.visionImports.limit}
-                  </b>
+                <span>
+                  Vision{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      visionImportsFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {entitlements.freeCredits.visionImports.remaining}/
+                    {entitlements.freeCredits.visionImports.limit}
+                  </strong>
                 </span>
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Filter Tabs + Search + Sort + View Toggle */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <Tabs value={tab} onValueChange={setTab} className="min-w-0 flex-1">
-          <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-full bg-muted p-1 scrollbar-thin">
-            {TABS.map((t) => {
-              const n =
-                t.id === "all"
-                  ? mergedActiveDocs.length
-                  : t.id === "trash"
-                    ? trashItems.length
-                    : mergedActiveDocs.filter((d) => d.type === t.id).length;
-              return (
-                <TabsTrigger key={t.id} value={t.id} className="rounded-full text-xs md:text-sm">
-                  {t.id === "trash" && <Trash2 className="mr-1 h-3.5 w-3.5" />}
-                  {t.label}
-                  {(t.id !== "trash" || trashItems.length > 0) && (
-                    <span className="ml-1.5 text-muted-foreground">{n}</span>
-                  )}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
-        </Tabs>
+        {/* Controls Row: Underline Text Tabs + Grey 220px Search + Sort + Grid/List Segmented */}
+        <div className="flex flex-col gap-3 border-b border-[#EFEFEE] pb-0 lg:flex-row lg:items-end lg:justify-between">
+          <Tabs value={tab} onValueChange={setTab} className="min-w-0 flex-1">
+            <TabsList className="v5-tabs-underline flex w-full justify-start overflow-x-auto scrollbar-thin">
+              {TABS.map((t) => {
+                const n =
+                  t.id === "all"
+                    ? mergedActiveDocs.length
+                    : t.id === "trash"
+                      ? trashItems.length
+                      : mergedActiveDocs.filter((d) => d.type === t.id).length;
+                return (
+                  <TabsTrigger
+                    key={t.id}
+                    value={t.id}
+                    className="v5-tab-trigger shrink-0 gap-1.5"
+                  >
+                    <span>{t.label}</span>
+                    {(t.id !== "trash" || trashItems.length > 0) && (
+                      <span className="text-[11.5px] font-normal tabular-nums text-[#878C89]">
+                        {n}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          </Tabs>
 
-        <div className="flex items-center gap-2">
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tab === "trash" ? "Search trash…" : "Search documents…"}
-            className="min-w-0 flex-1 rounded-full sm:w-52 sm:flex-none"
-          />
-          {tab !== "trash" && (
-            <>
-              <Select value={sort} onValueChange={setSort}>
-                <SelectTrigger className="w-32 sm:w-36 rounded-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="updated">Last edited</SelectItem>
-                  <SelectItem value="name">Name</SelectItem>
-                </SelectContent>
-              </Select>
-              <div className="hidden rounded-full border border-border p-0.5 md:flex">
-                <Button
-                  variant={view === "grid" ? "secondary" : "ghost"}
-                  size="icon"
-                  className="h-8 w-8 rounded-full"
-                  onClick={() => setView("grid")}
-                  aria-label="Grid view"
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant={view === "list" ? "secondary" : "ghost"}
-                  size="icon"
-                  className="h-8 w-8 rounded-full"
-                  onClick={() => setView("list")}
-                  aria-label="List view"
-                >
-                  <List className="h-4 w-4" />
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* TRASH TAB VIEW (30-Day Recovery) */}
-      {tab === "trash" ? (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-            Deleted documents stay safely in Trash for <strong>30 days</strong> before automatic
-            permanent purge. Restore anytime or permanently delete immediately.
-          </div>
-
-          {loadingTrash && trashItems.length === 0 ? (
-            <div className="space-y-3">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-16 w-full rounded-2xl" />
-              ))}
+          <div className="flex flex-wrap items-center gap-2 pb-2.5 lg:shrink-0">
+            <div className="relative min-w-0 flex-1 sm:w-[220px] sm:flex-none">
+              <Search
+                strokeWidth={1.5}
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#878C89]"
+              />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tab === "trash" ? "Search trash…" : "Search documents…"}
+                className="v5-input-muted w-full pl-8 text-[13px]"
+              />
             </div>
-          ) : filteredTrash.length === 0 ? (
-            <EmptyState
-              icon={<Trash2 className="h-6 w-6" />}
-              title="Trash is empty"
-              sub="Deleted resumes and cover letters appear here for 30 days in case you change your mind."
-            />
-          ) : (
-            <>
-              <div className="overflow-hidden rounded-2xl border border-border bg-card">
-                {filteredTrash.map((item, idx) => {
-                  const daysLeft = daysUntilPurge(item.deletedAt);
-                  const isBusy = busyTrashId === item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between",
-                        idx > 0 && "border-t border-border"
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium">{item.title}</span>
-                          <Badge variant="outline" className="rounded-full text-[10px] capitalize">
-                            {item.type}
-                          </Badge>
+
+            {tab !== "trash" && (
+              <>
+                <Select value={sort} onValueChange={setSort}>
+                  <SelectTrigger className="h-9 w-[136px] rounded-[10px] border-[#E7E7E6] bg-white text-[13px] text-[#0E100F]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="updated">Last edited</SelectItem>
+                    <SelectItem value="name">Name</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <div
+                  role="group"
+                  aria-label="View mode"
+                  className="hidden h-9 items-center rounded-[10px] bg-[#F4F4F5] p-0.5 md:inline-flex"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setView("grid")}
+                    aria-label="Grid view"
+                    aria-pressed={view === "grid"}
+                    className={cn(
+                      "inline-flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
+                      view === "grid"
+                        ? "bg-white text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
+                        : "text-[#878C89] hover:text-[#0E100F]"
+                    )}
+                  >
+                    <LayoutGrid strokeWidth={1.5} className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setView("list")}
+                    aria-label="List view"
+                    aria-pressed={view === "list"}
+                    className={cn(
+                      "inline-flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
+                      view === "list"
+                        ? "bg-white text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
+                        : "text-[#878C89] hover:text-[#0E100F]"
+                    )}
+                  >
+                    <List strokeWidth={1.5} className="h-4 w-4" />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* TRASH TAB VIEW (30-Day Recovery) */}
+        {tab === "trash" ? (
+          <div className="space-y-4">
+            <div className="rounded-[12px] bg-[#F7F8F6] px-4 py-3 text-[12.5px] text-[#4A4F4C] ring-1 ring-[#EFEFEE]">
+              Deleted documents stay safely in Trash for{" "}
+              <strong className="font-semibold text-[#0E100F]">30 days</strong> before automatic
+              permanent purge. Restore anytime or delete permanently.
+            </div>
+
+            {loadingTrash && trashItems.length === 0 ? (
+              <div className="space-y-2.5">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-16 w-full rounded-[12px]" />
+                ))}
+              </div>
+            ) : filteredTrash.length === 0 ? (
+              <EmptyState
+                icon={<Trash2 strokeWidth={1.5} className="h-6 w-6" />}
+                title="Trash is empty"
+                sub="Deleted resumes and cover letters appear here for 30 days in case you change your mind."
+              />
+            ) : (
+              <>
+                <div className="divide-y divide-[#EFEFEE] overflow-hidden rounded-[14px] bg-white ring-1 ring-[#EFEFEE]">
+                  {filteredTrash.map((item) => {
+                    const daysLeft = daysUntilPurge(item.deletedAt);
+                    const isUrgent = daysLeft <= 7;
+                    const isBusy = busyTrashId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[13.5px] font-semibold text-[#0E100F]">
+                              {item.title}
+                            </span>
+                            <span className="inline-flex items-center rounded-[6px] bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-medium capitalize text-[#4A4F4C]">
+                              {item.type}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tabular-nums",
+                                isUrgent
+                                  ? "bg-[#F8EFF1] text-[#A34E62]"
+                                  : "bg-[#F4F4F5] text-[#4A4F4C]"
+                              )}
+                            >
+                              {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[12px] text-[#878C89]">
+                            Series {item.seriesId} · Purges automatically after 30 days
+                          </div>
                         </div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">
-                          Series {item.seriesId} · Purges automatically in{" "}
-                          <strong className="text-foreground">{daysLeft} days</strong>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => handleRestoreTrashed(item)}
+                            className="h-8"
+                          >
+                            {isBusy ? (
+                              <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw strokeWidth={1.5} className="h-3.5 w-3.5" />
+                            )}
+                            Restore
+                          </Button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setPermanentDeleteId(item.id)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-semibold text-[#A34E62] transition-colors hover:bg-[#F8EFF1] disabled:opacity-50"
+                          >
+                            <Trash2 strokeWidth={1.5} className="h-3.5 w-3.5" />
+                            Delete forever
+                          </button>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isBusy}
-                          className="rounded-full"
-                          onClick={() => handleRestoreTrashed(item)}
-                        >
-                          {isBusy ? (
-                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                          )}
-                          Restore
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={isBusy}
-                          className="rounded-full text-destructive hover:text-destructive"
-                          onClick={() => setPermanentDeleteId(item.id)}
-                        >
-                          <Trash2 className="mr-1 h-3.5 w-3.5" />
-                          Delete forever
-                        </Button>
+                {trashHasMore && (
+                  <div className="flex justify-center pt-2">
+                    <Button
+                      variant="outline"
+                      disabled={loadingTrash}
+                      onClick={handleLoadMoreTrash}
+                    >
+                      {loadingTrash && <Loader2 strokeWidth={1.5} className="h-4 w-4 animate-spin" />}
+                      Load more trashed items
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : loadingSummary && list.length === 0 ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-[300px] rounded-[16px]" />
+            ))}
+          </div>
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon={<Files strokeWidth={1.5} className="h-6 w-6" />}
+            title="Start your next application cleanly"
+            sub="Pick from 8 locked templates with 1:1 MS Word & Vector PDF parity, or run Smart Import on an existing PDF/DOCX."
+            action={
+              <Button onClick={() => setCreateOpen(true)} className="h-9">
+                <Plus strokeWidth={1.5} className="h-4 w-4" />
+                Create new
+              </Button>
+            }
+          />
+        ) : view === "grid" ? (
+          <>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              {list.map((d) => (
+                <DocCard key={d.id} doc={d} />
+              ))}
+
+              {/* Create new card — LAST in grid, white with 1.5px dashed #D3D6D2 */}
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="group flex h-[300px] w-full cursor-pointer flex-col items-center justify-center rounded-[16px] border-[1.5px] border-dashed border-[#D3D6D2] bg-white p-6 text-center transition-all duration-200 hover:-translate-y-[3px] hover:border-[#22704C] hover:bg-[#FAFBFA]"
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-[#F4F4F5] text-[#0E100F] transition-colors group-hover:bg-[#EDF4EF] group-hover:text-[#22704C]">
+                  <Plus strokeWidth={1.5} className="h-5 w-5" />
+                </div>
+                <div className="mt-3 text-[13.5px] font-semibold text-[#0E100F]">
+                  Create new
+                </div>
+                <p className="mt-1 max-w-[190px] text-[12px] leading-relaxed text-[#878C89]">
+                  Pick from 8 templates, match a job ad, or import PDF / DOCX
+                </p>
+              </button>
+            </div>
+
+            {summaryHasMore && (
+              <div className="flex justify-center pt-4">
+                <Button
+                  variant="outline"
+                  disabled={loadingMoreSummary}
+                  onClick={handleLoadMoreActive}
+                >
+                  {loadingMoreSummary && (
+                    <Loader2 strokeWidth={1.5} className="h-4 w-4 animate-spin" />
+                  )}
+                  Load more documents
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="divide-y divide-[#EFEFEE] overflow-hidden rounded-[14px] bg-white ring-1 ring-[#EFEFEE]">
+              {list.map((d) => {
+                const scoreVal = Number.isFinite(Number(d.score)) ? Math.round(Number(d.score)) : 0;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => router.push(`/editor/${d.id}`)}
+                    className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
+                  >
+                    <div
+                      className="h-10 w-8 shrink-0 rounded-[4px] border border-[#E7E7E6] bg-white"
+                      style={{ borderTopColor: d.accent || "#17432F", borderTopWidth: 3 }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13.5px] font-semibold text-[#0E100F]">
+                        {d.title.replace(/^Series\s+\d+\s*[—\-·]\s*/i, "")}
+                      </div>
+                      <div className="text-[12px] text-[#878C89]">
+                        Series {d.series || d.template} · Edited{" "}
+                        {d.updatedAt && !Number.isNaN(new Date(d.updatedAt).getTime())
+                          ? new Date(d.updatedAt).toLocaleDateString()
+                          : "Today"}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                    {scoreVal > 0 && (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium tabular-nums text-[#4A4F4C]">
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full",
+                            scoreVal >= 70 ? "bg-[#22704C]" : "bg-[#A34E62]"
+                          )}
+                        />
+                        {scoreVal}%
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-              {trashHasMore && (
-                <div className="flex justify-center pt-2">
-                  <Button
-                    variant="outline"
-                    className="rounded-full"
-                    disabled={loadingTrash}
-                    onClick={handleLoadMoreTrash}
-                  >
-                    {loadingTrash && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Load more trashed items
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      ) : loadingSummary && list.length === 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-[320px] rounded-2xl" />
-          ))}
-        </div>
-      ) : list.length === 0 ? (
-        <EmptyState
-          icon={<Files className="h-6 w-6" />}
-          title="Start your next application cleanly"
-          sub="Pick from 8 locked templates with 1:1 MS Word & Vector PDF parity, or run Smart Import on an existing PDF/DOCX."
-          action={
-            <Button className="rounded-full" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" /> Create New Resume
-            </Button>
-          }
+            {summaryHasMore && (
+              <div className="flex justify-center pt-4">
+                <Button
+                  variant="outline"
+                  disabled={loadingMoreSummary}
+                  onClick={handleLoadMoreActive}
+                >
+                  {loadingMoreSummary && (
+                    <Loader2 strokeWidth={1.5} className="h-4 w-4 animate-spin" />
+                  )}
+                  Load more documents
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+
+        <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
+
+        <DangerConfirm
+          open={Boolean(permanentDeleteId)}
+          onOpenChange={(open) => !open && setPermanentDeleteId(null)}
+          title="Delete document permanently?"
+          desc="This immediately removes the document and its version snapshots. It cannot be undone."
+          onConfirm={() => {
+            if (permanentDeleteId) handlePermanentDelete(permanentDeleteId);
+          }}
         />
-      ) : view === "grid" ? (
-        <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="group flex min-h-[260px] sm:min-h-[320px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sage-line bg-card/50 p-6 text-center transition-all hover:-translate-y-1 hover:border-primary hover:bg-sage-mist/30 cursor-pointer"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sage-mist text-primary transition-transform group-hover:scale-110">
-                <Plus className="h-6 w-6" />
-              </div>
-              <div className="mt-3 text-sm font-semibold text-foreground">Create New Resume</div>
-              <p className="mt-1 max-w-[190px] text-xs text-muted-foreground">
-                Pick from 8 locked templates, match a job ad, or import PDF / DOCX
-              </p>
-            </button>
 
-            {list.map((d) => (
-              <DocCard key={d.id} doc={d} />
-            ))}
-          </div>
-
-          {summaryHasMore && (
-            <div className="flex justify-center pt-4">
-              <Button
-                variant="outline"
-                className="rounded-full"
-                disabled={loadingMoreSummary}
-                onClick={handleLoadMoreActive}
-              >
-                {loadingMoreSummary && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Load more documents
-              </Button>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            {list.map((d, i) => (
-              <button
-                key={d.id}
-                onClick={() => router.push(`/editor/${d.id}`)}
-                className={cn(
-                  "flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-muted cursor-pointer",
-                  i > 0 && "border-t border-border"
-                )}
-              >
-                <div
-                  className="h-10 w-8 shrink-0 rounded border border-border"
-                  style={{ borderTopColor: d.accent, borderTopWidth: 3 }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{d.title}</div>
-                  <div className="text-xs text-muted-foreground">
-                    Series {d.series || d.template} · edited{" "}
-                    {d.updatedAt && !Number.isNaN(new Date(d.updatedAt).getTime())
-                      ? new Date(d.updatedAt).toLocaleDateString()
-                      : "Today"}
-                  </div>
-                </div>
-                {d.score > 0 && (
-                  <span className="rounded-full bg-sage-mist px-2.5 py-0.5 text-xs font-medium text-primary">
-                    {d.score}%
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {summaryHasMore && (
-            <div className="flex justify-center pt-4">
-              <Button
-                variant="outline"
-                className="rounded-full"
-                disabled={loadingMoreSummary}
-                onClick={handleLoadMoreActive}
-              >
-                {loadingMoreSummary && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Load more documents
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-
-      <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
-
-      <DangerConfirm
-        open={Boolean(permanentDeleteId)}
-        onOpenChange={(open) => !open && setPermanentDeleteId(null)}
-        title="Delete document permanently?"
-        desc="This immediately removes the document and its version snapshots. It cannot be undone."
-        onConfirm={() => {
-          if (permanentDeleteId) handlePermanentDelete(permanentDeleteId);
-        }}
-      />
-
-      <FarnaviPaywallModal
-        open={paywallOpen}
-        onOpenChange={setPaywallOpen}
-        paywall={paywallInfo}
-      />
+        <FarnaviPaywallModal
+          open={paywallOpen}
+          onOpenChange={setPaywallOpen}
+          paywall={paywallInfo}
+        />
       </div>
     </PageCanvas>
   );
@@ -706,7 +798,7 @@ export default function Documents() {
   return (
     <Suspense
       fallback={
-        <div className="py-20 text-center text-sm text-muted-foreground">
+        <div className="py-20 text-center text-sm text-[#878C89]">
           Loading documents…
         </div>
       }

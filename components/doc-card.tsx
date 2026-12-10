@@ -30,6 +30,7 @@ import {
   FileText,
   Globe,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 function formatEditedDate(raw?: string): string {
   if (!raw) return "Just now";
@@ -38,18 +39,34 @@ function formatEditedDate(raw?: string): string {
   return d.toLocaleDateString();
 }
 
+function docTypeLabel(type: Doc["type"]): string {
+  switch (type) {
+    case "cover":
+      return "Cover letter";
+    case "tailored":
+      return "Tailored";
+    case "website":
+      return "Website";
+    default:
+      return "Resume";
+  }
+}
+
 export function DocCard({ doc }: { doc: Doc }) {
   const router = useRouter();
   const { removeDoc, duplicateDoc, renameDoc, togglePinDoc } = useStore();
   const [modal, setModal] = useState<"" | "rename" | "delete">("");
   const [title, setTitle] = useState(doc.title);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  useEffect(() => { setTitle(doc.title); }, [doc.title]);
+  useEffect(() => {
+    setTitle(doc.title);
+  }, [doc.title]);
 
   const sId = doc.series || doc.template || "11";
   const tplMeta = TEMPLATE_CATALOG.find((t) => t.id === sId) || TEMPLATE_CATALOG[3];
   const publicUrl = doc.type === "website" ? `/cv/${doc.slug || "viana-fariqi"}` : `/s/${doc.id}`;
   const cleanTitle = doc.title.replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
+  const scoreVal = Number.isFinite(Number(doc.score)) ? Math.round(Number(doc.score)) : 0;
 
   const download = async (fmt: "PDF" | "DOCX" | "TXT") => {
     if (fmt === "PDF") {
@@ -76,68 +93,105 @@ export function DocCard({ doc }: { doc: Doc }) {
 
   return (
     <>
-      <div className="group flex flex-col">
+      <div className="group flex min-w-0 flex-col">
+        {/* 300px Preview Tile (radius 16px, soft cream -> sage dotted gradient, scaled paper inside) */}
         <div
           role="button"
           tabIndex={0}
           onClick={() => router.push(`/editor/${doc.id}`)}
           onKeyDown={(e) => e.key === "Enter" && router.push(`/editor/${doc.id}`)}
-          className="relative aspect-[210/297] w-full cursor-pointer overflow-hidden rounded-xl border border-border bg-white shadow-[0_2px_8px_rgba(32,33,36,0.06)] transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-[0_14px_30px_rgba(32,33,36,0.12)]"
+          className="v5-doc-tile-bg relative flex h-[300px] w-full cursor-pointer items-center justify-center overflow-hidden rounded-[16px] p-4 ring-1 ring-[#EFEFEE] transition-all duration-200 group-hover:-translate-y-[3px] group-hover:ring-[#E7E7E6] group-hover:shadow-[0_14px_30px_-18px_rgba(14,16,15,0.22)]"
         >
-          {doc.type === "website" ? (
-            <div className="relative flex h-full w-full overflow-hidden bg-[#f7efe2] text-left">
-              <div className="flex w-[34%] flex-col items-center bg-[#2d2d2d] pt-5 text-white">
-                <div
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold"
-                  style={{ background: doc.accent || "#b83a14" }}
-                >
-                  {(doc.content.name || "V")[0]}
+          {/* Scaled Paper Inside Tile */}
+          <div className="v5-resume-paper relative aspect-[210/297] h-full max-w-full overflow-hidden rounded-[3px] bg-white">
+            {doc.type === "website" ? (
+              <div className="relative flex h-full w-full overflow-hidden bg-[#f7efe2] text-left">
+                <div className="flex w-[34%] flex-col items-center bg-[#2d2d2d] pt-5 text-white">
+                  <div
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold"
+                    style={{ background: doc.accent || "#17432F" }}
+                  >
+                    {(doc.content.name || "V")[0]}
+                  </div>
+                </div>
+                <div className="flex flex-1 flex-col">
+                  <div className="bg-[#ede2d0] py-4 text-center text-[11px] font-bold text-[#3b3b3b]">
+                    {doc.content.name}
+                  </div>
+                  <div className="p-2.5 text-[8.5px] text-[#5a5751]">{doc.content.email}</div>
                 </div>
               </div>
-              <div className="flex flex-1 flex-col">
-                <div className="bg-[#ede2d0] py-5 text-center text-xs font-bold text-[#3b3b3b]">
-                  {doc.content.name}
-                </div>
-                <div className="p-3 text-[9px] text-[#5a5751]">{doc.content.email}</div>
-              </div>
-            </div>
-          ) : (
-            <LiveDocThumb doc={doc} />
-          )}
+            ) : (
+              <LiveDocThumb doc={doc} />
+            )}
+          </div>
 
+          {/* Pin Badge Top-Left (white 75% blur) */}
           {doc.pinned && (
-            <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-card/90 text-foreground shadow-xs backdrop-blur-xs">
-              <Pin className="h-3 w-3" />
+            <span
+              title="Pinned"
+              className="absolute left-2.5 top-2.5 inline-flex h-6 w-6 items-center justify-center rounded-[7px] bg-white/75 text-[#0E100F] ring-1 ring-black/[0.06] backdrop-blur-sm"
+            >
+              <Pin strokeWidth={1.5} className="h-3.5 w-3.5" />
             </span>
           )}
 
-          <div className="absolute inset-x-3 bottom-3 translate-y-2 opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100">
-            <span className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-primary py-2 text-xs font-medium text-primary-foreground shadow-md">
-              <Pencil className="h-3.5 w-3.5" /> Edit in Studio
+          {/* Type Chip Top-Right */}
+          <span className="absolute right-2.5 top-2.5 inline-flex items-center rounded-[6px] bg-white/85 px-2 py-0.5 text-[11px] font-medium text-[#4A4F4C] ring-1 ring-black/[0.06] backdrop-blur-sm">
+            {docTypeLabel(doc.type)}
+          </span>
+
+          {/* Hover CTA: Edit in Studio (flat forest #17432F, radius 10px) */}
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 translate-y-1.5 opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100">
+            <span className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-[#17432F] px-3 text-[13px] font-semibold text-white shadow-[0_10px_20px_-10px_rgba(14,16,15,0.45)]">
+              <Pencil strokeWidth={1.5} className="h-3.5 w-3.5" />
+              Edit in Studio
             </span>
           </div>
         </div>
 
+        {/* Card Footer: Title, "Series · Edited", Score Dot (if score > 0), ⋯ Menu */}
         <div className="mt-2.5 flex items-start justify-between gap-2 px-0.5">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-foreground">{cleanTitle}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {tplMeta?.name} · Edited {formatEditedDate(doc.updatedAt)}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13.5px] font-semibold text-[#0E100F]">
+              {cleanTitle}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#878C89]">
+              <span className="truncate">
+                {tplMeta?.name || `Series ${sId}`} · Edited {formatEditedDate(doc.updatedAt)}
+              </span>
+              {scoreVal > 0 && (
+                <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-[#4A4F4C]">
+                  <span
+                    className={cn(
+                      "h-1.5 w-1.5 rounded-full",
+                      scoreVal >= 70 ? "bg-[#22704C]" : "bg-[#A34E62]"
+                    )}
+                  />
+                  {scoreVal}%
+                </span>
+              )}
             </div>
           </div>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 rounded-full">
-                <MoreHorizontal className="h-4 w-4" />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Document actions"
+                className="h-7 w-7 shrink-0 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
+              >
+                <MoreHorizontal strokeWidth={1.5} className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={() => router.push(`/editor/${doc.id}`)}>
-                <Pencil className="mr-2 h-4 w-4" />
+                <Pencil strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 Edit in Studio
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => router.push(publicUrl)}>
-                <Globe className="mr-2 h-4 w-4" />
+                <Globe strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 View shared link
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -146,7 +200,7 @@ export function DocCard({ doc }: { doc: Doc }) {
                   setModal("rename");
                 }}
               >
-                <FileText className="mr-2 h-4 w-4" />
+                <FileText strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 Rename
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -163,7 +217,7 @@ export function DocCard({ doc }: { doc: Doc }) {
                   }
                 }}
               >
-                <Copy className="mr-2 h-4 w-4" />
+                <Copy strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 Duplicate
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -181,16 +235,16 @@ export function DocCard({ doc }: { doc: Doc }) {
                   }
                 }}
               >
-                <Pin className="mr-2 h-4 w-4" />
+                <Pin strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 {doc.pinned ? "Unpin" : "Pin"}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => router.push(`/editor/${doc.id}?tab=tailor`)}>
-                <Sparkles className="mr-2 h-4 w-4" />
+                <Sparkles strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 Tailor to job
               </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <Download className="mr-2 h-4 w-4" />
+                  <Download strokeWidth={1.5} className="mr-2 h-4 w-4" />
                   Download
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
@@ -200,8 +254,11 @@ export function DocCard({ doc }: { doc: Doc }) {
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive" onClick={() => setModal("delete")}>
-                <Trash2 className="mr-2 h-4 w-4" />
+              <DropdownMenuItem
+                className="text-[#A34E62] focus:bg-[#F8EFF1] focus:text-[#A34E62]"
+                onClick={() => setModal("delete")}
+              >
+                <Trash2 strokeWidth={1.5} className="mr-2 h-4 w-4" />
                 Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -215,7 +272,6 @@ export function DocCard({ doc }: { doc: Doc }) {
         title="Rename document"
         footer={
           <Button
-            className="rounded-full"
             disabled={busyAction === "rename" || !title.trim()}
             onClick={async () => {
               const trimmed = title.trim();
@@ -247,11 +303,11 @@ export function DocCard({ doc }: { doc: Doc }) {
         open={modal === "delete"}
         onOpenChange={(b) => !b && setModal("")}
         title="Delete document?"
-        desc={`"${cleanTitle}" will be permanently removed.`}
+        desc={`"${cleanTitle}" will be moved to Trash for 30 days before permanent purge.`}
         onConfirm={async () => {
           const ok = await removeDoc(doc.id);
           if (ok) toast.success("Document deleted");
-          else toast.error("Failed to delete document ? restored");
+          else toast.error("Failed to delete document — restored");
         }}
       />
     </>

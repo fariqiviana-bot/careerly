@@ -593,15 +593,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                className="v5-btn-forest inline-flex h-9 shrink-0 items-center gap-1.5 px-3 text-[12.5px] font-medium sm:px-3.5 sm:text-[13px]"
-              >
-                <Plus strokeWidth={1.75} className="h-[15px] w-[15px]" />
-                <span className="hidden sm:inline">New document</span>
-                <span className="sm:hidden">New</span>
-              </button>
+              {!((path ?? "") === "/documents" || (path ?? "").startsWith("/documents/")) && (
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="v5-btn-forest inline-flex h-9 shrink-0 items-center gap-1.5 px-3 text-[13px] font-semibold sm:px-3.5"
+                >
+                  <Plus strokeWidth={1.5} className="h-[15px] w-[15px]" />
+                  <span className="hidden sm:inline">New document</span>
+                  <span className="sm:hidden">New</span>
+                </button>
+              )}
             </div>
           </header>
 

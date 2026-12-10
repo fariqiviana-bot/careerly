@@ -2448,3 +2448,67 @@
   box-shadow: 0 0 0 2px rgba(34, 112, 76, 0.25);
 }
 /* === END APP UI V5 STEP 1 STUDIO 3-COL RESIZABLE GRID === */
+
+/* === APP UI V5 STEP 3 DOCUMENTS UTILITIES === */
+.fnv-ds.app-v5 .v5-doc-tile-bg {
+  background-color: #F6F7F2;
+  background-image:
+    radial-gradient(rgba(60, 80, 65, 0.08) 1px, transparent 1.25px),
+    linear-gradient(155deg, #FCFBF7 0%, #F0F4EE 100%);
+  background-size: 16px 16px, 100% 100%;
+  background-repeat: repeat, no-repeat;
+}
+
+.fnv-ds.app-v5 [data-slot="input"].v5-input-muted {
+  background-color: #F4F4F5;
+  box-shadow: none;
+}
+
+.fnv-ds.app-v5 [data-slot="input"].v5-input-muted:focus-visible {
+  background-color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px #22704C, 0 0 0 2px rgba(34, 112, 76, 0.22);
+}
+
+.fnv-ds.app-v5 .v5-tabs-underline {
+  background-color: transparent !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+  gap: 20px;
+}
+
+.fnv-ds.app-v5 .v5-tab-trigger {
+  position: relative;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 8px 0 10px 0 !important;
+  font-size: 13px;
+  font-weight: 500;
+  color: #4A4F4C;
+  transition: color 140ms ease;
+}
+
+.fnv-ds.app-v5 .v5-tab-trigger:hover {
+  color: #0E100F;
+}
+
+.fnv-ds.app-v5 .v5-tab-trigger[data-state="active"] {
+  color: #0E100F !important;
+  font-weight: 600;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.fnv-ds.app-v5 .v5-tab-trigger[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: #0E100F;
+  border-radius: 9999px;
+}
+/* === END APP UI V5 STEP 3 DOCUMENTS UTILITIES === */
