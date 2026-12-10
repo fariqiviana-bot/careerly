@@ -63,17 +63,30 @@ const CATEGORY_META: Record<CheckCategory, { label: string; desc: string }> = {
   recruiter: { label: "Recruiter Checks", desc: "Credibility, tenure, gaps, bias, ownership" },
 };
 
+export interface TailorPreviewPayload {
+  proposals: TailorProposal[];
+  beforeMatch: number;
+  afterMatch: number;
+  jobTitle: string;
+  company: string;
+  jobDescription: string;
+}
+
 export function AnalyzerTailorPanel({
   doc,
   mode,
   onJumpToSection,
+  onTailorPreviewChange,
+  externalTailorResetSignal = 0,
 }: {
   doc: Doc;
   mode: "analyzer" | "tailor";
   onRequestUpgrade?: (reason: string) => void;
   onJumpToSection: (sec: string) => void;
+  onTailorPreviewChange?: (preview: TailorPreviewPayload | null) => void;
+  externalTailorResetSignal?: number;
 }) {
-  const { authenticated, updateDoc, jobs } = useStore();
+  const { authenticated, updateDoc, tracker } = useStore();
   const { entitlements, refresh: refreshEntitlements } = useEntitlements(authenticated);
   const canUseJdTargeting = entitlements ? Boolean(entitlements.can?.jdTargeting) : false;
   const c = doc.content;
@@ -86,7 +99,14 @@ export function AnalyzerTailorPanel({
   const [showSectionBreakdown, setShowSectionBreakdown] = useState(false);
 
   // Job Matcher & AI Tailor Diff state
-  const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id || "j1");
+  const [selectedJobId, setSelectedJobId] = useState<string>(tracker[0]?.id || "");
+  useEffect(() => {
+    if (externalTailorResetSignal > 0) {
+      setProposals([]);
+      setProposalMeta(null);
+      setDecidedIds({});
+    }
+  }, [externalTailorResetSignal]);
   const [customTitle, setCustomTitle] = useState(doc.tailoredJobTitle || "");
   const [customCompany, setCustomCompany] = useState(doc.tailoredCompany || "");
   const [customJd, setCustomJd] = useState(doc.tailoredJd || "");
@@ -131,16 +151,18 @@ export function AnalyzerTailorPanel({
         summary: customJd.trim() || customTitle.trim(),
       };
     }
-    const found = jobs.find((j) => j.id === selectedJobId) || jobs[0];
+    const found = tracker.find((t) => t.id === selectedJobId) || tracker[0];
     return found
       ? {
           id: found.id,
           title: found.title,
           company: found.company,
-          summary: `${found.summary} ${(found.tags || []).join(" ")}`,
+          summary: [found.title, found.company, found.location, found.salary, found.notes]
+            .filter(Boolean)
+            .join(" · "),
         }
       : { id: "default", title: c.role || "Target Role", company: "Company", summary: "" };
-  }, [useCustomJd, customTitle, customCompany, customJd, jobs, selectedJobId, c.role]);
+  }, [useCustomJd, customTitle, customCompany, customJd, tracker, selectedJobId, c.role]);
 
   const sendJd = mode === "tailor" && canUseJdTargeting;
   const analysisSig = JSON.stringify({
@@ -345,13 +367,26 @@ export function AnalyzerTailorPanel({
           onDelta: (d) => { if (d.stage) setTailorStage(d.stage); },
         }
       );
-      setProposals(res.proposals || []);
+      const nextProps = res.proposals || [];
+      setProposals(nextProps);
       setCriticalGaps(res.criticalGaps || []);
       setProposalMeta({
         before: res.beforeMatch,
         after: res.estimatedAfterMatch,
         mode: res.mode === "ai" ? `${res.provider.toUpperCase()} AI` : "Smart Local",
       });
+      if (nextProps.length > 0) {
+        onTailorPreviewChange?.({
+          proposals: nextProps,
+          beforeMatch: res.beforeMatch,
+          afterMatch: res.estimatedAfterMatch,
+          jobTitle: activeJob.title,
+          company: activeJob.company,
+          jobDescription: activeJob.summary,
+        });
+      } else {
+        onTailorPreviewChange?.(null);
+      }
       refreshEntitlements();
       if ((res.proposals || []).length === 0) {
         toast.info("Your resume is already tightly aligned with this role.");
@@ -521,9 +556,9 @@ export function AnalyzerTailorPanel({
     });
 
     const severityIcon = (sev: AnalysisCheckItem["severity"]) => {
-      if (sev === "pass") return <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#33613d]" />;
-      if (sev === "error") return <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#c05b49]" />;
-      if (sev === "warning") return <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />;
+      if (sev === "pass") return <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#22704C]" />;
+      if (sev === "error") return <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#A34E62]" />;
+      if (sev === "warning") return <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#A34E62]" />;
       return <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />;
     };
 
@@ -549,7 +584,7 @@ export function AnalyzerTailorPanel({
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
                     <Badge variant="secondary">{report.stats.wordCount} words</Badge>
                     <Badge variant="secondary">{report.stats.quantifiedRatio}% quantified bullets</Badge>
-                    <Badge className="bg-[#e6f0e8] text-[#33613d] hover:bg-[#e6f0e8]">
+                    <Badge className="bg-[#EDF4EF] text-[#22704C] hover:bg-[#EDF4EF]">
                       <ShieldCheck className="mr-1 h-3 w-3" /> All 28 Checks Unlocked
                     </Badge>
                   </div>
@@ -580,10 +615,10 @@ export function AnalyzerTailorPanel({
                       <span
                         className={cn(
                           val >= 85
-                            ? "text-[#33613d]"
+                            ? "text-[#22704C]"
                             : val >= 65
-                            ? "text-amber-700"
-                            : "text-[#c05b49]"
+                            ? "text-[#A34E62]"
+                            : "text-[#A34E62]"
                         )}
                       >
                         {val}%
@@ -594,10 +629,10 @@ export function AnalyzerTailorPanel({
                         className={cn(
                           "h-full rounded-full transition-all",
                           val >= 85
-                            ? "bg-[#33613d]"
+                            ? "bg-[#22704C]"
                             : val >= 65
-                            ? "bg-amber-500"
-                            : "bg-[#c05b49]"
+                            ? "bg-[#A34E62]"
+                            : "bg-[#A34E62]"
                         )}
                         style={{ width: `${val}%` }}
                       />
@@ -623,8 +658,8 @@ export function AnalyzerTailorPanel({
                 className={cn(
                   "rounded-full px-3 py-1 font-medium transition-all",
                   filterMode === f.id
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#0E100F] text-white"
+                    : "text-[#4A4F4C] hover:text-[#0E100F]"
                 )}
               >
                 {f.label}
@@ -662,12 +697,12 @@ export function AnalyzerTailorPanel({
                     </Badge>
                   </div>
                   {sec.strengths.map((st, idx) => (
-                    <div key={idx} className="text-[11px] text-[#33613d]">
+                    <div key={idx} className="text-[11px] text-[#22704C]">
                       \u2713 {st}
                     </div>
                   ))}
                   {sec.issues.map((is, idx) => (
-                    <div key={idx} className="text-[11px] text-[#c05b49]">
+                    <div key={idx} className="text-[11px] text-[#A34E62]">
                       \u2022 {is}
                     </div>
                   ))}
@@ -689,14 +724,14 @@ export function AnalyzerTailorPanel({
         <div className="space-y-2">
           {filteredChecks.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
-              <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[#33613d]" />
+              <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[#22704C]" />
               No issues in this view \u2014 your resume passes every check here.
             </div>
           ) : (
             filteredChecks.map((ch) => (
               <div
                 key={ch.id}
-                className="rounded-xl border border-border bg-card p-3 text-xs transition-colors hover:border-primary/40"
+                className={cn("rounded-[12px] p-3 text-xs transition-colors", ch.severity !== "pass" ? "border border-[#A34E62]/55 bg-[#F8EFF1]/45" : "border border-[#EFEFEE] bg-white hover:border-[#C3D8CA]")}
               >
                 <div className="flex items-start gap-2.5">
                   {severityIcon(ch.severity)}
@@ -783,14 +818,14 @@ export function AnalyzerTailorPanel({
                 !useCustomJd ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
               )}
             >
-              Sample Jobs
+              Saved Jobs
             </button>
             <button
               type="button"
               onClick={() => setUseCustomJd(true)}
               className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium",
-                useCustomJd ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+                "rounded-[7px] px-2.5 py-0.5 font-medium",
+                useCustomJd ? "bg-white text-[#0E100F] shadow-xs" : "text-[#4A4F4C]"
               )}
             >
               Paste Own JD
@@ -800,29 +835,51 @@ export function AnalyzerTailorPanel({
         </div>
 
         {!useCustomJd ? (
-          <div className="grid gap-1.5">
-            {jobs.slice(0, 4).map((j) => (
+          tracker.length === 0 ? (
+            <div className="rounded-[12px] border border-dashed border-[#E7E7E6] bg-[#FAFBFA] px-3.5 py-5 text-center text-[12px] text-[#4A4F4C]">
+              No saved jobs yet. Save one in Job Tracker, or switch to{" "}
               <button
-                key={j.id}
                 type="button"
-                onClick={() => setSelectedJobId(j.id)}
-                className={cn(
-                  "flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-all",
-                  selectedJobId === j.id
-                    ? "border-primary bg-sage-mist/35"
-                    : "border-border bg-muted/15 hover:border-primary/40"
-                )}
+                onClick={() => setUseCustomJd(true)}
+                className="font-medium text-[#22704C] underline underline-offset-2"
               >
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{j.title}</div>
-                  <div className="truncate text-[11px] text-muted-foreground">
-                    {j.company} · {j.location || j.mode}
-                  </div>
-                </div>
-                {selectedJobId === j.id && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                Paste Own JD
               </button>
-            ))}
-          </div>
+              .
+            </div>
+          ) : (
+            <div className="grid gap-1.5">
+              {tracker.slice(0, 5).map((t) => {
+                const isSelected = (selectedJobId || tracker[0]?.id) === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedJobId(t.id)}
+                    className={cn(
+                      "flex items-center justify-between gap-2.5 rounded-[10px] border px-3 py-2 text-left text-xs transition-all",
+                      isSelected
+                        ? "border-[#C3D8CA] bg-[#EDF4EF]/60"
+                        : "border-[#EFEFEE] bg-[#FAFBFA] hover:border-[#D8DAD7]"
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] bg-[#F1F2F0] text-[11px] font-semibold text-[#4A4F4C]">
+                        {(t.company || "J")[0].toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-[#0E100F]">{t.title}</div>
+                        <div className="truncate text-[11px] text-[#878C89]">
+                          {t.company}{t.location ? ` · ${t.location}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                    {isSelected && <Check strokeWidth={1.75} className="h-4 w-4 shrink-0 text-[#22704C]" />}
+                  </button>
+                );
+              })}
+            </div>
+          )
         ) : (
           <div className="space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
@@ -889,7 +946,7 @@ export function AnalyzerTailorPanel({
               {jm.matchedHard.map((kw) => (
                 <span
                   key={kw}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#e6f0e8] px-2.5 py-1 text-[11px] font-medium text-[#33613d]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#EDF4EF] px-2.5 py-1 text-[11px] font-medium text-[#22704C]"
                 >
                   <Check className="h-3 w-3" /> {kw}
                 </span>
@@ -897,12 +954,12 @@ export function AnalyzerTailorPanel({
               {jm.missingHard.map((kw) => (
                 <div
                   key={kw}
-                  className="inline-flex items-center overflow-hidden rounded-full border border-dashed border-[#c05b49]/60 bg-[#fdf3f1] text-[11px] font-medium text-[#9e3d2d]"
+                  className="inline-flex items-center overflow-hidden rounded-full border border-dashed border-[#A34E62]/45 bg-[#F8EFF1] text-[11px] font-medium text-[#A34E62]"
                 >
                   <button
                     type="button"
                     onClick={() => addSkillKeyword(kw)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 hover:bg-[#fae2dd]"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 hover:bg-[#F3E2E6]"
                     title={`Add "${kw}" to Skills`}
                   >
                     <Plus className="h-3 w-3" /> {kw}
@@ -910,7 +967,7 @@ export function AnalyzerTailorPanel({
                   <button
                     type="button"
                     onClick={() => handleWriteBulletForKeyword(kw)}
-                    className="border-l border-[#c05b49]/30 px-2 py-1 text-primary hover:bg-sage-mist"
+                    className="border-l border-[#A34E62]/25 px-2 py-1 text-primary hover:bg-sage-mist"
                     title={`Write XYZ experience bullet using "${kw}"`}
                   >
                     <Wand2 className="h-3 w-3" />
@@ -988,7 +1045,7 @@ export function AnalyzerTailorPanel({
               {jm.matchedSoft.map((kw) => (
                 <span
                   key={kw}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#e6f0e8] px-2.5 py-1 text-[11px] font-medium text-[#33613d]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#EDF4EF] px-2.5 py-1 text-[11px] font-medium text-[#22704C]"
                 >
                   <Check className="h-3 w-3" /> {kw}
                 </span>
@@ -998,7 +1055,7 @@ export function AnalyzerTailorPanel({
                   key={kw}
                   type="button"
                   onClick={() => addSkillKeyword(kw)}
-                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-amber-500/60 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#A34E62]/45 bg-[#F8EFF1] px-2.5 py-1 text-[11px] font-medium text-[#A34E62] transition-colors hover:bg-[#F3E2E6]"
                 >
                   <Plus className="h-3 w-3" /> {kw}
                 </button>
@@ -1039,7 +1096,7 @@ export function AnalyzerTailorPanel({
                 type="button"
                 variant="outline"
                 data-testid="tailor-stop-btn"
-                className="w-full rounded-full border-[#c9785a]/50 text-xs font-semibold text-[#8f3d22]"
+                className="w-full rounded-full border-[#A34E62]/45 text-xs font-semibold text-[#A34E62]"
                 onClick={stopTailorStream}
               >
                 <Square className="mr-1.5 h-3 w-3 fill-current" />
@@ -1062,7 +1119,7 @@ export function AnalyzerTailorPanel({
                 type="button"
                 variant="outline"
                 data-testid="cover-stop-btn"
-                className="w-full rounded-full border-[#c9785a]/50 text-xs font-semibold text-[#8f3d22]"
+                className="w-full rounded-full border-[#A34E62]/45 text-xs font-semibold text-[#A34E62]"
                 onClick={stopCoverStream}
               >
                 <Square className="mr-1.5 h-3 w-3 fill-current" />
@@ -1098,7 +1155,7 @@ export function AnalyzerTailorPanel({
               <div className="flex items-center gap-2 font-bold text-foreground">
                 <span>Proposed Tailoring Diff ({proposals.length})</span>
                 {proposalMeta && (
-                  <Badge className="bg-[#e6f0e8] text-[10px] text-[#33613d] hover:bg-[#e6f0e8]">
+                  <Badge className="bg-[#EDF4EF] text-[10px] text-[#22704C] hover:bg-[#EDF4EF]">
                     {proposalMeta.before}% \u2192 ~{proposalMeta.after}% Match
                   </Badge>
                 )}
@@ -1126,7 +1183,7 @@ export function AnalyzerTailorPanel({
                   key={prop.id}
                   className={cn(
                     "space-y-1.5 rounded-xl border p-3 transition-opacity",
-                    decision === "accepted" && "border-[#33613d]/40 bg-[#e6f0e8]/30",
+                    decision === "accepted" && "border-[#C3D8CA] bg-[#EDF4EF]/30",
                     decision === "rejected" && "border-border bg-muted/20 opacity-50",
                     !decision && "border-border bg-card"
                   )}
@@ -1145,7 +1202,7 @@ export function AnalyzerTailorPanel({
                         variant="outline"
                         className={cn(
                           "text-[9px] uppercase",
-                          decision === "accepted" ? "text-[#33613d]" : "text-muted-foreground"
+                          decision === "accepted" ? "text-[#22704C]" : "text-muted-foreground"
                         )}
                       >
                         {decision}
@@ -1176,10 +1233,10 @@ export function AnalyzerTailorPanel({
                   </div>
                   <p className="text-[11px] text-muted-foreground">{prop.reason}</p>
                   <div className="grid gap-1.5 pt-1 text-[11px]">
-                    <div className="rounded-lg bg-[#fdf3f1] px-2.5 py-1.5 text-[#8c3627] line-through decoration-[#c05b49]/50">
+                    <div className="rounded-lg bg-[#F8EFF1] px-2.5 py-1.5 text-[#878C89] line-through decoration-[#A34E62]">
                       {prop.before}
                     </div>
-                    <div className="rounded-lg bg-[#eef6f0] px-2.5 py-1.5 font-medium text-[#214729]">
+                    <div className="rounded-lg bg-[#EDF4EF] px-2.5 py-1.5 font-medium text-[#17432F]">
                       {prop.after}
                     </div>
                   </div>
@@ -1190,26 +1247,29 @@ export function AnalyzerTailorPanel({
         </div>
       )}
 
-      {/* Critical Gaps returned separately by Honest Tailor (never fabricated) */}
+      {/* True Gaps returned separately by Honest Tailor (never fabricated; neutral grey chips with thin ring) */}
       {criticalGaps.length > 0 && (
-        <div className="space-y-2 rounded-2xl border border-[#f7d2bc] bg-[#fdf1e8]/75 p-4 text-xs">
-          <div className="flex items-center gap-1.5 font-bold text-[#8f3d22]">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>Critical Gaps — Not Fabricated ({criticalGaps.length})</span>
+        <div className="space-y-2 rounded-[14px] border border-[#EFEFEE] bg-[#FAFBFA] p-3.5 text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-[#4A4F4C]">
+            <AlertTriangle strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[#878C89]" />
+            <span>True gaps · never added for you ({criticalGaps.length})</span>
           </div>
-          <p className="text-[11px] text-[#7a4a37]">
-            These requirements were not found in your source resume. Farnavi keeps them honest rather than inventing experience.
+          <p className="text-[11px] text-[#878C89]">
+            Not found in your source resume. Farnavi keeps them honest rather than inventing experience.
           </p>
-          <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {criticalGaps.map((gap, idx) => {
               const g: any = gap;
               const label = g.keyword || g.requirement || g.skill || "Unmatched requirement";
               const detail = g.reason || g.note || g.explanation || "";
               return (
-                <div key={`${label}-${idx}`} className="rounded-xl border border-[#f7d2bc] bg-white/85 px-3 py-2 text-[11px]">
-                  <div className="font-semibold text-[#8f3d22]">{label}</div>
-                  {detail && <p className="mt-0.5 text-[#7a4a37]">{detail}</p>}
-                </div>
+                <span
+                  key={`${label}-${idx}`}
+                  title={detail}
+                  className="inline-flex items-center rounded-[6px] bg-[#F4F5F3] px-2.5 py-1 text-[11px] font-medium text-[#4A4F4C] ring-1 ring-[#E7E7E6]"
+                >
+                  {label}
+                </span>
               );
             })}
           </div>

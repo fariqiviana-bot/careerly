@@ -307,7 +307,7 @@ export default function Checker() {
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.missing.length ? analysis.missing.map((k) => (
-                        <Badge key={k} variant="outline" className="rounded-full border-peach bg-accent/40 text-accent-foreground">{k}</Badge>
+                        <Badge key={k} variant="outline" className="rounded-full border-[#A34E62]/35 bg-[#F8EFF1] text-[#A34E62]">{k}</Badge>
                       )) : <span className="text-xs text-muted-foreground">All key terms covered!</span>}
                     </div>
                   </div>

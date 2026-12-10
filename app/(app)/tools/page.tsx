@@ -51,7 +51,7 @@ export default function Tools() {
                   <h2 className="text-xl">Market estimate</h2>
                   <div className="mt-4 text-3xl font-semibold">$78k – $104k</div>
                   <p className="mt-1 text-sm text-muted-foreground">Median $91k for {salary.title} · based on 1,240 data points</p>
-                  <div className="relative mt-6 h-3 rounded-full bg-sage-mist"><div className="absolute left-[20%] right-[20%] h-3 rounded-full bg-sage-soft" /><div className="absolute left-[46%] top-1/2 h-5 w-1 -translate-y-1/2 rounded bg-peach" /></div>
+                  <div className="relative mt-6 h-3 rounded-full bg-sage-mist"><div className="absolute left-[20%] right-[20%] h-3 rounded-full bg-sage-soft" /><div className="absolute left-[46%] top-1/2 h-5 w-1 -translate-y-1/2 rounded bg-[#22704C]" /></div>
                   <div className="mt-1 flex justify-between text-xs text-muted-foreground"><span>$60k</span><span>your offer</span><span>$120k</span></div>
                   <p className="mt-4 rounded-xl bg-sage-mist p-3 text-sm">Your offer sits near the median. Negotiating to $95k is realistic given your 4+ years.</p>
                 </>
@@ -63,7 +63,7 @@ export default function Tools() {
         <TabsContent value="distribution">
           <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6">
             <div className="flex items-center justify-between"><h2 className="text-xl">We connect you with recruiters</h2><Badge className="rounded-full bg-accent text-accent-foreground hover:bg-accent"><NumberTicker value={1000} />+ matched</Badge></div>
-            <p className="mt-1 text-sm text-muted-foreground">We send your resume directly to recruiters hiring for your target role.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Benchmark compensation ranges and role progression for your target title.</p>
             <div className="mt-4 space-y-4">
               <Field label="Name"><Input value={dist.name} onChange={(e) => setDist({ ...dist, name: e.target.value })} /></Field>
               <Field label="Email"><Input value={dist.email} onChange={(e) => setDist({ ...dist, email: e.target.value })} /></Field>

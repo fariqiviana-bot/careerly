@@ -105,7 +105,7 @@ export default function Settings() {
         <div className="min-w-0 flex-1">
           <TabsContent value="profile" className="mt-0 rounded-2xl border border-border bg-card p-6">
             <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16"><AvatarFallback className="bg-peach text-xl text-accent-foreground">{getInitials(user.name)}</AvatarFallback></Avatar>
+              <Avatar className="h-16 w-16"><AvatarFallback className="bg-[#EFEFEE] text-xl text-[#0E100F]">{getInitials(user.name)}</AvatarFallback></Avatar>
               <div><div className="font-medium">{user.name}</div><div className="text-sm text-muted-foreground">{user.email}</div><Badge variant="secondary" className="mt-1 rounded-full">{user.plan} plan</Badge></div>
             </div>
             <Separator className="my-4" />

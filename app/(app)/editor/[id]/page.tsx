@@ -9,7 +9,10 @@ import { ResumeRender } from "@/components/render";
 import { WebsiteView } from "@/components/website-view";
 import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
-import { AnalyzerTailorPanel } from "@/components/studio/analyzer-tailor-panel";
+import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
+import { StudioOutline } from "@/components/studio/studio-outline";
+import { FarnaviMonogram } from "@/components/farnavi-logo";
+import { getBullets } from "@/components/render/series-all";
 import { ImportResumeModal } from "@/components/studio/import-resume-modal";
 import { AtsPlainView } from "@/components/studio/ats-plain-view";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
@@ -66,6 +69,8 @@ import {
   Package,
   Copy,
   Layers,
+  Mail,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -84,6 +89,87 @@ import {
 
 type StudioTab = "content" | "designer" | "analyzer" | "tailor";
 type SaveState = "syncing" | "saving" | "saved" | "offline" | "conflict";
+
+function buildTailoredPreviewContent(base: Content, proposals: TailorPreviewPayload["proposals"]): Content {
+  const next: any = JSON.parse(JSON.stringify(base));
+  for (const prop of proposals) {
+    if (prop.target === "role") {
+      next.role = prop.after;
+    } else if (prop.target === "summary") {
+      next.summary = prop.after;
+    } else if (prop.target === "skills") {
+      const additions =
+        prop.addedSkills && prop.addedSkills.length > 0
+          ? prop.addedSkills
+          : prop.after.split(",").map((s) => s.trim()).filter(Boolean);
+      const merged = Array.from(new Set([...(next.skills || []), ...additions]));
+      next.skills = merged;
+      next.areasOfExpertise = merged;
+    } else if (prop.target === "bullet" && prop.expId && prop.bulletIndex !== undefined) {
+      next.experience = (next.experience || []).map((e: any) => {
+        if (e.id !== prop.expId) return e;
+        const bl = getBullets(e);
+        if (prop.bulletIndex! < 0 || prop.bulletIndex! >= bl.length) return e;
+        const copy = [...bl];
+        copy[prop.bulletIndex!] = prop.after;
+        return { ...e, bullets: copy, description: copy.map((b: string) => `\u2022 ${b}`).join("\n") };
+      });
+    }
+  }
+  return next as Content;
+}
+
+function renderInlineWordDiff(beforeText: string, afterText: string): React.ReactNode {
+  const a = (beforeText || "").trim().split(/\s+/).filter(Boolean);
+  const b = (afterText || "").trim().split(/\s+/).filter(Boolean);
+  const m = a.length;
+  const n = b.length;
+  if (m * n > 2500) {
+    return (
+      <>
+        <span className="v5-diff-del">{beforeText}</span>{" "}
+        <span className="v5-diff-add">{afterText}</span>
+      </>
+    );
+  }
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const parts: { kind: "eq" | "del" | "add"; word: string }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      parts.push({ kind: "eq", word: a[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      parts.push({ kind: "del", word: a[i] });
+      i++;
+    } else {
+      parts.push({ kind: "add", word: b[j] });
+      j++;
+    }
+  }
+  while (i < m) { parts.push({ kind: "del", word: a[i++] }); }
+  while (j < n) { parts.push({ kind: "add", word: b[j++] }); }
+
+  return parts.map((p, idx) => (
+    <React.Fragment key={idx}>
+      {idx > 0 ? " " : ""}
+      {p.kind === "add" ? (
+        <span className="v5-diff-add">{p.word}</span>
+      ) : p.kind === "del" ? (
+        <span className="v5-diff-del">{p.word}</span>
+      ) : (
+        <span>{p.word}</span>
+      )}
+    </React.Fragment>
+  ));
+}
 
 export default function EditorStudioPage() {
   const params = useParams<{ id: string }>();
@@ -182,6 +268,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   // Backend persistence state
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
+  const [addSectionSignal, setAddSectionSignal] = useState(0);
+  const [tailorPreview, setTailorPreview] = useState<TailorPreviewPayload | null>(null);
+  const [tailorViewMode, setTailorViewMode] = useState<"before" | "after">("after");
+  const [tailorResetSignal, setTailorResetSignal] = useState(0);
   const [dbVersions, setDbVersions] = useState<BackendVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState("");
@@ -1243,26 +1333,70 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     );
   }
 
+  const activeSheetTab: "resume" | "cover" | "references" =
+    doc.activeTab === "cover" || doc.activeTab === "references" ? doc.activeTab : "resume";
+
+  const previewDocForCanvas: Doc =
+    tailorPreview && tailorViewMode === "after"
+      ? { ...doc, content: buildTailoredPreviewContent(doc.content, tailorPreview.proposals) }
+      : doc;
+
+  const pageSizeLabel =
+    String(doc.settings?.pageSize || "A4").toLowerCase() === "letter"
+      ? "US LETTER · 8.5 × 11 IN"
+      : "A4 · 210 × 297 MM";
+  const totalPages = Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1));
+
+  const handleAcceptAndSaveTailoredCopy = () => {
+    if (!tailorPreview) return;
+    const tailoredContent = buildTailoredPreviewContent(doc.content, tailorPreview.proposals);
+    const cleanBase = (doc.title || "Resume").replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
+    const copyTitle = tailorPreview.company
+      ? `${tailorPreview.company} · ${tailorPreview.jobTitle || cleanBase}`
+      : `${cleanBase} (Tailored)`;
+
+    const created = addDoc("tailored", copyTitle, {
+      series: sId,
+      template: sId,
+      content: tailoredContent,
+      settings: doc.settings,
+      visibility: doc.visibility,
+      tailoredJobTitle: tailorPreview.jobTitle,
+      tailoredCompany: tailorPreview.company,
+      tailoredJd: tailorPreview.jobDescription,
+    });
+    setTailorPreview(null);
+    setTailorResetSignal((n) => n + 1);
+    toast.success(`Saved tailored copy "${copyTitle}" (original untouched)`);
+    router.push(`/editor/${created.id}`);
+  };
+
+  const handleRejectAllTailorPreview = () => {
+    setTailorPreview(null);
+    setTailorResetSignal((n) => n + 1);
+    toast.info("Tailor diff rejected — original resume unchanged");
+  };
+
   return (
-    <div className="no-print-shell space-y-4">
-      {/* UNIFIED STUDIO TOPBAR */}
-      <div className="sticky top-14 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 px-3.5 py-2.5 shadow-xs backdrop-blur">
-        {/* Left: Back + Document Title + Live DB Autosave Badge */}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full"
+    <div className="no-print-shell flex flex-col gap-[10px]">
+      {/* PANEL 1: STANDALONE STUDIO TOP BAR (radius 16px, height 54px) */}
+      <header className="v5-bar sticky top-[10px] z-30 flex min-h-[54px] flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+        {/* Left: Back/Logo + Document Title + Saved Green Dot */}
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
             onClick={() => router.push("/documents")}
-            title="Back to My Documents"
+            title="Back to Documents"
+            aria-label="Back to Documents"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[#EFEFEE] bg-[#FAFBFA] transition-colors hover:bg-[#F1F2F0]"
           >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+            <FarnaviMonogram className="h-5 w-5" />
+          </button>
           <Input
             data-testid="editor-title-input"
             value={doc.title}
             onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
-            className="h-8 w-44 border-transparent bg-transparent px-2 text-sm font-semibold hover:border-border focus:border-border focus:bg-background sm:w-52"
+            className="h-8 w-36 border-transparent bg-transparent px-1.5 text-[13.5px] font-semibold text-[#0E100F] shadow-none hover:border-[#E7E7E6] focus:border-[#C3D8CA] focus:bg-white sm:w-48"
           />
           {saveState === "offline" ? (
             <button
@@ -1276,276 +1410,260 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 }
                 flushAutosave();
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-200"
+              className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[#F8EFF1] px-2 py-0.5 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
               title="Connection lost or save failed. Click to retry saving."
             >
-              <Database className="h-3 w-3" /> Offline · Retry
+              <Database strokeWidth={1.5} className="h-3 w-3" /> Offline · Retry
             </button>
           ) : saveState === "conflict" ? (
             <button
               type="button"
               data-testid="save-conflict-reload-btn"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-semibold text-red-800 hover:bg-red-200"
+              className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[#F8EFF1] px-2 py-0.5 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
               title="Updated in another tab. Click to reload latest version."
             >
-              <Database className="h-3 w-3" /> Conflict · Reload
+              <Database strokeWidth={1.5} className="h-3 w-3" /> Conflict · Reload
             </button>
           ) : (
             <span
               data-testid="save-status-badge"
-              className={cn(
-                "hidden items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium sm:inline-flex",
-                saveState === "saved" && "bg-[#e6f0e8] text-[#33613d]",
-                (saveState === "saving" || saveState === "syncing") && "bg-amber-50 text-amber-800"
-              )}
+              className="hidden shrink-0 items-center gap-1.5 text-[11.5px] text-[#878C89] sm:inline-flex"
             >
               {saveState === "saving" || saveState === "syncing" ? (
                 <>
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  {saveState === "syncing" ? "Syncing..." : "Saving..."}
+                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-[#4A4F4C]" />
+                  <span>{saveState === "syncing" ? "Syncing…" : "Saving…"}</span>
                 </>
               ) : (
                 <>
-                  <Check className="h-3 w-3" /> Saved
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#22704C]" />
+                  <span>Saved</span>
                 </>
               )}
             </span>
           )}
         </div>
 
-        {/* Center: 4 Primary Studio Mode Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto rounded-full bg-muted p-1">
+        {/* Center: Segmented Resume / Cover Letter / References */}
+        <div className="hidden items-center gap-0.5 rounded-[9px] bg-[#F2F3F1] p-0.5 md:inline-flex">
           {[
-            { id: "content", label: "Content Editor", icon: FileText },
-            { id: "designer", label: "Designer & Layout", icon: Palette },
-            {
-              id: "analyzer",
-              label: "Analyzer & Fix",
-              icon: ScanSearch,
-              badge: liveAnalysis ? ((liveAnalysis.stats.errorCount + liveAnalysis.stats.warningCount) > 0 ? String(liveAnalysis.stats.errorCount + liveAnalysis.stats.warningCount) : undefined) : (calc.issues.length > 0 ? String(calc.issues.length) : undefined),
-            },
-            { id: "tailor", label: "Job Matcher", icon: Sparkles },
-          ].map((tab) => {
-            const active = studioTab === tab.id;
+            { id: "resume" as const, label: "Resume", icon: FileText },
+            { id: "cover" as const, label: "Cover Letter", icon: Mail },
+            { id: "references" as const, label: "References", icon: Users },
+          ].map((sheet) => {
+            const active = activeSheetTab === sheet.id;
             return (
               <button
-                key={tab.id}
+                key={sheet.id}
                 type="button"
-                onClick={() => setStudioTab(tab.id as StudioTab)}
+                onClick={() => updateDoc(doc.id, { activeTab: sheet.id })}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all",
-                  active ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                  "inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[12px] transition-colors",
+                  active
+                    ? "bg-white font-medium text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.06)]"
+                    : "text-[#4A4F4C] hover:text-[#0E100F]"
                 )}
               >
-                <tab.icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span className="rounded-full bg-[#c05b49] px-1.5 py-0.2 text-[10px] font-bold text-white">
-                    {tab.badge}
-                  </span>
-                )}
+                <sheet.icon strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <span>{sheet.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Right: Undo/Redo + Master Profile + History + Translate + Export */}
+        {/* Right: Undo, Redo, Import, Master, History, Translate, Share, AI Copilot, Download/Export */}
         <div className="flex items-center gap-1">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 rounded-full"
+            className="h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
             disabled={undoStack.length === 0}
             onClick={handleUndo}
             title="Undo"
+            aria-label="Undo"
           >
-            <Undo2 className="h-4 w-4" />
+            <Undo2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 rounded-full"
+            className="h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
             disabled={redoStack.length === 0}
             onClick={handleRedo}
             title="Redo"
+            aria-label="Redo"
           >
-            <Redo2 className="h-4 w-4" />
+            <Redo2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 rounded-full border-primary/40 bg-sage-mist/40 px-2.5 text-xs font-semibold text-primary hover:bg-sage-mist"
-            onClick={() => setAiDrawerOpen(true)}
-            title="Open Farnavi AI Copilot"
-          >
-            <Sparkles className="mr-1 h-3.5 w-3.5" /> AI Copilot
-          </Button>
+
+          <div className="mx-0.5 hidden h-4 w-px bg-[#EFEFEE] sm:block" />
+
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs md:inline-flex"
+            size="icon"
+            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] sm:inline-flex"
             onClick={() => setImportOpen(true)}
             title="Import PDF, DOCX, or LinkedIn resume"
+            aria-label="Import resume"
           >
-            <Upload className="mr-1 h-3.5 w-3.5" /> Import
+            <Upload strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs lg:inline-flex"
+            size="icon"
+            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] lg:inline-flex"
             onClick={openMasterModal}
-            title="Sync with Master Profile"
+            title="Master Profile Sync"
+            aria-label="Master Profile Sync"
           >
-            <UserCheck className="mr-1 h-3.5 w-3.5" /> Master
+            <UserCheck strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs lg:inline-flex"
+            size="icon"
+            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] lg:inline-flex"
             onClick={openHistoryModal}
+            title="Version History"
+            aria-label="Version History"
           >
-            <History className="mr-1 h-3.5 w-3.5" /> History
+            <History strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs xl:inline-flex"
+            size="icon"
+            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] xl:inline-flex"
             onClick={() => setTranslateOpen(true)}
+            title="Translate Resume"
+            aria-label="Translate Resume"
           >
-            <Languages className="mr-1 h-3.5 w-3.5" /> Translate
+            <Languages strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs xl:inline-flex"
+            size="icon"
+            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] xl:inline-flex"
             onClick={openShareModal}
             title="Share via live link"
+            aria-label="Share via live link"
           >
-            <Share2 className="mr-1 h-3.5 w-3.5" /> Share
+            <Share2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 rounded-full px-3.5 text-xs font-semibold"
-            onClick={() => setExportOpen(true)}
-          >
-            <Download className="mr-1.5 h-3.5 w-3.5" /> Download / Export
-          </Button>
-        </div>
-      </div>
 
-      {/* Mobile-only Edit / Preview Switcher */}
+          <button
+            type="button"
+            onClick={() => setAiDrawerOpen(true)}
+            title="Open Farnavi AI Copilot"
+            className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] bg-[#22704C] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#17432F]"
+          >
+            <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5" />
+            <span>AI Copilot</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-[#E7E7E6] bg-white px-3 text-[12px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F2F0]"
+          >
+            <Download strokeWidth={1.5} className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Download / Export</span>
+            <span className="sm:hidden">Export</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile-only Edit / Preview Switcher (Preserved for 390px Responsive Gate) */}
       <div className="flex items-center justify-center lg:hidden" data-testid="mobile-pane-switcher">
-        <div className="inline-flex w-full max-w-xs items-center rounded-full border border-border bg-muted p-1 text-xs">
+        <div className="v5-bar inline-flex w-full max-w-xs items-center p-1 text-xs">
           <button
             type="button"
             data-testid="mobile-pane-edit"
             onClick={() => setMobilePane("edit")}
             className={cn(
-              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all",
-              mobilePane === "edit" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 font-medium transition-colors",
+              mobilePane === "edit" ? "bg-[#0E100F] text-white" : "text-[#4A4F4C]"
             )}
           >
-            <FileText className="h-3.5 w-3.5" /> Editor
+            <FileText strokeWidth={1.5} className="h-3.5 w-3.5" /> Editor
           </button>
           <button
             type="button"
             data-testid="mobile-pane-preview"
             onClick={() => setMobilePane("preview")}
             className={cn(
-              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all",
-              mobilePane === "preview" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 font-medium transition-colors",
+              mobilePane === "preview" ? "bg-[#0E100F] text-white" : "text-[#4A4F4C]"
             )}
           >
-            <Eye className="h-3.5 w-3.5" /> Live Preview
+            <Eye strokeWidth={1.5} className="h-3.5 w-3.5" /> Live Preview
           </button>
         </div>
       </div>
 
-      {/* MAIN SPLIT-SCREEN STUDIO WORKSPACE */}
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className={cn("space-y-3.5 lg:col-span-6 xl:col-span-5", mobilePane === "preview" && "hidden lg:block")}>
-          {studioTab === "content" && (
-            <ContentEditorPanel
-              doc={doc}
-              activeSection={activeSection}
-              onSelectSection={setActiveSection}
-              onRequestUpgrade={() => router.push("/pricing")}
-            />
-          )}
-
-          {studioTab === "designer" && (
-            <DesignerPanel
-              doc={doc}
-              headerFooter={headerFooter}
-              customLabels={customLabels}
-              onHeaderFooterChange={setHeaderFooter}
-              onCustomLabelsChange={setCustomLabels}
-              onRequestUpgrade={() => router.push("/pricing")}
-            />
-          )}
-
-          {(studioTab === "analyzer" || studioTab === "tailor") && (
-            <AnalyzerTailorPanel
-              doc={doc}
-              mode={studioTab}
-              onRequestUpgrade={() => router.push("/pricing")}
-              onJumpToSection={(sec) => {
-                if (sec === "designer") {
-                  setStudioTab("designer");
-                  return;
-                }
-                setStudioTab("content");
-                setActiveSection(sec);
-              }}
-            />
-          )}
+      {/* MAIN 3-COLUMN STUDIO WORKSPACE (4 Separate Rounded Panels Total, gap 10px) */}
+      <div className="grid grid-cols-1 items-start gap-[10px] lg:grid-cols-[232px_minmax(0,1fr)_356px] xl:grid-cols-[246px_minmax(0,1fr)_380px]">
+        {/* PANEL 2: LEFT OUTLINE */}
+        <div className="hidden lg:sticky lg:top-[74px] lg:block lg:max-h-[calc(100vh-84px)] lg:overflow-y-auto scrollbar-thin">
+          <StudioOutline
+            doc={doc}
+            activeSection={activeSection}
+            onSelectSection={(sec) => {
+              if (studioTab !== "content") setStudioTab("content");
+              setActiveSection(sec);
+            }}
+            onAddNewSection={() => {
+              if (studioTab !== "content") setStudioTab("content");
+              setAddSectionSignal((n) => n + 1);
+            }}
+          />
         </div>
 
-        <div className={cn("min-w-0 max-w-full overflow-x-auto space-y-2.5 lg:sticky lg:top-28 lg:col-span-6 xl:col-span-7", mobilePane === "edit" && "hidden lg:block")}>
-          {/* Recruiter View vs What ATS Sees Toggle (Enhancv Pattern — 100% non-invasive to templates) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3 py-1.5 shadow-xs">
-            <div className="inline-flex items-center gap-1 rounded-full bg-muted p-0.5 text-xs">
+        {/* PANEL 3: CENTER SOFT CANVAS */}
+        <section
+          className={cn(
+            "v5-panel v5-canvas-bg relative flex min-w-0 flex-col overflow-hidden p-3 sm:p-4 lg:min-h-[calc(100vh-84px)]",
+            mobilePane === "edit" && "hidden lg:flex"
+          )}
+        >
+          {/* Floating Top Controls: What Recruiters See / What ATS Sees + Auto-Fit */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-0.5 rounded-[10px] border border-[#E7E7E6] bg-white/95 p-0.5 shadow-[0_2px_8px_-4px_rgba(14,16,15,0.1)]">
               <button
                 type="button"
                 onClick={() => setCanvasView("recruiter")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-all",
+                  "inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium transition-colors",
                   canvasView === "recruiter"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#0E100F] text-white"
+                    : "text-[#4A4F4C] hover:text-[#0E100F]"
                 )}
               >
-                <Eye className="h-3.5 w-3.5" /> What Recruiters See
+                <Eye strokeWidth={1.5} className="h-3.5 w-3.5" /> What Recruiters See
               </button>
               <button
                 type="button"
                 onClick={() => setCanvasView("ats")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-all",
+                  "inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium transition-colors",
                   canvasView === "ats"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#0E100F] text-white"
+                    : "text-[#4A4F4C] hover:text-[#0E100F]"
                 )}
               >
-                <Cpu className="h-3.5 w-3.5" /> What ATS Sees
+                <Cpu strokeWidth={1.5} className="h-3.5 w-3.5" /> What ATS Sees
               </button>
             </div>
-            <div className="flex items-center gap-2 text-[11px]">
-              <Button
+
+            <div className="flex items-center gap-1.5">
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 rounded-full px-2.5 text-[11px]"
                 disabled={autoFitBusy}
                 onClick={async () => {
                   setAutoFitBusy(true);
@@ -1569,42 +1687,230 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     setAutoFitBusy(false);
                   }
                 }}
+                className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#E7E7E6] bg-white/95 px-2.5 text-[11px] font-medium text-[#4A4F4C] transition-colors hover:bg-[#F1F2F0] hover:text-[#0E100F] disabled:opacity-60"
               >
                 {autoFitBusy ? (
-                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin" />
                 ) : (
-                  <Maximize2 className="mr-1 h-3 w-3" />
+                  <Maximize2 strokeWidth={1.5} className="h-3 w-3" />
                 )}
-                Auto-Fit
-              </Button>
+                <span>Auto-Fit</span>
+              </button>
               {liveAnalysis && (
-                <>
-                  <span className="hidden text-muted-foreground sm:inline">
-                    Score: <strong className="text-foreground">{liveAnalysis.overallScore}/100</strong>
-                  </span>
-                  <Badge variant="secondary" className="bg-[#e6f0e8] text-[10px] text-[#33613d]">
-                    ATS {liveAnalysis.atsView.parseRate}%
-                  </Badge>
-                </>
+                <span className="hidden rounded-[6px] bg-[#EDF4EF] px-2 py-1 text-[10.5px] font-medium text-[#22704C] sm:inline-flex">
+                  ATS {liveAnalysis.atsView.parseRate}%
+                </span>
               )}
             </div>
           </div>
 
-          {canvasView === "recruiter" ? (
-            <ResumeRender
-              doc={doc}
-              onPatch={handlePatchContent}
-              onSelectSection={(sec) => {
-                if (studioTab !== "content") setStudioTab("content");
-                setActiveSection(sec);
-              }}
-            />
-          ) : (
-            <AtsPlainView data={liveAnalysis?.atsView || null} />
+          {/* Page Meta Labels Above Resume Paper */}
+          {canvasView === "recruiter" && (
+            <div className="mx-auto mb-1.5 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#878C89]">
+              <span>PAGE 1 OF {totalPages}</span>
+              <span>{pageSizeLabel}</span>
+            </div>
           )}
-        </div>
-      </div>
 
+          {/* Resume Paper + Optional Source Chips during Tailor Diff Preview */}
+          <div className="relative flex-1">
+            {canvasView === "recruiter" ? (
+              <div className="relative">
+                <div className="fnv-v5-render-host min-w-0 max-w-full overflow-x-auto">
+                  <ResumeRender
+                    doc={previewDocForCanvas}
+                    activeTab={activeSheetTab}
+                    onPatch={tailorPreview ? undefined : handlePatchContent}
+                    onSelectSection={(sec) => {
+                      if (studioTab !== "content") setStudioTab("content");
+                      setActiveSection(sec);
+                    }}
+                  />
+                </div>
+
+                {/* Source-fact chips & inline word diff when Tailor After view is active */}
+                {tailorPreview && tailorViewMode === "after" && tailorPreview.proposals.length > 0 && (
+                  <div className="mx-auto mt-3 max-w-[760px] space-y-2 rounded-[14px] border border-[#C3D8CA] bg-white/95 p-3 shadow-[0_8px_24px_-12px_rgba(14,16,15,0.16)]">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#0E100F]">
+                      <span>Tailored changes preview (grounded in your resume)</span>
+                      <span className="text-[#22704C]">
+                        {tailorPreview.proposals.length} change{tailorPreview.proposals.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {tailorPreview.proposals.map((prop, idx) => {
+                        const sourceLabel =
+                          (prop as any).sourceItemId ||
+                          (prop.expId
+                            ? `${(doc.content.experience || []).find((e) => e.id === prop.expId)?.company || "Experience"} · bullet ${(prop.bulletIndex ?? 0) + 1}`
+                            : prop.target === "summary"
+                              ? "Summary · source"
+                              : `Resume · change ${idx + 1}`);
+                        return (
+                          <div
+                            key={prop.id}
+                            className="flex flex-col gap-1.5 rounded-[10px] border border-[#EFEFEE] bg-[#FAFBFA] px-3 py-2 text-[11.5px] leading-relaxed sm:flex-row sm:items-start sm:justify-between"
+                          >
+                            <div className="min-w-0 flex-1 text-[#0E100F]">
+                              {renderInlineWordDiff(prop.before, prop.after)}
+                            </div>
+                            <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-[6px] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#4A4F4C] ring-1 ring-[#E7E7E6]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#22704C]" />
+                              {sourceLabel}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <AtsPlainView data={liveAnalysis?.atsView || null} />
+            )}
+
+            {/* STEP 6: FLOATING BLACK TAILOR BEFORE / AFTER BAR */}
+            {tailorPreview && (
+              <div className="sticky bottom-3 z-20 mx-auto mt-3 flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-[12px] bg-[#0E100F] px-2.5 py-2 text-white shadow-[0_18px_40px_-14px_rgba(14,16,15,0.45)]">
+                <div className="inline-flex items-center rounded-[8px] bg-white/10 p-0.5 text-[11.5px]">
+                  <button
+                    type="button"
+                    onClick={() => setTailorViewMode("before")}
+                    className={cn(
+                      "rounded-[6px] px-2.5 py-1 font-medium transition-colors",
+                      tailorViewMode === "before"
+                        ? "bg-white text-[#0E100F]"
+                        : "text-white/75 hover:text-white"
+                    )}
+                  >
+                    Before
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTailorViewMode("after")}
+                    className={cn(
+                      "rounded-[6px] px-2.5 py-1 font-medium transition-colors",
+                      tailorViewMode === "after"
+                        ? "bg-white text-[#0E100F]"
+                        : "text-white/75 hover:text-white"
+                    )}
+                  >
+                    After
+                  </button>
+                </div>
+
+                <span className="px-1.5 text-[11.5px] text-white/85">
+                  <strong className="font-semibold text-white">
+                    {tailorPreview.proposals.length} {tailorPreview.proposals.length === 1 ? "change" : "changes"}
+                  </strong>{" "}
+                  · match {tailorPreview.beforeMatch} → {tailorPreview.afterMatch} · all from your resume
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleRejectAllTailorPreview}
+                    className="rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    Reject all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAcceptAndSaveTailoredCopy}
+                    className="rounded-[8px] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#0E100F] transition-colors hover:bg-[#EDF4EF]"
+                  >
+                    Accept &amp; save copy
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* PANEL 4: RIGHT INSPECTOR */}
+        <section
+          className={cn(
+            "v5-panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[74px] lg:max-h-[calc(100vh-84px)]",
+            mobilePane === "preview" && "hidden lg:flex"
+          )}
+        >
+          {/* Inspector Text-Only Underline Tabs */}
+          <div className="grid shrink-0 grid-cols-4 border-b border-[#EFEFEE] px-2 pt-1.5">
+            {[
+              { id: "content" as const, label: "Content Editor" },
+              { id: "designer" as const, label: "Designer & Layout" },
+              { id: "analyzer" as const, label: "Analyzer & Fix" },
+              { id: "tailor" as const, label: "Job Matcher" },
+            ].map((tab) => {
+              const active = studioTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStudioTab(tab.id)}
+                  className={cn(
+                    "relative pb-2.5 pt-1.5 text-center text-[11.5px] leading-tight transition-colors",
+                    active
+                      ? "font-semibold text-[#0E100F]"
+                      : "font-medium text-[#878C89] hover:text-[#4A4F4C]"
+                  )}
+                >
+                  <span className="block px-1">{tab.label}</span>
+                  {active && (
+                    <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0E100F]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Inspector Scrollable Body */}
+          <div className="flex-1 overflow-y-auto p-3.5 scrollbar-thin">
+            {studioTab === "content" && (
+              <ContentEditorPanel
+                doc={doc}
+                activeSection={activeSection}
+                onSelectSection={setActiveSection}
+                onRequestUpgrade={() => router.push("/pricing")}
+                hideOverviewCard
+                addSectionSignal={addSectionSignal}
+              />
+            )}
+
+            {studioTab === "designer" && (
+              <DesignerPanel
+                doc={doc}
+                headerFooter={headerFooter}
+                customLabels={customLabels}
+                onHeaderFooterChange={setHeaderFooter}
+                onCustomLabelsChange={setCustomLabels}
+                onRequestUpgrade={() => router.push("/pricing")}
+              />
+            )}
+
+            {(studioTab === "analyzer" || studioTab === "tailor") && (
+              <AnalyzerTailorPanel
+                doc={doc}
+                mode={studioTab}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onTailorPreviewChange={(preview) => {
+                  setTailorPreview(preview);
+                  if (preview) setTailorViewMode("after");
+                }}
+                externalTailorResetSignal={tailorResetSignal}
+                onJumpToSection={(sec) => {
+                  if (sec === "designer") {
+                    setStudioTab("designer");
+                    return;
+                  }
+                  setStudioTab("content");
+                  setActiveSection(sec);
+                }}
+              />
+            )}
+          </div>
+        </section>
+      </div>
       {/* EXPORT MODAL */}
       <ResponsiveModal
         open={exportOpen}
@@ -1634,7 +1940,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             )}
 
             {!isProTier && proSeriesIds.includes(sId) && (
-              <div className="rounded-xl border border-[#f7d2bc] bg-[#fdf1e8] px-3 py-2 text-[11px] leading-relaxed text-[#7a4a37]">
+              <div className="rounded-xl border border-[#E7E7E6] bg-[#F7F8F6] px-3 py-2 text-[11px] leading-relaxed text-[#4A4F4C]">
                 <strong>Pro Preview active:</strong> Series {sId} is open to edit &amp; preview. Upgrade to export this series, or switch to Free Series 11, 12, or 14 for an instant watermark-free PDF.
               </div>
             )}

@@ -23,8 +23,8 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: strin
 export function GradientPanel({ className, children, calm = false }: { className?: string; children: React.ReactNode; calm?: boolean }) {
   return (
     <div className={cn("relative overflow-hidden rounded-2xl bg-cream", className)}>
-      <div className="absolute -left-[15%] -top-[25%] h-[75%] w-[60%] rounded-full bg-peach-soft blur-3xl animate-blob-a" />
-      <div className="absolute -right-[10%] top-[5%] h-[70%] w-[55%] rounded-full bg-peach blur-3xl opacity-80 animate-blob-b" />
+      <div className="absolute -left-[15%] -top-[25%] h-[75%] w-[60%] rounded-full bg-[#EDF4EF] blur-3xl animate-blob-a" />
+      <div className="absolute -right-[10%] top-[5%] h-[70%] w-[55%] rounded-full bg-[#E7E7E6] blur-3xl opacity-80 animate-blob-b" />
       <div className="absolute -bottom-[30%] left-[10%] h-[80%] w-[60%] rounded-full bg-sage-soft blur-3xl animate-blob-c" />
       <div className="absolute -bottom-[20%] -right-[15%] h-[70%] w-[55%] rounded-full bg-sage blur-3xl opacity-70 animate-blob-a" />
       {!calm && <div className="noise absolute inset-0" />}
@@ -35,15 +35,15 @@ export function GradientPanel({ className, children, calm = false }: { className
 
 export function ScoreRing({ value, size = 96, label }: { value: number; size?: number; label?: string }) {
   const r = (size - 10) / 2, c = 2 * Math.PI * r;
-  const color = value >= 75 ? "#4e8a5a" : value >= 50 ? "#b98a4e" : "#c05b49";
+  const color = value >= 70 ? "#22704C" : "#A34E62";
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eaf0ea" strokeWidth="8" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#E7E7E6" strokeWidth="8" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
       </svg>
       <div className="absolute text-center">
-        <div className="text-xl font-semibold">{value}</div>
+        <div className="v5-num text-xl font-normal text-[#0E100F]">{value}</div>
         {label && <div className="text-[10px] text-muted-foreground">{label}</div>}
       </div>
     </div>

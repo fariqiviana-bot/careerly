@@ -31,20 +31,20 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { FarnaviLogo } from "@/components/farnavi-logo";
+import { FarnaviMonogram } from "@/components/farnavi-logo";
+import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import {
-  LayoutDashboard,
+  Home,
   Files,
   LayoutTemplate,
   ScanSearch,
   Search,
   SquareKanban,
-  Zap,
+  Send,
   MessagesSquare,
   Sparkles,
-  Map,
   Linkedin,
-  Briefcase,
+  CircleDollarSign,
   LifeBuoy,
   Settings,
   Bell,
@@ -54,43 +54,47 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Command,
-  Home,
   Plus,
+  type LucideIcon,
 } from "lucide-react";
 
-const NAV = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  countKey?: "docs" | "tracker";
+};
+
+const NAV: { group: string; items: NavItem[] }[] = [
   {
-    group: "Workspace",
+    group: "Main",
     items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/documents", label: "Documents", icon: Files },
+      { href: "/dashboard", label: "Dashboard", icon: Home },
+      { href: "/documents", label: "Documents", icon: Files, countKey: "docs" },
       { href: "/templates", label: "Templates", icon: LayoutTemplate },
       { href: "/checker", label: "ATS Checker", icon: ScanSearch },
     ],
   },
   {
-    group: "Job Search",
+    group: "Jobs",
     items: [
       { href: "/jobs", label: "Find Jobs", icon: Search },
-      { href: "/tracker", label: "Job Tracker", icon: SquareKanban },
-      { href: "/auto-apply", label: "Auto Apply", icon: Zap },
+      { href: "/tracker", label: "Job Tracker", icon: SquareKanban, countKey: "tracker" },
+      { href: "/auto-apply", label: "Apply Assistant", icon: Send },
       { href: "/interviews", label: "Interviews", icon: MessagesSquare },
     ],
   },
   {
-    group: "AI Studio",
+    group: "AI",
     items: [
-      { href: "/ai", label: "Sage AI", icon: Sparkles },
-      { href: "/ai/career-map", label: "Career Map", icon: Map },
+      { href: "/ai", label: "Sage", icon: Sparkles },
       { href: "/ai/linkedin", label: "LinkedIn Coach", icon: Linkedin },
+      { href: "/tools", label: "Salary Insights", icon: CircleDollarSign },
     ],
   },
   {
-    group: "Resources",
-    items: [
-      { href: "/tools", label: "Career Tools", icon: Briefcase },
-      { href: "/help", label: "Help Center", icon: LifeBuoy },
-    ],
+    group: "Support",
+    items: [{ href: "/help", label: "Help Center", icon: LifeBuoy }],
   },
 ];
 
@@ -102,12 +106,12 @@ const TITLES: Record<string, string> = {
   "/checker": "ATS Checker",
   "/jobs": "Find Jobs",
   "/tracker": "Job Tracker",
-  "/auto-apply": "Auto Apply",
+  "/auto-apply": "Apply Assistant",
   "/interviews": "Interviews",
-  "/ai": "Sage AI",
+  "/ai": "Sage",
   "/ai/career-map": "Career Map",
   "/ai/linkedin": "LinkedIn Coach",
-  "/tools": "Career Tools",
+  "/tools": "Salary Insights",
   "/pricing": "Plans & Pricing",
   "/settings": "Settings",
   "/help": "Help Center",
@@ -121,46 +125,75 @@ function getInitials(name?: string | null): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function SidebarBrand({ collapsed }: { collapsed?: boolean }) {
+  return (
+    <Link
+      href="/dashboard"
+      className="inline-flex items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22704C]"
+    >
+      <FarnaviMonogram className="h-6 w-6 shrink-0" />
+      {!collapsed && (
+        <span className="text-[12.5px] font-semibold tracking-[0.2em] text-[#0E100F]">
+          FARNAVI
+        </span>
+      )}
+    </Link>
+  );
+}
+
 function NavLinks({
   collapsed,
+  counts,
   onNavigate,
 }: {
   collapsed?: boolean;
+  counts: { docs: number; tracker: number };
   onNavigate?: () => void;
 }) {
   const path = usePathname();
   return (
     <nav
       aria-label="Workspace navigation"
-      className="flex-1 space-y-5 overflow-y-auto px-3 py-1 scrollbar-thin"
+      className="flex-1 space-y-4 overflow-y-auto px-2.5 py-2 scrollbar-thin"
     >
       {NAV.map((g) => (
         <div key={g.group}>
           {!collapsed && (
-            <div className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#7C887F]">
+            <div className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-[#878C89]">
               {g.group}
             </div>
           )}
           <div className="space-y-0.5">
             {g.items.map((it) => {
               const active = path === it.href;
+              const badgeCount = it.countKey ? counts[it.countKey] : 0;
               const link = (
                 <Link
                   href={it.href}
                   onClick={onNavigate}
                   data-active={active ? "true" : "false"}
                   className={cn(
-                    "fnv-ws-nav-item flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px]",
+                    "v5-nav-item flex items-center gap-2.5 px-2.5 py-[7px] text-[13px]",
                     collapsed && "justify-center px-0"
                   )}
                 >
                   <it.icon
+                    strokeWidth={1.5}
                     className={cn(
-                      "h-[17px] w-[17px] shrink-0 transition-colors",
-                      active ? "text-[#2E4636]" : "text-[#6A786D]"
+                      "h-4 w-4 shrink-0 transition-colors",
+                      active ? "text-[#22704C]" : "text-[#7D827F]"
                     )}
                   />
-                  {!collapsed && <span className="truncate">{it.label}</span>}
+                  {!collapsed && (
+                    <>
+                      <span className="truncate">{it.label}</span>
+                      {badgeCount > 0 && (
+                        <span className="ml-auto text-[11px] font-normal tabular-nums text-[#878C89]">
+                          {badgeCount}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </Link>
               );
               return collapsed ? (
@@ -179,57 +212,215 @@ function NavLinks({
   );
 }
 
-function UserBlock({ collapsed }: { collapsed?: boolean }) {
-  const { user } = useStore();
-  const initials = useMemo(() => getInitials(user.name), [user.name]);
-  return (
-    <div className={cn("px-3 pb-3 pt-2", collapsed && "flex justify-center px-2")}>
-      <div
-        className={cn(
-          "flex items-center gap-2.5 rounded-2xl border border-white/85 bg-white/60 p-2 shadow-[0_2px_10px_-6px_rgba(29,42,34,0.16)]",
-          collapsed && "h-10 w-10 justify-center p-0"
-        )}
-      >
-        <Avatar className="h-8 w-8 shrink-0 border border-[#E2DACB]">
-          <AvatarFallback className="bg-[#F6DFCF] text-[11.5px] font-semibold text-[#5E3A2A]">
-            {initials}
-          </AvatarFallback>
-        </Avatar>
-        {!collapsed && (
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px] font-semibold leading-tight text-[#1D2A22]">
-              {user.name || "Farnavi Member"}
-            </div>
-            <div className="mt-0.5 truncate text-[11px] text-[#7A847C]">
-              {user.target || "Set your target role"}
-            </div>
-          </div>
-        )}
+function SidebarUpgradeCard({ collapsed }: { collapsed?: boolean }) {
+  if (collapsed) {
+    return (
+      <div className="flex justify-center px-2 pb-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 rounded-[9px] text-[#22704C] hover:bg-[#F1F2F0]"
+            >
+              <Link href="/pricing" aria-label="Go Pro — See plans">
+                <Crown strokeWidth={1.5} className="h-4 w-4" />
+              </Link>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Go Pro · See plans</TooltipContent>
+        </Tooltip>
       </div>
+    );
+  }
+
+  return (
+    <div className="px-2.5 pb-2 pt-1">
+      <Link
+        href="/pricing"
+        className="flex items-center gap-2.5 rounded-[12px] border border-[#EFEFEE] bg-[#F7F8F6] px-2.5 py-2.5 transition-colors hover:bg-[#F1F2F0]"
+      >
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-white shadow-[0_0_0_1px_rgba(16,24,20,0.05)] text-[#22704C]">
+          <Crown strokeWidth={1.5} className="h-[15px] w-[15px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-semibold leading-tight text-[#0E100F]">
+            Go Pro
+          </div>
+          <div className="mt-0.5 truncate text-[11px] leading-tight text-[#878C89]">
+            8 templates, Word
+          </div>
+        </div>
+        <span className="shrink-0 text-[11.5px] font-medium text-[#0E100F]">
+          See plans
+        </span>
+      </Link>
     </div>
   );
 }
 
-function UpgradeCard() {
+function SidebarUserRow({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
+  const router = useRouter();
+  const { user, authenticated, signOut } = useStore();
+  const initials = useMemo(() => getInitials(user.name), [user.name]);
+
+  if (collapsed) {
+    return (
+      <div className="flex justify-center border-t border-[#EFEFEE] px-2 py-2.5">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Account menu"
+              className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22704C]"
+            >
+              <Avatar className="h-8 w-8 border border-[#E7E7E6]">
+                <AvatarFallback className="bg-[#EFEFEE] text-[11px] font-semibold text-[#0E100F]">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            side="right"
+            className="w-56 rounded-[14px] border-[#E7E7E6] bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(14,16,15,0.2)]"
+          >
+            <DropdownMenuLabel className="px-2.5 py-2">
+              <div className="truncate text-[13px] font-semibold text-[#0E100F]">
+                {user.name || "Farnavi Member"}
+              </div>
+              <div className="truncate text-[11.5px] font-normal text-[#878C89]">
+                {user.email}
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator className="bg-[#EFEFEE]" />
+            <DropdownMenuItem
+              className="rounded-[8px] px-2.5 py-1.5 text-[13px]"
+              onClick={() => {
+                onNavigate?.();
+                router.push("/settings");
+              }}
+            >
+              Profile &amp; Settings
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="rounded-[8px] px-2.5 py-1.5 text-[13px]"
+              onClick={() => {
+                onNavigate?.();
+                router.push("/pricing");
+              }}
+            >
+              <span>Plans</span>
+              <Badge
+                variant="secondary"
+                className="ml-auto rounded-[6px] bg-[#EDF4EF] text-[10.5px] font-medium text-[#22704C]"
+              >
+                {user.plan}
+              </Badge>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className="bg-[#EFEFEE]" />
+            <DropdownMenuItem
+              className="rounded-[8px] px-2.5 py-1.5 text-[13px] text-[#A34E62] focus:text-[#A34E62]"
+              onClick={() => (authenticated ? signOut() : router.push("/login"))}
+            >
+              <LogOut strokeWidth={1.5} className="mr-2 h-4 w-4" />
+              Log out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  }
+
   return (
-    <div className="px-3 pb-3 pt-2">
-      <div className="fnv-ws-upgrade rounded-2xl p-3.5">
-        <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1D2A22]">
-          <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#2E4636]/10 text-[#2E4636]">
-            <Crown className="h-3.5 w-3.5" />
-          </span>
-          <span>Upgrade to Pro</span>
-        </div>
-        <p className="mt-1.5 text-[11.5px] leading-[1.45] text-[#4A5A4F]">
-          Unlimited resumes, all 8 locked series, AI tailoring &amp; clean DOCX/PDF export.
-        </p>
-        <Button
-          asChild
-          size="sm"
-          className="mt-3 h-8 w-full rounded-full bg-[#2E4636] text-[12px] font-semibold text-white hover:bg-[#22352A]"
+    <div className="border-t border-[#EFEFEE] px-2.5 py-2.5">
+      <div className="flex items-center gap-2.5 rounded-[10px] px-1.5 py-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none"
+            >
+              <Avatar className="h-8 w-8 shrink-0 border border-[#E7E7E6]">
+                <AvatarFallback className="bg-[#EFEFEE] text-[11px] font-semibold text-[#0E100F]">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[12.5px] font-semibold leading-tight text-[#0E100F]">
+                  {user.name || "Farnavi Member"}
+                </div>
+                <div className="mt-0.5 truncate text-[11px] leading-tight text-[#878C89]">
+                  {user.target || "Set target role"}
+                </div>
+              </div>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            side="top"
+            className="w-56 rounded-[14px] border-[#E7E7E6] bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(14,16,15,0.2)]"
+          >
+            <DropdownMenuLabel className="px-2.5 py-2">
+              <div className="truncate text-[13px] font-semibold text-[#0E100F]">
+                {user.name || "Farnavi Member"}
+              </div>
+              <div className="truncate text-[11.5px] font-normal text-[#878C89]">
+                {user.email}
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator className="bg-[#EFEFEE]" />
+            <DropdownMenuItem
+              className="rounded-[8px] px-2.5 py-1.5 text-[13px]"
+              onClick={() => {
+                onNavigate?.();
+                router.push("/settings");
+              }}
+            >
+              Profile &amp; Settings
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="rounded-[8px] px-2.5 py-1.5 text-[13px]"
+              onClick={() => {
+                onNavigate?.();
+                router.push("/pricing");
+              }}
+            >
+              <span>Plans</span>
+              <Badge
+                variant="secondary"
+                className="ml-auto rounded-[6px] bg-[#EDF4EF] text-[10.5px] font-medium text-[#22704C]"
+              >
+                {user.plan}
+              </Badge>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className="bg-[#EFEFEE]" />
+            <DropdownMenuItem
+              className="rounded-[8px] px-2.5 py-1.5 text-[13px] text-[#A34E62] focus:text-[#A34E62]"
+              onClick={() => (authenticated ? signOut() : router.push("/login"))}
+            >
+              <LogOut strokeWidth={1.5} className="mr-2 h-4 w-4" />
+              Log out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Link
+          href="/settings"
+          onClick={onNavigate}
+          aria-label="Settings"
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] text-[#7D827F] transition-colors hover:bg-[#F1F2F0] hover:text-[#0E100F]"
         >
-          <Link href="/pricing">See plans</Link>
-        </Button>
+          <Settings strokeWidth={1.5} className="h-[15px] w-[15px]" />
+        </Link>
       </div>
     </div>
   );
@@ -238,12 +429,12 @@ function UpgradeCard() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { user, docs, authenticated, signOut } = useStore();
+  const { docs, tracker } = useStore();
   const isEditorRoute = path.startsWith("/editor");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [cmd, setCmd] = useState(false);
-  const initials = useMemo(() => getInitials(user.name), [user.name]);
+  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
@@ -257,38 +448,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const title = TITLES[path] ?? (isEditorRoute ? "Resume Studio" : "Farnavi");
+  const counts = useMemo(
+    () => ({ docs: docs.length, tracker: tracker.length }),
+    [docs.length, tracker.length]
+  );
+
+  if (isEditorRoute) {
+    return (
+      <TooltipProvider delayDuration={200}>
+        <div className="min-h-screen bg-[#F2F3F1] p-[10px] overflow-x-clip">
+          {children}
+        </div>
+      </TooltipProvider>
+    );
+  }
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="fnv-ds fnv-ws-shell flex min-h-screen overflow-x-clip">
-        {/* Desktop Craft-style Warm Linen Sidebar */}
+      <div className="flex min-h-screen gap-[10px] bg-[#F2F3F1] p-[10px] pb-[72px] overflow-x-clip md:pb-[10px]">
+        {/* Desktop White Rounded Sidebar Panel */}
         <aside
           className={cn(
-            "fnv-ws-sidebar sticky top-0 hidden h-screen shrink-0 flex-col transition-[width] duration-200 ease-out md:flex",
-            collapsed ? "w-[72px]" : "w-[254px]"
+            "v5-panel sticky top-[10px] hidden h-[calc(100vh-20px)] shrink-0 flex-col transition-[width] duration-200 ease-out md:flex",
+            collapsed ? "w-[66px]" : "w-[228px]"
           )}
         >
           <div
             className={cn(
-              "flex h-14 items-center px-4",
+              "flex h-[54px] shrink-0 items-center px-4",
               collapsed ? "justify-center px-2" : "justify-between"
             )}
           >
-            <Link
-              href="/dashboard"
-              className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#56705A] rounded-lg"
-            >
-              <FarnaviLogo collapsed={collapsed} size="md" />
-            </Link>
+            <SidebarBrand collapsed={collapsed} />
             {!collapsed && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 rounded-full text-[#56705A] hover:bg-white/70 hover:text-[#1D2A22]"
+                className="h-7 w-7 rounded-[8px] text-[#878C89] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
                 onClick={() => setCollapsed(true)}
                 aria-label="Collapse sidebar"
               >
-                <PanelLeftClose className="h-4 w-4" />
+                <PanelLeftClose strokeWidth={1.5} className="h-[15px] w-[15px]" />
               </Button>
             )}
           </div>
@@ -298,114 +498,73 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 rounded-full text-[#56705A] hover:bg-white/70 hover:text-[#1D2A22]"
+                className="h-7 w-7 rounded-[8px] text-[#878C89] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
                 onClick={() => setCollapsed(false)}
                 aria-label="Expand sidebar"
               >
-                <PanelLeftOpen className="h-4 w-4" />
+                <PanelLeftOpen strokeWidth={1.5} className="h-[15px] w-[15px]" />
               </Button>
             </div>
           )}
 
-          <UserBlock collapsed={collapsed} />
-          <NavLinks collapsed={collapsed} />
-
-          {!collapsed ? (
-            <UpgradeCard />
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="icon"
-                  className="mx-auto mb-2 rounded-full text-[#2E4636] hover:bg-white/70"
-                >
-                  <Link href="/pricing" aria-label="Upgrade to Pro">
-                    <Crown className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right">Upgrade to Pro</TooltipContent>
-            </Tooltip>
-          )}
-
-          <div
-            className={cn(
-              "border-t border-[#2E4636]/[0.07] p-3",
-              collapsed && "flex justify-center"
-            )}
-          >
-            <Link
-              href="/settings"
-              data-active={path === "/settings" ? "true" : "false"}
-              className={cn(
-                "fnv-ws-nav-item flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px]",
-                collapsed && "h-9 w-9 justify-center px-0"
-              )}
-            >
-              <Settings className="h-[17px] w-[17px] shrink-0 text-[#6A786D]" />
-              {!collapsed && <span>Settings</span>}
-            </Link>
-          </div>
+          <NavLinks collapsed={collapsed} counts={counts} />
+          <SidebarUpgradeCard collapsed={collapsed} />
+          <SidebarUserRow collapsed={collapsed} />
         </aside>
 
-        {/* Elevated Craft-style Paper Canvas */}
-        <div className="fnv-ws-canvas fnv-ws-canvas-frame flex min-w-0 flex-1 flex-col">
-          {/* Frosted Translucent Topbar */}
-          <header className="fnv-ws-topbar sticky top-0 z-40 flex h-14 items-center gap-2 px-3.5 sm:px-6">
+        {/* Main Column — Transparent Background, Stack of Separate White Panels */}
+        <div className="flex min-w-0 flex-1 flex-col gap-[10px]">
+          {/* Standalone Top Bar Panel (54px, radius 16px) */}
+          <header className="v5-bar sticky top-[10px] z-40 flex h-[54px] shrink-0 items-center gap-2 px-3 sm:px-4">
             <Sheet open={mobileNav} onOpenChange={setMobileNav}>
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label="Open workspace menu"
-                  className="h-9 w-9 rounded-full text-[#1D2A22] hover:bg-[#F2ECE1] md:hidden"
+                  className="h-8 w-8 rounded-[8px] text-[#0E100F] hover:bg-[#F1F2F0] md:hidden"
                 >
-                  <Menu className="h-5 w-5" />
+                  <Menu strokeWidth={1.5} className="h-[17px] w-[17px]" />
                 </Button>
               </SheetTrigger>
               <SheetContent
                 side="left"
-                className="fnv-ds w-[288px] border-r border-[#E6DFD2] bg-[#F5F1E8] p-0"
+                className="fnv-ds app-v5 flex w-[272px] flex-col border-r border-[#E7E7E6] bg-white p-0"
               >
-                <SheetTitle className="px-4 pt-4">
-                  <FarnaviLogo size="md" />
+                <SheetTitle className="flex h-[54px] items-center px-4">
+                  <SidebarBrand />
                 </SheetTitle>
-                <UserBlock />
-                <div className="flex h-[calc(100%-132px)] flex-col">
-                  <NavLinks onNavigate={() => setMobileNav(false)} />
-                  <UpgradeCard />
-                </div>
+                <NavLinks counts={counts} onNavigate={() => setMobileNav(false)} />
+                <SidebarUpgradeCard />
+                <SidebarUserRow onNavigate={() => setMobileNav(false)} />
               </SheetContent>
             </Sheet>
 
-            <div className="fnv-serif truncate text-[20px] font-normal tracking-[-0.02em] text-[#1D2A22] sm:text-[23px]">
+            <div className="truncate text-[14.5px] font-semibold tracking-[-0.01em] text-[#0E100F]">
               {title}
             </div>
 
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="hidden h-9 gap-2 rounded-full border-[#E6DFD2] bg-[#F6F2EA]/85 px-3.5 text-[13px] font-normal text-[#5A675E] shadow-none hover:bg-[#EFE9DD] hover:text-[#1D2A22] md:inline-flex"
+              <button
+                type="button"
                 onClick={() => setCmd(true)}
+                className="hidden h-9 w-[204px] items-center gap-2 rounded-[9px] border border-[#E7E7E6] bg-[#F7F8F6] px-2.5 text-[13px] text-[#878C89] transition-colors hover:bg-[#F1F2F0] hover:text-[#4A4F4C] md:inline-flex"
               >
-                <Search className="h-3.5 w-3.5" />
-                <span>Quick search…</span>
-                <kbd className="ml-1 inline-flex items-center gap-0.5 rounded-md border border-[#E2DACB] bg-white/90 px-1.5 py-0.5 text-[10px] font-medium text-[#6C776F]">
-                  <Command className="h-2.5 w-2.5" />K
+                <Search strokeWidth={1.5} className="h-[15px] w-[15px] shrink-0 text-[#878C89]" />
+                <span className="truncate">Search</span>
+                <kbd className="ml-auto inline-flex items-center gap-0.5 rounded-[5px] border border-[#E7E7E6] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#878C89]">
+                  <Command strokeWidth={1.5} className="h-2.5 w-2.5" />K
                 </kbd>
-              </Button>
+              </button>
 
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label="Quick search"
-                className="h-9 w-9 rounded-full text-[#4A5A4F] hover:bg-[#F2ECE1] md:hidden"
+                className="h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] md:hidden"
                 onClick={() => setCmd(true)}
               >
-                <Search className="h-[18px] w-[18px]" />
+                <Search strokeWidth={1.5} className="h-4 w-4" />
               </Button>
 
               <DropdownMenu>
@@ -414,127 +573,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     variant="ghost"
                     size="icon"
                     aria-label="Notifications"
-                    className="relative h-9 w-9 rounded-full text-[#4A5A4F] hover:bg-[#F2ECE1]"
+                    className="relative h-9 w-9 rounded-[9px] text-[#4A4F4C] hover:bg-[#F1F2F0]"
                   >
-                    <Bell className="h-[18px] w-[18px]" />
-                    <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#E39A7B] ring-2 ring-[#FFFDF8]" />
+                    <Bell strokeWidth={1.5} className="h-4 w-4" />
+                    <span className="absolute right-2 top-2 h-[7px] w-[7px] rounded-full bg-[#22704C] ring-2 ring-white" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="end"
-                  className="w-80 rounded-2xl border-[#E6DFD2] bg-[#FFFDF8] p-1.5 shadow-[0_20px_48px_-20px_rgba(29,42,34,0.28)]"
+                  className="w-72 rounded-[14px] border-[#E7E7E6] bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(14,16,15,0.2)]"
                 >
-                  <DropdownMenuLabel className="px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#7A847C]">
+                  <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#878C89]">
                     Notifications
                   </DropdownMenuLabel>
-                  <DropdownMenuSeparator className="bg-[#EFE8DB]" />
-                  <DropdownMenuItem className="flex flex-col items-start gap-0.5 rounded-xl px-2.5 py-2">
-                    <span className="text-sm font-medium text-[#1D2A22]">
-                      3 new jobs match “Product Designer”
-                    </span>
-                    <span className="text-xs text-[#7A847C]">Job alert · 2h ago</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="flex flex-col items-start gap-0.5 rounded-xl px-2.5 py-2">
-                    <span className="text-sm font-medium text-[#1D2A22]">
-                      Interview with Nova Labs tomorrow
-                    </span>
-                    <span className="text-xs text-[#7A847C]">Reminder · 5h ago</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="flex flex-col items-start gap-0.5 rounded-xl px-2.5 py-2">
-                    <span className="text-sm font-medium text-[#1D2A22]">
-                      Your weekly career digest is ready
-                    </span>
-                    <span className="text-xs text-[#7A847C]">Digest · 1d ago</span>
-                  </DropdownMenuItem>
+                  <DropdownMenuSeparator className="bg-[#EFEFEE]" />
+                  <div className="px-2.5 py-4 text-center text-[12.5px] text-[#878C89]">
+                    You&apos;re all caught up.
+                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <Button
-                asChild
-                size="sm"
-                className="hidden h-9 rounded-full bg-[#2E4636] px-4 text-[13px] font-semibold text-white hover:bg-[#22352A] md:inline-flex"
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="v5-btn-forest inline-flex h-9 shrink-0 items-center gap-1.5 px-3 text-[12.5px] font-medium sm:px-3.5 sm:text-[13px]"
               >
-                <Link href="/pricing">
-                  <Crown className="mr-1.5 h-3.5 w-3.5" />
-                  Upgrade
-                </Link>
-              </Button>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-9 w-9 rounded-full hover:bg-[#F2ECE1]"
-                    aria-label="Account menu"
-                  >
-                    <Avatar className="h-8 w-8 border border-[#E2DACB]">
-                      <AvatarFallback className="bg-[#F6DFCF] text-[11.5px] font-semibold text-[#5E3A2A]">
-                        {initials}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="w-56 rounded-2xl border-[#E6DFD2] bg-[#FFFDF8] p-1.5 shadow-[0_20px_48px_-20px_rgba(29,42,34,0.28)]"
-                >
-                  <DropdownMenuLabel className="px-2.5 py-2">
-                    <div className="truncate text-sm font-semibold text-[#1D2A22]">
-                      {user.name}
-                    </div>
-                    <div className="truncate text-xs font-normal text-[#7A847C]">
-                      {user.email}
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator className="bg-[#EFE8DB]" />
-                  <DropdownMenuItem
-                    className="rounded-xl px-2.5 py-2"
-                    onClick={() => router.push("/settings")}
-                  >
-                    Profile &amp; Settings
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="rounded-xl px-2.5 py-2"
-                    onClick={() => router.push("/pricing")}
-                  >
-                    <span>Plans</span>
-                    <Badge
-                      variant="secondary"
-                      className="ml-auto rounded-full bg-[#E8EFE4] text-[11px] text-[#2E4636]"
-                    >
-                      {user.plan}
-                    </Badge>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator className="bg-[#EFE8DB]" />
-                  <DropdownMenuItem
-                    className="rounded-xl px-2.5 py-2 text-[#A9573F] focus:text-[#A9573F]"
-                    onClick={() => (authenticated ? signOut() : router.push("/login"))}
-                  >
-                    <LogOut className="mr-2 h-4 w-4" />
-                    Log out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                <Plus strokeWidth={1.75} className="h-[15px] w-[15px]" />
+                <span className="hidden sm:inline">New document</span>
+                <span className="sm:hidden">New</span>
+              </button>
             </div>
           </header>
 
           <main
             className={cn(
-              "mx-auto w-full min-w-0 flex-1",
-              isEditorRoute
-                ? "max-w-[1600px] px-3 pb-20 pt-4 md:px-6 md:pb-8"
-                : "max-w-[1200px] px-4 pb-24 pt-6 md:px-8 md:pb-10"
+              "w-full min-w-0 flex-1",
+              isEditorRoute ? "" : "mx-auto max-w-[1360px]"
             )}
           >
             {children}
           </main>
         </div>
 
-        {/* Mobile Frosted Glass Bottom Navigation */}
+        {/* Mobile Bottom Navigation */}
         <nav
           aria-label="Mobile workspace navigation"
-          className="fnv-ws-mobile-bar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 px-1.5 py-1.5 md:hidden"
+          className="v5-mobile-bar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 px-1.5 py-1.5 md:hidden"
         >
           {[
             { href: "/dashboard", label: "Home", icon: Home },
@@ -548,11 +632,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={it.href}
                 href={it.href}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition-colors",
-                  active ? "bg-[#E8EFE4] text-[#2E4636] font-semibold" : "text-[#6D7970]"
+                  "flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1.5 text-[10px] font-medium transition-colors",
+                  active ? "bg-[#EDF4EF] font-semibold text-[#22704C]" : "text-[#7D827F]"
                 )}
               >
-                <it.icon className="h-[18px] w-[18px]" />
+                <it.icon strokeWidth={1.5} className="h-[17px] w-[17px]" />
                 <span>{it.label}</span>
               </Link>
             );
@@ -560,12 +644,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileNav(true)}
-            className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-[#6D7970]"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1.5 text-[10px] font-medium text-[#7D827F]"
           >
-            <Plus className="h-[18px] w-[18px]" />
+            <Menu strokeWidth={1.5} className="h-[17px] w-[17px]" />
             <span>More</span>
           </button>
         </nav>
+
+        {/* Global New Document Modal */}
+        <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
 
         {/* Command Palette (Cmd/Ctrl + K) */}
         <CommandDialog open={cmd} onOpenChange={setCmd}>
@@ -581,7 +668,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setCmd(false);
                   }}
                 >
-                  <it.icon className="mr-2 h-4 w-4 text-[#56705A]" />
+                  <it.icon strokeWidth={1.5} className="mr-2 h-4 w-4 text-[#22704C]" />
                   {it.label}
                 </CommandItem>
               ))}
@@ -595,7 +682,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setCmd(false);
                   }}
                 >
-                  <Files className="mr-2 h-4 w-4 text-[#56705A]" />
+                  <Files strokeWidth={1.5} className="mr-2 h-4 w-4 text-[#22704C]" />
                   {d.title}
                 </CommandItem>
               ))}

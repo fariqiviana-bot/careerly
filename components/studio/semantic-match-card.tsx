@@ -96,7 +96,7 @@ export function SemanticMatchCard({
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+    <div className="rounded-[14px] border border-[#EFEFEE] bg-[#FAFBFA] p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-foreground">
@@ -137,7 +137,7 @@ export function SemanticMatchCard({
         <div className="space-y-3 pt-1 border-t border-border">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-muted-foreground">Semantic Alignment Score</span>
-            <span className="rounded-full bg-[#e0e8da] px-2.5 py-0.5 font-bold text-[#2e4636]">
+            <span className="rounded-full bg-[#EDF4EF] px-2.5 py-0.5 font-semibold text-[#22704C]">
               {result.matchScore}%
             </span>
           </div>
@@ -145,7 +145,7 @@ export function SemanticMatchCard({
           {/* 1. Direct Matches */}
           {result.directMatches.length > 0 && (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#2e4636]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#22704C]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Direct Matches ({result.directMatches.length})
               </div>
@@ -154,7 +154,7 @@ export function SemanticMatchCard({
                   <Badge
                     key={`${m.jdKeyword}-${i}`}
                     variant="secondary"
-                    className="rounded-full bg-[#eef2ea] text-[10.5px] text-[#2e4636]"
+                    className="rounded-full rounded-[6px] bg-[#EDF4EF] text-[10.5px] font-medium text-[#17432F]"
                   >
                     {m.jdKeyword}
                     {m.matchType === "synonym" && m.matchedTerm !== m.jdKeyword
@@ -216,8 +216,8 @@ export function SemanticMatchCard({
                           <span className="font-semibold text-foreground/70">From your resume: </span>
                           {t.sourceEvidence}
                         </div>
-                        <div className="rounded-lg border border-[#c9d7c2] bg-card px-2.5 py-1.5 text-foreground">
-                          <span className="font-semibold text-[#2e4636]">Suggested rewrite: </span>
+                        <div className="rounded-lg border border-[#C3D8CA] bg-card px-2.5 py-1.5 text-foreground">
+                          <span className="font-semibold text-[#22704C]">Suggested rewrite: </span>
                           {t.suggestedRewrite}
                         </div>
                       </div>
@@ -229,27 +229,22 @@ export function SemanticMatchCard({
             </div>
           )}
 
-          {/* 3. Critical Gaps (honest — never fabricated) */}
+          {/* 3. True Gaps (honest — never fabricated; neutral grey chips with thin ring) */}
           {result.criticalGaps.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8f3d22]">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Critical Gaps — Not Fabricated ({result.criticalGaps.length})
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#878C89]">
+                <AlertTriangle strokeWidth={1.5} className="h-3.5 w-3.5 text-[#878C89]" />
+                <span>True gaps · never added for you ({result.criticalGaps.length})</span>
               </div>
-              <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {result.criticalGaps.map((g, idx) => (
-                  <div
+                  <span
                     key={`${g.keyword}-${idx}`}
-                    className="rounded-xl border border-[#f7d2bc] bg-[#fdf1e8] px-3 py-2 text-[11px]"
+                    title={g.reason}
+                    className="inline-flex items-center rounded-[6px] bg-[#F4F5F3] px-2.5 py-1 text-[11px] font-medium text-[#4A4F4C] ring-1 ring-[#E7E7E6]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#8f3d22]">{g.keyword}</span>
-                      <span className="text-[9.5px] uppercase tracking-wider text-[#c9785a]">
-                        {g.category.replace("_", " ")}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[#7a4a37]">{g.reason}</p>
-                  </div>
+                    {g.keyword}
+                  </span>
                 ))}
               </div>
             </div>

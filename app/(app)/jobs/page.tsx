@@ -65,13 +65,13 @@ export default function Jobs() {
         <p className="mt-1 text-sm">{j.summary}</p>
       </div>
       <div className="rounded-xl border border-border p-4">
-        <div className="flex items-center gap-2 text-sm font-medium"><Star className="h-4 w-4 fill-peach text-peach" />{j.rating} · {j.reviews} company reviews</div>
+        <div className="flex items-center gap-2 text-sm font-medium"><Star className="h-4 w-4 fill-[#22704C] text-[#22704C]" />{j.rating} · {j.reviews} company reviews</div>
         <p className="mt-1 text-xs text-muted-foreground">{j.applicants.toLocaleString()} applicants · salary is our estimate · posted {j.posted}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button className="rounded-full" onClick={() => toast.success("Opening application (demo)")}><ExternalLink className="mr-1 h-4 w-4" />Apply now</Button>
         <Button variant="outline" className="rounded-full" onClick={() => autoApply(j)}><Zap className="mr-1 h-4 w-4" />Auto Apply</Button>
-        <Button variant="outline" size="icon" className="rounded-full" onClick={() => save(j)}><Heart className={cn("h-4 w-4", savedJobs.includes(j.id) && "fill-peach text-peach")} /></Button>
+        <Button variant="outline" size="icon" className="rounded-full" onClick={() => save(j)}><Heart className={cn("h-4 w-4", savedJobs.includes(j.id) && "fill-[#22704C] text-[#22704C]")} /></Button>
       </div>
     </div>
   );
@@ -105,7 +105,7 @@ export default function Jobs() {
               <div className="flex items-center gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sage-mist text-sm font-semibold text-primary">{j.company[0]}</div>
                 <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{j.title}</div><div className="text-xs text-muted-foreground">{j.company} · {j.location}</div></div>
-                <Heart className={cn("h-4 w-4 shrink-0", savedJobs.includes(j.id) ? "fill-peach text-peach" : "text-muted-foreground")} />
+                <Heart className={cn("h-4 w-4 shrink-0", savedJobs.includes(j.id) ? "fill-[#22704C] text-[#22704C]" : "text-muted-foreground")} />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Badge variant="secondary" className="rounded-full text-[10px]">{j.mode}</Badge><span>{j.salary}</span><span>· {j.posted}</span><span className="ml-auto"><RiskBadge risk={j.risk} /></span>

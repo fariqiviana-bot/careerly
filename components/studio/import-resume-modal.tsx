@@ -580,7 +580,7 @@ export function ImportResumeModal({
           </div>
 
           {result.stats.warnings.length > 0 && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 text-[11px] text-amber-900">
+            <div className="flex items-start gap-2 rounded-xl border border-[#A34E62]/30 bg-[#F8EFF1] p-2.5 text-[11px] text-[#A34E62]">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <div>{result.stats.warnings.join(" ")}</div>
             </div>

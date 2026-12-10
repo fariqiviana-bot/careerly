@@ -188,11 +188,11 @@ export const CHAPTERS: { title: string; lessons: string[] }[] = [];
 export type TrackStatus = "recommended" | "shortlist" | "auto" | "applied" | "interviewing" | "offer" | "rejected";
 export const STATUS_ORDER: TrackStatus[] = ["recommended", "shortlist", "auto", "applied", "interviewing", "offer", "rejected"];
 export const STATUS: Record<TrackStatus, { label: string; dot: string; chip: string }> = {
-  recommended: { label: "Recommended", dot: "bg-sage", chip: "bg-sage-mist text-secondary-foreground" },
-  shortlist:   { label: "Shortlist",   dot: "bg-peach", chip: "bg-accent text-accent-foreground" },
-  auto:        { label: "Auto Apply",  dot: "bg-[#8a6f9e]", chip: "bg-[#efe9f4] text-[#5f4a72]" },
-  applied:     { label: "Applied",     dot: "bg-[#5b7a8c]", chip: "bg-[#e7eef2] text-[#3d5563]" },
-  interviewing:{ label: "Interviewing",dot: "bg-[#b98a4e]", chip: "bg-[#f6ecdd] text-[#7c5a2e]" },
-  offer:       { label: "Offer",       dot: "bg-[#4e8a5a]", chip: "bg-[#e6f0e8] text-[#33613d]" },
-  rejected:    { label: "Rejected",    dot: "bg-destructive", chip: "bg-[#f7e4de] text-[#8a4436]" },
+  recommended: { label: "Recommended",    dot: "bg-[#17432F]", chip: "bg-[#EDF4EF] text-[#17432F]" },
+  shortlist:   { label: "Shortlist",      dot: "bg-[#22704C]", chip: "bg-[#EDF4EF] text-[#22704C]" },
+  auto:        { label: "Ready to apply", dot: "bg-[#4D8F6F]", chip: "bg-[#F1F2F0] text-[#4A4F4C]" },
+  applied:     { label: "Applied",        dot: "bg-[#7FA893]", chip: "bg-[#F1F2F0] text-[#4A4F4C]" },
+  interviewing:{ label: "Interviewing",   dot: "bg-[#22704C]", chip: "bg-[#EDF4EF] text-[#17432F]" },
+  offer:       { label: "Offer",          dot: "bg-[#17432F]", chip: "bg-[#EDF4EF] text-[#17432F]" },
+  rejected:    { label: "Rejected",       dot: "bg-[#A34E62]", chip: "bg-[#F8EFF1] text-[#A34E62]" },
 };

@@ -79,11 +79,15 @@ export function ContentEditorPanel({
   activeSection,
   onSelectSection,
   onRequestUpgrade,
+  hideOverviewCard = false,
+  addSectionSignal = 0,
 }: {
   doc: Doc;
   activeSection: string;
   onSelectSection: (s: string) => void;
   onRequestUpgrade: (reason: string) => void;
+  hideOverviewCard?: boolean;
+  addSectionSignal?: number;
 }) {
   const { updateDoc, user } = useStore();
   const c: Content = doc.content;
@@ -99,6 +103,9 @@ export function ContentEditorPanel({
   const [activeExpIdxForPhrase, setActiveExpIdxForPhrase] = useState(0);
   const [datePickerOpen, setDatePickerOpen] = useState<string | null>(null);
   const [addSectionOpen, setAddSectionOpen] = useState(false);
+  React.useEffect(() => {
+    if (addSectionSignal > 0) setAddSectionOpen(true);
+  }, [addSectionSignal]);
   const [previewExtraId, setPreviewExtraId] = useState<string>("Certifications");
   const [newSkill, setNewSkill] = useState("");
   const [newTechSkill, setNewTechSkill] = useState("");
@@ -150,14 +157,14 @@ export function ContentEditorPanel({
 
   return (
     <div className="space-y-3.5">
-      {/* 1. RESUME COMPLETENESS & QUICK-BOOST CHIPS (Resume.io Pages 1-2 Pattern) */}
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
+      {/* 1. RESUME COMPLETENESS & QUICK-BOOST CHIPS */}
+      {!hideOverviewCard && (<div className="rounded-[14px] border border-[#EFEFEE] bg-[#FAFBFA] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
               className={cn(
                 "rounded-md px-2 py-0.5 text-xs font-bold text-white",
-                calc.score >= 80 ? "bg-[#4e8a5a]" : calc.score >= 50 ? "bg-[#b98a4e]" : "bg-[#c05b49]"
+                calc.score >= 70 ? "bg-[#22704C]" : "bg-[#A34E62]"
               )}
             >
               {calc.score}%
@@ -195,7 +202,7 @@ export function ContentEditorPanel({
             className="h-full rounded-full transition-all duration-300"
             style={{
               width: `${calc.score}%`,
-              backgroundColor: calc.score >= 80 ? "#4e8a5a" : calc.score >= 50 ? "#b98a4e" : "#c05b49",
+              backgroundColor: calc.score >= 70 ? "#22704C" : "#A34E62",
             }}
           />
         </div>
@@ -239,7 +246,7 @@ export function ContentEditorPanel({
             );
           })}
         </div>
-      </div>
+      </div>)}
 
       {/* 2. PERSONAL DETAILS SECTION */}
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
@@ -1405,64 +1412,6 @@ export function ContentEditorPanel({
           )}
         </div>
       ))}
-
-      {/* 8. MATCHING COVER LETTER & REFERENCES QUICK ACCORDION */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-        <button
-          type="button"
-          onClick={() => toggleSection("suite")}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-muted/40"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-              <Mail className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold">Matching Cover Letter & References Sheet</div>
-              <div className="text-[11px] text-muted-foreground">
-                Included in Series {sId} package · Edit recipient, cover letter body & 3 references
-              </div>
-            </div>
-          </div>
-          {isOpen("suite") ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-        </button>
-
-        {isOpen("suite") && (
-          <div className="space-y-3 border-t border-border p-4">
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium">Recipient Name / Title</label>
-                <Input
-                  value={c.letter?.to || ""}
-                  onChange={(e) => patchContent({ letter: { ...c.letter, to: e.target.value } })}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium">Target Company</label>
-                <Input
-                  value={c.letter?.company || ""}
-                  onChange={(e) => patchContent({ letter: { ...c.letter, company: e.target.value } })}
-                />
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium">Subject Line</label>
-              <Input
-                value={c.letter?.subject || ""}
-                onChange={(e) => patchContent({ letter: { ...c.letter, subject: e.target.value } })}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium">Cover Letter Body</label>
-              <Textarea
-                rows={5}
-                value={c.letter?.body || ""}
-                onChange={(e) => patchContent({ letter: { ...c.letter, body: e.target.value } })}
-              />
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* 9. KICKRESUME / RESUME.IO VISUAL "+ ADD NEW SECTION" TRIGGER */}
       <button
