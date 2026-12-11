@@ -1105,7 +1105,7 @@ export function AnalyzerTailorPanel({
             ) : (
               <Button
                 type="button"
-                className="w-full rounded-full text-xs font-semibold"
+                className="w-full text-xs font-semibold"
                 onClick={handleGenerateTailorDiff}
                 disabled={!activeJob.summary || activeJob.summary.trim().length < 10}
               >
@@ -1129,7 +1129,7 @@ export function AnalyzerTailorPanel({
               <Button
                 type="button"
                 variant="outline"
-                className="w-full rounded-full text-xs font-semibold"
+                className="w-full text-xs font-semibold"
                 onClick={handleGenerateCoverLetter}
               >
                 <Mail className="mr-1.5 h-3.5 w-3.5" />

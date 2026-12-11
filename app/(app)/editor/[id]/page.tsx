@@ -1417,7 +1417,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       <div className="space-y-4">
         <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => router.push("/documents")}>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push("/documents")}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <Input
@@ -1426,7 +1426,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               className="h-8 w-64 border-transparent bg-transparent font-medium hover:border-border focus:bg-background"
             />
           </div>
-          <Button className="rounded-full" onClick={() => router.push(`/cv/${doc.slug || doc.id}`)}>
+          <Button onClick={() => router.push(`/cv/${doc.slug || doc.id}`)}>
             <ExternalLink className="mr-1.5 h-4 w-4" /> Open Live Portfolio Website
           </Button>
         </div>
@@ -2367,7 +2367,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             />
             <Button
               size="sm"
-              className="h-8 rounded-full text-xs"
+              className="h-8 text-xs"
               onClick={handleSaveSnapshot}
             >
               + Save Snapshot
@@ -2620,7 +2620,6 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         description="In which language would you like to translate your resume section headings and content?"
         footer={
           <Button
-            className="rounded-full"
             disabled={translating}
             onClick={async () => {
               setTranslating(true);

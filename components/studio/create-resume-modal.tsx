@@ -217,7 +217,7 @@ export function CreateResumeModal({
       {mode === "template" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" className="h-8 rounded-full px-2.5 text-xs" onClick={() => setMode("hub")}>
+            <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setMode("hub")}>
               <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back
             </Button>
             <Input
@@ -276,10 +276,10 @@ export function CreateResumeModal({
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            <Button variant="outline" className="rounded-full" onClick={resetAndClose}>
+            <Button variant="outline" onClick={resetAndClose}>
               Cancel
             </Button>
-            <Button className="rounded-full" onClick={() => launchWithSeries(selectedSeries)}>
+            <Button onClick={() => launchWithSeries(selectedSeries)}>
               Open Series {selectedSeries} in Studio <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
           </div>
@@ -288,7 +288,7 @@ export function CreateResumeModal({
 
       {mode === "jd" && (
         <div className="space-y-3.5">
-          <Button variant="ghost" size="sm" className="h-7 rounded-full px-2 text-xs" onClick={() => setMode("hub")}>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setMode("hub")}>
             <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to options
           </Button>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -320,7 +320,6 @@ export function CreateResumeModal({
               {!jobTitle.trim() && !jdText.trim() ? "Enter a job title or description to continue" : "Ready to analyze & tailor"}
             </span>
             <Button
-              className="rounded-full"
               disabled={!jobTitle.trim() && !jdText.trim()}
               onClick={handleTailorFromJd}
             >
@@ -333,7 +332,7 @@ export function CreateResumeModal({
       {mode === "upload" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" className="h-7 rounded-full px-2 text-xs" onClick={() => setMode("hub")}>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setMode("hub")}>
               <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to options
             </Button>
             <select
@@ -414,7 +413,7 @@ export function CreateResumeModal({
 
       {mode === "linkedin" && (
         <div className="space-y-3.5">
-          <Button variant="ghost" size="sm" className="h-7 rounded-full px-2 text-xs" onClick={() => setMode("hub")}>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setMode("hub")}>
             <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to options
           </Button>
           <Field label="LinkedIn Profile URL (optional)">
@@ -435,7 +434,6 @@ export function CreateResumeModal({
           </Field>
           <div className="flex items-center justify-end gap-2 pt-1">
             <Button
-              className="rounded-full"
               disabled={uploading || liText.trim().length < 20}
               onClick={async () => {
                 setUploading(true);

@@ -176,7 +176,7 @@ export function JobClipperDrawer({
             >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Parse another
             </Button>
-            <Button type="button" className="rounded-full" onClick={handleConfirm}>
+            <Button type="button" onClick={handleConfirm}>
               {primaryActionLabel} <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
           </div>

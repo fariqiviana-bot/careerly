@@ -1563,11 +1563,10 @@ export function ContentEditorPanel({
                   </div>
 
                   <div className="mt-4 flex justify-end gap-2">
-                    <Button variant="outline" className="rounded-full" onClick={() => setAddSectionOpen(false)}>
+                    <Button variant="outline" onClick={() => setAddSectionOpen(false)}>
                       Cancel
                     </Button>
                     <Button
-                      className="rounded-full"
                       onClick={() => {
                         if (meta.pro && user.plan !== "Pro") {
                           setAddSectionOpen(false);
