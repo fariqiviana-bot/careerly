@@ -373,7 +373,7 @@ export default function Checker() {
           </div>
         </div>
 
-        {/* RIGHT SUB-PANEL: Analysis Results (#F7F8F6, radius 16px, no white cards on white) */}
+        {/* RIGHT SUB-PANEL: Analysis Results (#F7F8F6, radius 16px, no extra white cards on white) */}
         <div className="min-w-0 rounded-[16px] bg-[#F7F8F6] p-5 ring-1 ring-[#EFEFEE]">
           {analyzed && activeDoc ? (
             <div className="divide-y divide-[#EFEFEE]">
@@ -474,7 +474,7 @@ export default function Checker() {
                         analysis.matched.map((k) => (
                           <span
                             key={k}
-                            className="inline-flex items-center rounded-[7px] border border-[#22704C]/45 bg-[#EDF4EF]/40 px-2.5 py-0.5 text-[12px] font-medium text-[#22704C]"
+                            className="inline-flex items-center rounded-[7px] border border-[#22704C] bg-transparent px-2.5 py-0.5 text-[12px] font-medium text-[#22704C]"
                           >
                             {k}
                           </span>
@@ -495,7 +495,7 @@ export default function Checker() {
                         analysis.missing.map((k) => (
                           <span
                             key={k}
-                            className="inline-flex items-center rounded-[7px] border border-[#A34E62]/50 bg-[#F8EFF1]/60 px-2.5 py-0.5 text-[12px] font-medium text-[#A34E62]"
+                            className="inline-flex items-center rounded-[7px] border border-[#A34E62] bg-transparent px-2.5 py-0.5 text-[12px] font-medium text-[#A34E62]"
                           >
                             {k}
                           </span>
