@@ -7,7 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import type { Content } from "@/lib/store";
+import { useStore, type Content } from "@/lib/store";
+import { Switch } from "@/components/ui/switch";
+import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
+import { FarnaviPaywallModal } from "@/components/ds/primitives";
+import { ScanEye as ScanEyeIcon } from "lucide-react";
 import {
   apiParseResumeFile,
   apiParseResumeText,
@@ -57,7 +61,13 @@ export function ImportResumeModal({
   const [pasteText, setPasteText] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [linkedinText, setLinkedinText] = useState("");
+  const { authenticated } = useStore();
+  const { entitlements, refresh: refreshEntitlements } = useEntitlements(authenticated && open);
   const [busy, setBusy] = useState(false);
+  const [forceVision, setForceVision] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [paywallInfo, setPaywallInfo] = useState<PaywallErrorInfo | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [result, setResult] = useState<ImportParseResult | null>(null);
   const [showRaw, setShowRaw] = useState(false);
@@ -102,15 +112,35 @@ export function ImportResumeModal({
 
   const handleFile = async (file: File) => {
     setBusy(true);
+    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+    setStatusMsg(
+      isPdf && forceVision
+        ? "Running Vision AI layout reader on your PDF..."
+        : isPdf
+          ? "Extracting text & sections (auto Vision fallback ready for graphic/Canva PDFs)..."
+          : "Extracting layout & sections..."
+    );
     try {
-      const parsed = await apiParseResumeFile(file);
+      const parsed = await apiParseResumeFile(file, { forceVision: isPdf && forceVision });
       setResult(parsed);
       initializeSelection(parsed);
-      toast.success(`Parsed ${file.name} (${parsed.stats.confidence}% confidence)`);
+      refreshEntitlements();
+      const usedVision = typeof (parsed.stats as any)?.visionCreditsRemaining === 'number';
+      toast.success(
+        usedVision
+          ? `Parsed ${file.name} with Vision AI (${parsed.stats.confidence}% confidence)`
+          : `Parsed ${file.name} (${parsed.stats.confidence}% confidence)`
+      );
     } catch (err: any) {
-      toast.error(err?.message || "Could not parse uploaded file");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Could not parse uploaded file");
+      }
     } finally {
       setBusy(false);
+      setStatusMsg("");
     }
   };
 
@@ -131,7 +161,12 @@ export function ImportResumeModal({
       initializeSelection(parsed);
       toast.success(`Extracted resume data (${parsed.stats.confidence}% confidence)`);
     } catch (err: any) {
-      toast.error(err?.message || "Could not parse text");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Could not parse text");
+      }
     } finally {
       setBusy(false);
     }
@@ -304,6 +339,7 @@ export function ImportResumeModal({
     : [];
 
   return (
+    <>
     <ResponsiveModal
       open={open}
       onOpenChange={handleClose}
@@ -341,6 +377,32 @@ export function ImportResumeModal({
           </div>
 
           {tab === "file" && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sage-line bg-sage-mist/25 px-3.5 py-2.5 text-xs">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  <ScanEyeIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                      <span>Vision Mode for Canva / Graphic PDFs</span>
+                      {entitlements && (
+                        <Badge variant="secondary" className="rounded-full text-[10px]">
+                          {entitlements.tier === 'pro'
+                            ? `${entitlements.proQuotas.visionImportsMonthly.remaining}/${entitlements.proQuotas.visionImportsMonthly.limit} Vision left`
+                            : `${entitlements.freeCredits.visionImports.remaining}/${entitlements.freeCredits.visionImports.limit} free Vision left`}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      Text import is unlimited &amp; free. Vision activates automatically on low-text PDFs, or force it for complex visual layouts.
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={forceVision}
+                  onCheckedChange={setForceVision}
+                  aria-label="Force Vision PDF mode"
+                />
+              </div>
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -374,7 +436,7 @@ export function ImportResumeModal({
               {busy ? (
                 <>
                   <Loader2 className="h-7 w-7 animate-spin text-primary" />
-                  <div className="text-xs font-medium">Extracting layout & sections...</div>
+                  <div className="text-xs font-medium">{statusMsg || "Extracting layout & sections..."}</div>
                 </>
               ) : (
                 <>
@@ -397,6 +459,7 @@ export function ImportResumeModal({
                   </Button>
                 </>
               )}
+            </div>
             </div>
           )}
 
@@ -668,5 +731,7 @@ export function ImportResumeModal({
         </div>
       )}
     </ResponsiveModal>
+      <FarnaviPaywallModal open={paywallOpen} onOpenChange={setPaywallOpen} paywall={paywallInfo} />
+    </>
   );
 }

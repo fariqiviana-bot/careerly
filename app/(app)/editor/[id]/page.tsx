@@ -14,6 +14,9 @@ import { ImportResumeModal } from "@/components/studio/import-resume-modal";
 import { AtsPlainView } from "@/components/studio/ats-plain-view";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
 import { apiTranslateResume } from "@/lib/api/ai-client";
+import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
+import { FarnaviPaywallModal } from "@/components/ds/primitives";
+import { Lock as LockIcon } from "lucide-react";
 import { apiSmartAutoFit } from "@/lib/api/editor-client";
 import {
   apiDownloadInjectedDocx,
@@ -137,10 +140,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const {
     docs,
     addDoc,
+    authenticated,
     updateDoc,
     translateDoc,
     resetDocToTemplateSample,
   } = useStore();
+  const { entitlements } = useEntitlements(authenticated);
+  const isProTier = entitlements?.tier === "pro";
+  const proSeriesIds = entitlements?.limits?.proSeriesIds ?? ["2", "3", "4", "22", "24"];
 
   // doc is guaranteed by EditorStudioPage wrapper (never falls back to docs[0])
   const [studioTab, setStudioTab] = useState<StudioTab>("content");
@@ -163,6 +170,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   });
   const [customLabels, setCustomLabels] = useState<Record<string, string>>({});
   const [exportBusy, setExportBusy] = useState<string | null>(null);
+  const [exportStatusMsg, setExportStatusMsg] = useState<string>("");
+  const [paywallInfo, setPaywallInfo] = useState<PaywallErrorInfo | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareLink, setShareLink] = useState<ShareLinkRecord | null>(null);
@@ -882,8 +892,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       };
       setSaveState("saved");
       toast.success("Version restored (previous state auto-backed up)");
-    } catch {
-      toast.error("Failed to restore version");
+    } catch (err: any) {
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Failed to restore version");
+      }
     }
   };
 
@@ -1039,27 +1054,33 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume") => {
     setExportBusy(`pdf-${mode}`);
+    setExportStatusMsg("Preparing your print-ready PDF...");
     try {
       await flushSaveBeforeExternal();
       const pageSize = (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter";
       const pageCount = (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3;
-      await apiDownloadVectorPdf({
-        documentId: doc.id,
-        seriesId: sId,
-        mode,
-        pageSize,
-        pageCount,
-        fileName: doc.content.name || doc.title,
-        accent: doc.accent || "#202124",
-        font: doc.font || "Merriweather",
-        language: doc.language || "English",
-        content: doc.content,
-        settings: doc.settings || {},
-        visibility: doc.visibility || {},
-        sectionOrder: doc.sectionOrder || [],
-        customLabels,
-        headerFooter,
-      });
+      await apiDownloadVectorPdf(
+        {
+          documentId: doc.id,
+          seriesId: sId,
+          mode,
+          pageSize,
+          pageCount,
+          fileName: doc.content.name || doc.title,
+          accent: doc.accent || "#202124",
+          font: doc.font || "Merriweather",
+          language: doc.language || "English",
+          content: doc.content,
+          settings: doc.settings || {},
+          visibility: doc.visibility || {},
+          sectionOrder: doc.sectionOrder || [],
+          customLabels,
+          headerFooter,
+        },
+        {
+          onStatus: (msg) => setExportStatusMsg(msg),
+        }
+      );
       setExportOpen(false);
       toast.success(
         mode === "combined"
@@ -1067,7 +1088,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           : "High-resolution 1:1 Vector PDF downloaded!"
       );
     } catch (err: any) {
-      if (String(err?.message || "").includes("PRO") || String(err?.message || "").includes("Pro")) {
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else if (String(err?.message || "").includes("PRO") || String(err?.message || "").includes("Pro")) {
         toast.error(err.message);
       } else {
         try {
@@ -1092,6 +1116,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       }
     } finally {
       setExportBusy(null);
+      setExportStatusMsg("");
     }
   };
 
@@ -1121,7 +1146,12 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           : `Live-injected Word (.docx) downloaded using original ${tplMeta.name} template`
       );
     } catch (err: any) {
-      toast.error(err?.message || "DOCX export failed");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "DOCX export failed");
+      }
     } finally {
       setExportBusy(null);
     }
@@ -1142,7 +1172,12 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       });
       toast.success("Complete Application Package (.zip) downloaded");
     } catch (err: any) {
-      toast.error(err?.message || "ZIP export failed");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "ZIP export failed");
+      }
     } finally {
       setExportBusy(null);
     }
@@ -1476,7 +1511,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           )}
         </div>
 
-        <div className={cn("space-y-2.5 lg:sticky lg:top-28 lg:col-span-6 xl:col-span-7", mobilePane === "edit" && "hidden lg:block")}>
+        <div className={cn("min-w-0 max-w-full overflow-x-auto space-y-2.5 lg:sticky lg:top-28 lg:col-span-6 xl:col-span-7", mobilePane === "edit" && "hidden lg:block")}>
           {/* Recruiter View vs What ATS Sees Toggle (Enhancv Pattern — 100% non-invasive to templates) */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3 py-1.5 shadow-xs">
             <div className="inline-flex items-center gap-1 rounded-full bg-muted p-0.5 text-xs">
@@ -1591,6 +1626,19 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               Generated directly from the changes you made in the Studio editor.
             </p>
 
+            {exportStatusMsg && (
+              <div role="status" className="flex items-center gap-2 rounded-xl border border-[#c9d7c2] bg-[#eef2ea] px-3 py-2 text-xs font-medium text-[#2e4636]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                <span>{exportStatusMsg}</span>
+              </div>
+            )}
+
+            {!isProTier && proSeriesIds.includes(sId) && (
+              <div className="rounded-xl border border-[#f7d2bc] bg-[#fdf1e8] px-3 py-2 text-[11px] leading-relaxed text-[#7a4a37]">
+                <strong>Pro Preview active:</strong> Series {sId} is open to edit &amp; preview. Upgrade to export this series, or switch to Free Series 11, 12, or 14 for an instant watermark-free PDF.
+              </div>
+            )}
+
             <div className="space-y-2 pt-2">
               <Button
                 className="w-full justify-between rounded-xl"
@@ -1598,27 +1646,57 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 onClick={() => handlePrintVectorPdf(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume")}
               >
                 <span className="flex items-center gap-2">
-                  <FileDown className="h-4 w-4" /> Download Live Vector PDF
+                  {exportBusy?.startsWith("pdf-") ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} Download Live Vector PDF
                 </span>
-                <Badge variant="secondary" className="text-[10px]">{["11", "12", "14"].includes(sId) ? "100% ATS Vector" : "Best for ATS Portals"}</Badge>
+                <Badge variant="secondary" className="text-[10px]">
+                  {!proSeriesIds.includes(sId) ? "Free · Clean PDF" : isProTier ? "Vector PDF" : "Pro Export"}
+                </Badge>
               </Button>
 
               <Button
                 variant="outline"
                 className="w-full justify-between rounded-xl border-primary/40 bg-sage-mist/25 text-primary hover:bg-sage-mist"
                 disabled={Boolean(exportBusy)}
-                onClick={() => handleExportLiveDocx(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume")}
+                onClick={() => handleExportLiveDocx(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume", "visual")}
               >
                 <span className="flex items-center gap-2">
                   {exportBusy?.startsWith("docx-visual") ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : !isProTier ? (
+                    <LockIcon className="h-4 w-4" />
                   ) : (
                     <FileText className="h-4 w-4" />
                   )}
                   Download True Word (.docx)
                 </span>
-                <Badge className="bg-[#e6f0e8] text-[10px] text-[#33613d] hover:bg-[#e6f0e8]">{["11", "12", "14"].includes(sId) ? "100% ATS-Native" : "1:1 Visual \u2192 Word"}</Badge>
+                <Badge className="bg-[#e6f0e8] text-[10px] text-[#33613d] hover:bg-[#e6f0e8]">
+                  {!isProTier ? "Pro · 1:1 Word" : ["11", "12", "14"].includes(sId) ? "100% ATS-Native" : "1:1 Visual \u2192 Word"}
+                </Badge>
               </Button>
+
+              <Button
+                variant="outline"
+                className="w-full justify-between rounded-xl"
+                disabled={Boolean(exportBusy)}
+                onClick={() => handleExportLiveDocx(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume", "ats")}
+              >
+                <span className="flex items-center gap-2">
+                  {exportBusy?.startsWith("docx-ats") ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : !isProTier ? (
+                    <LockIcon className="h-4 w-4" />
+                  ) : (
+                    <FileText className="h-4 w-4" />
+                  )}
+                  Download Strict ATS Word (.docx)
+                </span>
+                <span className="text-[10px] text-muted-foreground">{!isProTier ? "Pro" : "0 Tables · 0 Boxes"}</span>
+              </Button>
+              {!isProTier && (
+                <p className="px-1 text-[11px] leading-relaxed text-[#4a5a4f]">
+                  True 1:1 MS Word (.docx) &amp; ZIP packages keep exact margins, fonts, and spacing — unlock with Monthly Pro ($12/mo) or a one-time Job Hunt Pass (zero auto-renewal).
+                </p>
+              )}
               {!["11", "12", "14"].includes(sId) && (
                 <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
                   True Word keeps this template&apos;s exact 1:1 layout for Word editing &amp; direct email. For strict ATS portals, download <strong>Vector PDF</strong> or switch to an ATS-Native template (Series 11, 12, or 14).
@@ -1716,6 +1794,12 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           </div>
         </div>
       </ResponsiveModal>
+
+      <FarnaviPaywallModal
+        open={paywallOpen}
+        onOpenChange={setPaywallOpen}
+        paywall={paywallInfo}
+      />
 
       {/* REAL DATABASE VERSION HISTORY MODAL */}
       <ResponsiveModal
