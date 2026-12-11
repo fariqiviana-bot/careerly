@@ -401,7 +401,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
           <div className="overflow-hidden">
             <div className="max-h-[calc(100svh-112px)] overflow-y-auto px-3 pb-4 pt-1.5 space-y-2">
               {/* Accordion Card 1: Resume Builder (Craft "Product" card) */}
-              <div className="rounded-[18px] border border-white/75 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+              <div className="rounded-[18px] border border-white/75 bg-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
                 <button
                   type="button"
                   aria-expanded={mobileSection === "builder"}
@@ -454,7 +454,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
               <Link
                 href="/#templates"
                 onClick={closeAll}
-                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/55 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
+                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/90 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
               >
                 <span>Templates</span>
                 <ChevronRight className="h-4 w-4 text-[#1d2a22]/65" />
@@ -463,7 +463,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
               <Link
                 href="/checker"
                 onClick={closeAll}
-                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/55 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
+                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/90 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
               >
                 <span>ATS Check</span>
                 <ChevronRight className="h-4 w-4 text-[#1d2a22]/65" />
@@ -472,14 +472,14 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
               <Link
                 href="/pricing"
                 onClick={closeAll}
-                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/55 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
+                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/90 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
               >
                 <span>Pricing</span>
                 <ChevronRight className="h-4 w-4 text-[#1d2a22]/65" />
               </Link>
 
               {/* Accordion Card 2: Tools (Craft "Community" card) */}
-              <div className="rounded-[18px] border border-white/75 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+              <div className="rounded-[18px] border border-white/75 bg-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
                 <button
                   type="button"
                   aria-expanded={mobileSection === "tools"}
@@ -570,7 +570,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
           </div>
         </div>
 
-        {/* Craft.do Unified Expanding Desktop Mega-Menu Panel */}
+        {/* Craft.do Unified Expanding Desktop Mega-Menu Panel (individual opaque white cards) */}
         <div
           className={cn(
             "hidden md:grid transition-[grid-template-rows,opacity] duration-300 ease-out",
@@ -578,9 +578,9 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
           )}
         >
           <div className="overflow-hidden">
-            <div className="border-t border-[#1d2a22]/[0.06] px-6 pt-5 pb-6">
-              <div className="grid grid-cols-[1fr_1fr_210px] gap-x-4 gap-y-2">
-                <div className="col-span-2 grid grid-cols-2 gap-x-4 gap-y-3 pr-2">
+            <div className="px-3.5 pb-3.5 pt-2">
+              <div className="grid grid-cols-[1fr_1fr_236px] gap-2.5">
+                <div className="col-span-2 grid grid-cols-2 gap-2.5">
                   {primaryItems.map((item) => {
                     const Icon = item.icon;
                     return (
@@ -588,13 +588,13 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                         key={item.href + item.label}
                         href={item.href}
                         onClick={closeAll}
-                        className="group rounded-2xl p-3 transition-colors hover:bg-[#1d2a22]/[0.045]"
+                        className="fnv-craft-menu-card group flex flex-col justify-between rounded-[18px] px-4 py-3.5 min-h-[104px]"
                       >
                         <div className="flex items-center gap-2.5 text-[14.5px] font-semibold text-[#1d2a22]">
-                          <Icon className="h-4 w-4 stroke-[1.7] text-[#2e4636] transition-transform duration-200 group-hover:scale-105" />
+                          <Icon className="h-4 w-4 stroke-[1.8] text-[#2e4636] transition-transform duration-200 group-hover:scale-105" />
                           <span>{item.label}</span>
                         </div>
-                        <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[#4a5a4f]/85">
+                        <p className="mt-3 text-[12.5px] leading-[1.45] text-[#4a5a4f]">
                           {item.desc}
                         </p>
                       </Link>
@@ -602,7 +602,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                   })}
                 </div>
 
-                <div className="border-l border-[#1d2a22]/[0.07] pl-5 flex flex-col justify-start gap-1">
+                <div className="flex flex-col gap-2">
                   {secondaryItems.map((item) => {
                     const Icon = item.icon;
                     return (
@@ -610,9 +610,9 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                         key={item.href + item.label}
                         href={item.href}
                         onClick={closeAll}
-                        className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] font-medium text-[#1d2a22]/85 transition-colors hover:bg-[#1d2a22]/[0.045] hover:text-[#1d2a22]"
+                        className="fnv-craft-menu-card flex flex-1 items-center gap-2.5 rounded-[14px] px-4 py-3 text-[13.5px] font-semibold text-[#1d2a22]"
                       >
-                        <Icon className="h-4 w-4 stroke-[1.7] text-[#56705a]" />
+                        <Icon className="h-4 w-4 shrink-0 stroke-[1.8] text-[#2e4636]" />
                         <span>{item.label}</span>
                       </Link>
                     );
