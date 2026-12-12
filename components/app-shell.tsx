@@ -1006,7 +1006,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-[var(--app-content-max)] min-w-0 flex-1">
+          <main className="w-full min-w-0 flex-1">
             {children}
           </main>
         </div>

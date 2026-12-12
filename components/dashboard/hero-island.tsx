@@ -19,13 +19,15 @@ import {
   Leaf,
   Download,
   Loader2,
+  MessagesSquare,
   X,
 } from "lucide-react";
 
 const DISMISS_STORAGE_KEY = "farnavi.dashboard.dismissedNextSteps";
+const RECENT_SAGE_KEY = "farnavi.sage.recentPrompts";
 
 interface DismissRecord {
-  until: number; // epoch ms (Infinity for permanent)
+  until: number;
 }
 
 interface NextStepCandidate {
@@ -37,6 +39,14 @@ interface NextStepCandidate {
   ctaLabel?: string;
   onCta?: () => void;
   dismissible: boolean;
+}
+
+interface CommandEntry {
+  id: string;
+  group: "actions" | "recent";
+  label: string;
+  icon: "target" | "mail" | "scan" | "chat";
+  run: () => void;
 }
 
 function getGreetingForHour(hour: number, hasDocs: boolean): string {
@@ -79,8 +89,9 @@ function findUpcomingInterviewWithin3Days(interviews: Interview[]): {
   const now = Date.now();
   const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
   for (const iv of interviews) {
-    const raw = (iv as { scheduledAt?: string; date?: string; createdAt?: string }).scheduledAt
-      || (iv as { date?: string }).date;
+    const raw =
+      (iv as { scheduledAt?: string; date?: string }).scheduledAt ||
+      (iv as { date?: string }).date;
     if (!raw) continue;
     const ts = Date.parse(raw);
     if (Number.isNaN(ts)) continue;
@@ -128,10 +139,12 @@ export function HeroIsland({
 
   const [nowDate, setNowDate] = useState<Date | null>(null);
   const [askText, setAskText] = useState("");
+  const [askFocused, setAskFocused] = useState(false);
   const [sending, setSending] = useState(false);
   const [offline, setOffline] = useState(false);
   const [dragOver, setDragOver] = useState(false);
-  const [slashIdx, setSlashIdx] = useState(0);
+  const [menuIdx, setMenuIdx] = useState(0);
+  const [recentPrompts, setRecentPrompts] = useState<string[]>([]);
   const [dismissMap, setDismissMap] = useState<Record<string, DismissRecord>>({});
   const [dismissMenuOpen, setDismissMenuOpen] = useState(false);
 
@@ -140,11 +153,16 @@ export function HeroIsland({
     setOffline(typeof navigator !== "undefined" ? !navigator.onLine : false);
 
     try {
-      const raw = window.localStorage.getItem(DISMISS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          setDismissMap(parsed);
+      const rawDismiss = window.localStorage.getItem(DISMISS_STORAGE_KEY);
+      if (rawDismiss) {
+        const parsed = JSON.parse(rawDismiss);
+        if (parsed && typeof parsed === "object") setDismissMap(parsed);
+      }
+      const rawRecent = window.localStorage.getItem(RECENT_SAGE_KEY);
+      if (rawRecent) {
+        const parsed = JSON.parse(rawRecent);
+        if (Array.isArray(parsed)) {
+          setRecentPrompts(parsed.filter((x): x is string => typeof x === "string").slice(0, 3));
         }
       }
     } catch {
@@ -188,12 +206,35 @@ export function HeroIsland({
   const checkToFix =
     (analysis?.stats?.warningCount ?? 0) + (analysis?.stats?.errorCount ?? 0);
 
-  const slashActions = useMemo(
-    () => [
+  const sendPromptToSage = (prompt: string) => {
+    const clean = prompt.trim();
+    if (!clean || sending || offline) return;
+
+    setRecentPrompts((prev) => {
+      const next = [clean, ...prev.filter((p) => p !== clean)].slice(0, 3);
+      try {
+        window.localStorage.setItem(RECENT_SAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+
+    setSending(true);
+    setAskText("");
+    setAskFocused(false);
+    onAskSage(clean);
+    window.setTimeout(() => setSending(false), 350);
+  };
+
+  // Build real Actions + Recent entries for the "/" & empty-focus glass menu
+  const allMenuEntries = useMemo<CommandEntry[]>(() => {
+    const actions: CommandEntry[] = [
       {
         id: "tailor",
+        group: "actions",
         label: "Tailor a resume to a job",
-        icon: Target,
+        icon: "target",
         run: () =>
           router.push(
             primaryResume ? `/editor/${primaryResume.id}?tab=tailor` : "/checker"
@@ -201,58 +242,111 @@ export function HeroIsland({
       },
       {
         id: "cover",
+        group: "actions",
         label: "Write a cover letter",
-        icon: Mail,
+        icon: "mail",
         run: () => router.push("/documents?tab=cover"),
       },
       {
         id: "check",
+        group: "actions",
         label: "Check a resume",
-        icon: ScanSearch,
+        icon: "scan",
         run: () =>
           router.push(
             primaryResume ? `/editor/${primaryResume.id}?tab=review` : "/checker"
           ),
       },
-    ],
-    [primaryResume, router]
-  );
+    ];
 
-  const showSlashMenu = !offline && askText.trim().startsWith("/");
+    const firstCompany = (primaryResume?.content?.experience?.[0]?.company || "").trim();
+    const isRealCompany =
+      firstCompany.length > 0 && !/company name|enter your/i.test(firstCompany);
+    const defaultRecentText = isRealCompany
+      ? `Stronger bullets for ${firstCompany} role`
+      : primaryDocTitle
+        ? `Strengthen summary in ${primaryDocTitle}`
+        : "Help me start my first resume";
+
+    const recentsSource = recentPrompts.length > 0 ? recentPrompts : [defaultRecentText];
+    const recents: CommandEntry[] = recentsSource.map((prompt, idx) => ({
+      id: `recent-${idx}`,
+      group: "recent",
+      label: prompt,
+      icon: "chat",
+      run: () => sendPromptToSage(prompt),
+    }));
+
+    return [...actions, ...recents];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primaryResume, primaryDocTitle, recentPrompts, router, offline, sending]);
+
+  // Strict single-slash trigger: opens ONLY on empty-focus OR single "/" + optional filter letters (never "////")
+  const slashQuery = useMemo<string | null>(() => {
+    if (offline || !askFocused) return null;
+    if (askText === "") return "";
+    const match = /^\/([a-zA-Z0-9\s-]*)$/.exec(askText);
+    return match ? match[1].trim().toLowerCase() : null;
+  }, [offline, askFocused, askText]);
+
+  const filteredMenuEntries = useMemo(() => {
+    if (slashQuery === null) return [];
+    if (!slashQuery) return allMenuEntries;
+    return allMenuEntries.filter((e) => e.label.toLowerCase().includes(slashQuery));
+  }, [allMenuEntries, slashQuery]);
+
+  const showCommandMenu = slashQuery !== null && filteredMenuEntries.length > 0;
+  const visibleActions = filteredMenuEntries.filter((e) => e.group === "actions");
+  const visibleRecents = filteredMenuEntries.filter((e) => e.group === "recent");
+
+  // Keep send button grey when empty OR when typing only "/" command prefix (matching gallery 3)
+  const isSlashInput = askText.trim().startsWith("/");
+  const canSendText = !offline && !sending && askText.trim().length > 0 && !isSlashInput;
 
   const handleSubmitAsk = (e?: React.FormEvent) => {
     e?.preventDefault();
-    const clean = askText.trim();
-    if (!clean || sending || offline) return;
+    if (offline || sending) return;
 
-    if (clean.startsWith("/")) {
-      const picked = slashActions[slashIdx] ?? slashActions[0];
-      setAskText("");
-      picked?.run();
+    if (showCommandMenu && isSlashInput) {
+      const picked = filteredMenuEntries[menuIdx] ?? filteredMenuEntries[0];
+      if (picked) {
+        setAskText("");
+        setAskFocused(false);
+        picked.run();
+      }
       return;
     }
 
-    setSending(true);
-    onAskSage(clean);
-    setAskText("");
-    window.setTimeout(() => setSending(false), 350);
+    if (!canSendText) return;
+    sendPromptToSage(askText);
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (showSlashMenu) {
+    if (showCommandMenu) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setSlashIdx((i) => (i + 1) % slashActions.length);
+        setMenuIdx((i) => (i + 1) % filteredMenuEntries.length);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        setSlashIdx((i) => (i - 1 + slashActions.length) % slashActions.length);
+        setMenuIdx((i) => (i - 1 + filteredMenuEntries.length) % filteredMenuEntries.length);
+        return;
+      }
+      if (e.key === "Enter" && (askText === "" || isSlashInput)) {
+        e.preventDefault();
+        const picked = filteredMenuEntries[menuIdx] ?? filteredMenuEntries[0];
+        if (picked) {
+          setAskText("");
+          setAskFocused(false);
+          picked.run();
+        }
         return;
       }
     }
     if (e.key === "Escape") {
       setAskText("");
+      setAskFocused(false);
       inputRef.current?.blur();
     }
   };
@@ -281,7 +375,6 @@ export function HeroIsland({
 
     const candidates: NextStepCandidate[] = [];
 
-    // Priority 1: No resume yet
     if (!primaryResume) {
       candidates.push({
         id: "no-resume",
@@ -295,7 +388,6 @@ export function HeroIsland({
       });
     }
 
-    // Priority 2: Primary resume has failing checks
     if (primaryResume && checkTotal > 0 && checkToFix > 0) {
       candidates.push({
         id: `fix-${primaryResume.id}`,
@@ -309,7 +401,6 @@ export function HeroIsland({
       });
     }
 
-    // Priority 3: Interview within 3 days
     const soonInterview = findUpcomingInterviewWithin3Days(interviews);
     if (soonInterview) {
       candidates.push({
@@ -324,7 +415,6 @@ export function HeroIsland({
       });
     }
 
-    // Priority 4: Passing resume, nothing tailored yet
     if (primaryResume && tailoredCount === 0) {
       const sub =
         checkTotal > 0 && checkToFix === 0
@@ -342,7 +432,6 @@ export function HeroIsland({
       });
     }
 
-    // Priority 5: All set (quiet, no button)
     candidates.push({
       id: "all-set",
       tileClass: "app-tile-sage",
@@ -355,7 +444,10 @@ export function HeroIsland({
       dismissible: false,
     });
 
-    return candidates.find((c) => !c.dismissible || !isDismissed(c.id)) ?? candidates[candidates.length - 1];
+    return (
+      candidates.find((c) => !c.dismissible || !isDismissed(c.id)) ??
+      candidates[candidates.length - 1]
+    );
   }, [
     primaryResume,
     primaryDocTitle,
@@ -413,6 +505,14 @@ export function HeroIsland({
     if (icon === "cal") return <CalendarDays strokeWidth={1.7} className={cls} />;
     if (icon === "check") return <Check strokeWidth={1.7} className={cls} />;
     return <Target strokeWidth={1.7} className={cls} />;
+  };
+
+  const renderCommandIcon = (icon: CommandEntry["icon"]) => {
+    const cls = "h-[15px] w-[15px] shrink-0 text-[var(--app-ink-3)]";
+    if (icon === "target") return <Target strokeWidth={1.7} className={cls} />;
+    if (icon === "mail") return <Mail strokeWidth={1.7} className={cls} />;
+    if (icon === "scan") return <ScanSearch strokeWidth={1.7} className={cls} />;
+    return <MessagesSquare strokeWidth={1.7} className={cls} />;
   };
 
   const editedRelative = primaryResume ? formatRelativeEdited(primaryResume.updatedAt) : "";
@@ -474,9 +574,16 @@ export function HeroIsland({
                 type="text"
                 value={askText}
                 disabled={offline || sending}
+                onFocus={() => {
+                  setAskFocused(true);
+                  setMenuIdx(0);
+                }}
+                onBlur={() => {
+                  window.setTimeout(() => setAskFocused(false), 120);
+                }}
                 onChange={(e) => {
                   setAskText(e.target.value);
-                  setSlashIdx(0);
+                  setMenuIdx(0);
                 }}
                 onKeyDown={handleInputKeyDown}
                 aria-label="Ask Sage"
@@ -494,19 +601,19 @@ export function HeroIsland({
 
               <button
                 type="submit"
-                disabled={offline || sending || !askText.trim()}
-                data-empty={!askText.trim() ? "true" : "false"}
+                disabled={!canSendText}
+                data-empty={!canSendText ? "true" : "false"}
                 aria-label={
                   offline
                     ? "Offline — Sage needs a connection"
-                    : askText.trim()
+                    : canSendText
                       ? "Send to Sage"
                       : "Type a message to send to Sage"
                 }
                 title={
                   offline
                     ? "You're offline. Sage needs a connection."
-                    : !askText.trim()
+                    : !canSendText
                       ? "Type a message to ask Sage"
                       : "Send to Sage"
                 }
@@ -521,34 +628,78 @@ export function HeroIsland({
             </form>
           )}
 
-          {/* Slash command glass menu (when typing "/") */}
-          {showSlashMenu && (
-            <div role="listbox" aria-label="Quick actions" className="app-ask-menu absolute inset-x-0 top-[52px] z-30">
-              <div className="app-ask-menu-label">Actions</div>
-              {slashActions.map((act, idx) => (
-                <button
-                  key={act.id}
-                  type="button"
-                  role="option"
-                  aria-selected={idx === slashIdx}
-                  data-active={idx === slashIdx ? "true" : "false"}
-                  onMouseEnter={() => setSlashIdx(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    setAskText("");
-                    act.run();
-                  }}
-                  className="app-ask-menu-item cursor-pointer"
-                >
-                  <act.icon strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
-                  <span>{act.label}</span>
-                  {idx === slashIdx && (
-                    <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">
-                      {"\u21B5"}
-                    </span>
-                  )}
-                </button>
-              ))}
+          {/* Glass command menu (Actions + Recent, matching gal-dash-3-hero) */}
+          {showCommandMenu && (
+            <div
+              role="listbox"
+              aria-label="Sage commands"
+              className="app-ask-menu absolute inset-x-0 top-[52px] z-40"
+            >
+              {visibleActions.length > 0 && (
+                <>
+                  <div className="app-ask-menu-label">Actions</div>
+                  {visibleActions.map((entry) => {
+                    const flatIdx = filteredMenuEntries.indexOf(entry);
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        role="option"
+                        aria-selected={flatIdx === menuIdx}
+                        data-active={flatIdx === menuIdx ? "true" : "false"}
+                        onMouseEnter={() => setMenuIdx(flatIdx)}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setAskText("");
+                          setAskFocused(false);
+                          entry.run();
+                        }}
+                        className="app-ask-menu-item cursor-pointer"
+                      >
+                        {renderCommandIcon(entry.icon)}
+                        <span className="truncate">{entry.label}</span>
+                        {flatIdx === menuIdx && (
+                          <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">
+                            {"\u21B5"}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+
+              {visibleRecents.length > 0 && (
+                <>
+                  <div className="app-ask-menu-label mt-1">Recent</div>
+                  {visibleRecents.map((entry) => {
+                    const flatIdx = filteredMenuEntries.indexOf(entry);
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        role="option"
+                        aria-selected={flatIdx === menuIdx}
+                        data-active={flatIdx === menuIdx ? "true" : "false"}
+                        onMouseEnter={() => setMenuIdx(flatIdx)}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          entry.run();
+                        }}
+                        className="app-ask-menu-item cursor-pointer"
+                      >
+                        {renderCommandIcon(entry.icon)}
+                        <span className="truncate">{entry.label}</span>
+                        {flatIdx === menuIdx && (
+                          <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">
+                            {"\u21B5"}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </div>
           )}
         </div>
@@ -589,17 +740,22 @@ export function HeroIsland({
                   type="button"
                   onClick={() => setDismissMenuOpen((v) => !v)}
                   aria-label="Dismiss next step"
-                  className="app-next-dismiss app-focus cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  aria-expanded={dismissMenuOpen}
+                  className={
+                    dismissMenuOpen
+                      ? "app-next-dismiss app-focus cursor-pointer opacity-100"
+                      : "app-next-dismiss app-focus cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  }
                 >
                   <X strokeWidth={1.8} className="h-3.5 w-3.5" />
                 </button>
                 {dismissMenuOpen && (
                   <>
                     <div
-                      className="fixed inset-0 z-20"
+                      className="fixed inset-0 z-30"
                       onClick={() => setDismissMenuOpen(false)}
                     />
-                    <div className="app-ask-menu absolute right-0 top-[32px] z-30 w-[220px]">
+                    <div className="app-ask-menu absolute right-0 top-[34px] z-40 w-[230px]">
                       <button
                         type="button"
                         onClick={() => dismissStep(nextStep.id, "tomorrow")}
@@ -640,7 +796,7 @@ export function HeroIsland({
           <Link
             href={`/editor/${primaryResume.id}`}
             aria-label={`Open ${primaryDocTitle}`}
-            className="app-hero-art-link app-focus relative block h-full min-h-[260px] w-full"
+            className="app-hero-art-link app-focus"
           >
             {/* Hover Open chip */}
             <span className="app-hero-open-chip" aria-hidden="true">

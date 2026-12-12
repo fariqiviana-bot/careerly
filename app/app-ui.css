@@ -722,6 +722,13 @@
 }
 
 /* Hero grid: 1fr / 380px (>=1280), 1fr / 300px (1024..1279), 1fr (<1024) */
+/* IMPORTANT: overflow:visible on .app-hero so / slash menu & Dismiss menu never clip */
+.app-v5 .app-island.app-hero {
+  position: relative;
+  z-index: 10;
+  overflow: visible;
+}
+
 .app-v5 .app-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -871,8 +878,8 @@
   padding: 6px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--app-paper) 94%, transparent),
-    color-mix(in srgb, var(--app-paper) 82%, transparent)
+    color-mix(in srgb, var(--app-paper) 96%, transparent),
+    color-mix(in srgb, var(--app-paper) 88%, transparent)
   );
   backdrop-filter: blur(24px) saturate(1.5);
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
@@ -992,20 +999,29 @@
   background: var(--app-thumb-bg);
   overflow: hidden;
   border-top: 1px solid var(--app-hair);
+  border-radius: 0 0 calc(var(--app-r-island) - 1px) calc(var(--app-r-island) - 1px);
 }
 
 @media (min-width: 1024px) {
   .app-v5 .app-hero-art {
     min-height: 296px;
     border-top: 0;
+    border-radius: 0 calc(var(--app-r-island) - 1px) calc(var(--app-r-island) - 1px) 0;
   }
+}
+
+.app-v5 .app-hero-art-link {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: pointer;
 }
 
 .app-v5 .app-hero-paper-back {
   position: absolute;
   left: 50%;
   margin-left: -68px;
-  top: 44px;
+  top: 48px;
   width: 196px;
   height: 270px;
   background: var(--app-paper);
@@ -1015,14 +1031,14 @@
   box-shadow: 0 10px 20px -12px color-mix(in srgb, var(--app-forest-2) 30%, transparent);
   overflow: hidden;
   pointer-events: none;
-  transition: transform var(--app-t-slide) var(--app-spring);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .app-v5 .app-hero-paper-front {
   position: absolute;
   left: 50%;
   margin-left: -98px;
-  top: 34px;
+  top: 40px;
   width: 196px;
   height: 270px;
   background: var(--app-paper);
@@ -1030,7 +1046,10 @@
   transform: rotate(-2deg);
   box-shadow: var(--app-shadow-lift);
   overflow: hidden;
-  transition: transform var(--app-t-slide) var(--app-spring), box-shadow var(--app-t-slide) var(--app-ease-out);
+  pointer-events: none;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
 }
 
 @media (min-width: 1280px) {
@@ -1044,18 +1063,22 @@
   }
 }
 
-.app-v5 .app-hero-art-link:hover .app-hero-paper-front {
-  transform: rotate(-2deg) translateY(-4px) scale(1.02);
+/* Hovering ANY part of the right preview panel smoothly lifts the paper and shows the Open chip */
+.app-v5 .app-hero-art:hover .app-hero-paper-front,
+.app-v5 .app-hero-art-link:focus-visible .app-hero-paper-front {
+  transform: rotate(-2deg) translateY(-6px) scale(1.02);
+  box-shadow: 0 30px 46px -18px color-mix(in srgb, var(--app-forest-2) 52%, transparent);
 }
 
-.app-v5 .app-hero-art-link:hover .app-hero-paper-back {
-  transform: rotate(5.5deg) translateY(-2px);
+.app-v5 .app-hero-art:hover .app-hero-paper-back,
+.app-v5 .app-hero-art-link:focus-visible .app-hero-paper-back {
+  transform: rotate(5.5deg) translateY(-3px);
 }
 
 .app-v5 .app-hero-open-chip {
   position: absolute;
-  right: 16px;
-  top: 16px;
+  right: 12px;
+  top: 12px;
   z-index: 20;
   height: 28px;
   padding: 0 12px;
@@ -1066,7 +1089,7 @@
   font-size: var(--app-fs-meta);
   font-weight: 500;
   color: var(--app-ink);
-  background: color-mix(in srgb, var(--app-paper) 82%, transparent);
+  background: color-mix(in srgb, var(--app-paper) 86%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow:
@@ -1074,10 +1097,11 @@
     0 6px 14px -8px color-mix(in srgb, var(--app-ink) 35%, transparent);
   opacity: 0;
   transform: translateY(-2px);
-  transition: opacity var(--app-t-hover) ease, transform var(--app-t-hover) var(--app-ease-out);
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.app-v5 .app-hero-art-link:hover .app-hero-open-chip,
+.app-v5 .app-hero-art:hover .app-hero-open-chip,
 .app-v5 .app-hero-art-link:focus-visible .app-hero-open-chip {
   opacity: 1;
   transform: translateY(0);
@@ -1101,6 +1125,7 @@
     0 8px 20px -10px color-mix(in srgb, var(--app-ink) 30%, transparent);
   font-size: var(--app-fs-meta);
   color: var(--app-ink);
+  pointer-events: none;
 }
 
 .app-v5 .app-hero-empty-art {
