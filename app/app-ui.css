@@ -103,7 +103,7 @@
   .app-v5 .app-glass-strong,
   .app-v5 .app-sidebar,
   .app-v5 .app-topbar,
-  .app-v5 .app-btn-secondary,
+  .fnv-ds.app-v5 .app-btn-secondary,
   .app-v5 .app-live-pill {
     background: var(--app-glass-fallback);
     backdrop-filter: none;
@@ -116,7 +116,7 @@
   .app-v5 .app-glass-strong,
   .app-v5 .app-sidebar,
   .app-v5 .app-topbar,
-  .app-v5 .app-btn-secondary,
+  .fnv-ds.app-v5 .app-btn-secondary,
   .app-v5 .app-live-pill {
     background: var(--app-glass-fallback);
     backdrop-filter: none;
@@ -130,10 +130,13 @@
   box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
 }
 
-/* ---- Approved Capsule Buttons (Primary & Secondary) ---- */
+/* ---- Approved Capsule Buttons (Primary & Secondary — high specificity beats farnavi-ds.css) ---- */
+.fnv-ds.app-v5 .app-btn-primary,
+.app-v5 .app-btn-primary,
 .app-btn-primary {
   position: relative;
   overflow: hidden;
+  border: 0;
   border-radius: var(--app-r-pill);
   background: var(--app-btn-primary);
   color: var(--app-btn-primary-ink);
@@ -143,6 +146,8 @@
   transition: transform var(--app-t-hover) var(--app-ease-out), filter var(--app-t-hover) var(--app-ease-out);
 }
 
+.fnv-ds.app-v5 .app-btn-primary::before,
+.app-v5 .app-btn-primary::before,
 .app-btn-primary::before {
   content: "";
   position: absolute;
@@ -160,22 +165,31 @@
   pointer-events: none;
 }
 
+.fnv-ds.app-v5 .app-btn-primary:hover:not(:disabled),
+.app-v5 .app-btn-primary:hover:not(:disabled),
 .app-btn-primary:hover:not(:disabled) {
   filter: brightness(1.06);
   transform: translateY(-1px);
 }
 
+.fnv-ds.app-v5 .app-btn-primary:active:not(:disabled),
+.app-v5 .app-btn-primary:active:not(:disabled),
 .app-btn-primary:active:not(:disabled) {
   transform: scale(0.97);
   filter: brightness(0.96);
 }
 
+.fnv-ds.app-v5 .app-btn-primary:focus-visible,
+.app-v5 .app-btn-primary:focus-visible,
 .app-btn-primary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
 }
 
+.fnv-ds.app-v5 .app-btn-secondary,
+.app-v5 .app-btn-secondary,
 .app-btn-secondary {
+  border: 0;
   border-radius: var(--app-r-pill);
   background: var(--app-btn-secondary);
   backdrop-filter: blur(16px);
@@ -187,21 +201,27 @@
   transition: transform var(--app-t-hover) var(--app-ease-out), background-color var(--app-t-hover) var(--app-ease-out);
 }
 
+.fnv-ds.app-v5 .app-btn-secondary:hover:not(:disabled),
+.app-v5 .app-btn-secondary:hover:not(:disabled),
 .app-btn-secondary:hover:not(:disabled) {
   background: var(--app-glass-strong);
 }
 
+.fnv-ds.app-v5 .app-btn-secondary:active:not(:disabled),
+.app-v5 .app-btn-secondary:active:not(:disabled),
 .app-btn-secondary:active:not(:disabled) {
   transform: scale(0.98);
 }
 
+.fnv-ds.app-v5 .app-btn-secondary:focus-visible,
+.app-v5 .app-btn-secondary:focus-visible,
 .app-btn-secondary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
 }
 
 /* ==========================================================================
-   TASK 2: EDGE-TO-EDGE GLASS SIDEBAR + FLOATING GLASS TOP BAR
+   TASK 2: EDGE-TO-EDGE GLASS SIDEBAR (244px expanded / 64px collapsed) + TOP BAR
    ========================================================================== */
 
 .app-v5 .app-sidebar {
@@ -214,17 +234,17 @@
   padding: 16px 12px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--app-paper) 86%, var(--app-bg)),
+    color-mix(in srgb, var(--app-paper) 88%, var(--app-bg)),
     color-mix(in srgb, var(--app-bg) 82%, var(--app-paper))
   );
   backdrop-filter: blur(24px) saturate(1.4);
   -webkit-backdrop-filter: blur(24px) saturate(1.4);
   box-shadow: inset -1px 0 0 var(--app-hair);
-  transition: width 240ms var(--app-ease-out);
+  transition: width 240ms var(--app-ease-out), padding 240ms var(--app-ease-out);
 }
 
 .app-v5 .app-sidebar[data-collapsed="true"] {
-  width: 76px;
+  width: 64px;
   padding: 16px 10px;
 }
 
@@ -257,7 +277,9 @@
   color: var(--app-ink-3);
 }
 
+/* Expanded nav item (38px high, radius 10) */
 .app-v5 .app-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -300,6 +322,28 @@
   color: var(--app-forest);
 }
 
+/* Collapsed 64px icon-rail tile (.ci: 44x40px centered square-ish tile) */
+.app-v5 .app-nav-item[data-collapsed="true"] {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  gap: 0;
+  margin-inline: auto;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--app-ink-3);
+}
+
+.app-v5 .app-nav-item[data-collapsed="true"]:hover {
+  background: var(--app-fill-2);
+  color: var(--app-ink);
+}
+
+.app-v5 .app-nav-item[data-collapsed="true"][data-active="true"] {
+  background: var(--app-tile-sage);
+  color: var(--app-forest);
+}
+
 .app-v5 .app-nav-icon-slot {
   width: 28px;
   height: 28px;
@@ -323,6 +367,16 @@
   color: var(--app-forest);
 }
 
+.app-v5 .app-nav-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-design);
+}
+
 .app-v5 .app-nav-count {
   margin-left: auto;
   font-size: var(--app-fs-small);
@@ -340,11 +394,23 @@
   padding-right: 4px;
 }
 
+/* Dark obsidian tooltip matching gallery 1 collapsed rail */
+.app-rail-tooltip {
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--app-obsidian) 94%, transparent);
+  color: var(--app-paper);
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--app-ink) 45%, transparent);
+}
+
 .app-v5 .app-pro-card {
   margin: 8px 0 10px;
   padding: 12px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--app-paper) 70%, transparent);
+  background: color-mix(in srgb, var(--app-paper) 72%, transparent);
   box-shadow: inset 0 1px 0 var(--app-paper), 0 0 0 1px var(--app-hair);
 }
 
@@ -359,6 +425,12 @@
   font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
+}
+
+.app-v5 .app-user-avatar[data-size="sm"] {
+  width: 28px;
+  height: 28px;
+  font-size: 10px;
 }
 
 /* ---- Floating Glass Top Bar (54px, radius 16px, 12px outer gap) ---- */
@@ -419,12 +491,11 @@
   box-shadow: 0 0 0 1px var(--app-hair);
 }
 
+/* IMPORTANT: No `display` property here so Tailwind `md:hidden` / `grid` work reliably */
 .app-v5 .app-icon-btn {
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  display: grid;
-  place-items: center;
   color: var(--app-ink-2);
   transition: background-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
 }

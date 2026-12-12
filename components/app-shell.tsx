@@ -164,13 +164,38 @@ function SidebarBrand({
   onToggleCollapse?: () => void;
   showCollapseBtn?: boolean;
 }) {
+  if (collapsed) {
+    return (
+      <div className="mb-3.5 flex justify-center">
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Expand sidebar"
+              className="app-brand-mark app-focus group relative cursor-pointer transition-transform hover:scale-[1.04]"
+            >
+              <Leaf
+                strokeWidth={1.7}
+                className="h-[15px] w-[15px] transition-opacity duration-150 group-hover:opacity-0"
+              />
+              <PanelLeft
+                strokeWidth={1.7}
+                className="absolute h-[15px] w-[15px] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+              />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={10} className="app-rail-tooltip flex items-center gap-2">
+            <span>Expand sidebar</span>
+            <span className="app-mono opacity-75">{"\u2318\\"}</span>
+          </TooltipContent>
+        </Tooltip>
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={cn(
-        "flex items-center pb-4",
-        collapsed ? "justify-center px-0" : "gap-2.5 px-1.5"
-      )}
-    >
+    <div className="flex items-center gap-2.5 px-1.5 pb-4">
       <Link
         href="/dashboard"
         aria-label="Farnavi Home"
@@ -179,11 +204,11 @@ function SidebarBrand({
         <span className="app-brand-mark">
           <Leaf strokeWidth={1.7} className="h-[15px] w-[15px]" />
         </span>
-        {!collapsed && <span className="app-brand-wordmark">Farnavi</span>}
+        <span className="app-brand-wordmark">Farnavi</span>
       </Link>
 
-      {showCollapseBtn && !collapsed && onToggleCollapse && (
-        <Tooltip>
+      {showCollapseBtn && onToggleCollapse && (
+        <Tooltip delayDuration={350}>
           <TooltipTrigger asChild>
             <button
               type="button"
@@ -194,8 +219,9 @@ function SidebarBrand({
               <PanelLeft strokeWidth={1.7} className="h-[15px] w-[15px]" />
             </button>
           </TooltipTrigger>
-          <TooltipContent side="right">
-            Collapse sidebar <span className="app-mono ml-1 opacity-75">{"\u2318\\"}</span>
+          <TooltipContent side="right" sideOffset={8} className="app-rail-tooltip flex items-center gap-2">
+            <span>Collapse sidebar</span>
+            <span className="app-mono opacity-75">{"\u2318\\"}</span>
           </TooltipContent>
         </Tooltip>
       )}
@@ -248,52 +274,65 @@ function NavLinks({
     const badgeCount = it.countKey ? counts[it.countKey] : 0;
     const isPinned = pinnedHrefs.includes(it.href);
 
-    const linkEl = (
-      <Link
-        href={it.href}
-        data-nav-link="true"
-        data-active={active ? "true" : "false"}
-        onClick={onNavigate}
-        onContextMenu={(e) => onContextMenuItem?.(e, it)}
-        className={cn(
-          "app-nav-item app-focus",
-          collapsed && "justify-center px-0"
-        )}
-      >
-        <span className="app-nav-icon-slot">
-          <it.icon strokeWidth={1.7} className="h-4 w-4" />
-        </span>
-        {!collapsed && (
-          <>
-            <span className="truncate">{it.label}</span>
-            {isPinned && (
-              <Pin
-                strokeWidth={1.7}
-                aria-hidden="true"
-                className="h-3 w-3 shrink-0 text-[var(--app-ink-3)] opacity-70"
-              />
-            )}
-            {badgeCount > 0 && <span className="app-nav-count">{badgeCount}</span>}
-            {!badgeCount && it.kbd && <span className="app-nav-kbd">{it.kbd}</span>}
-          </>
-        )}
-      </Link>
-    );
-
     if (collapsed) {
       return (
-        <Tooltip key={it.href} delayDuration={350}>
-          <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
-          <TooltipContent side="right" className="flex items-center gap-2">
+        <Tooltip key={it.href} delayDuration={300}>
+          <TooltipTrigger asChild>
+            <Link
+              href={it.href}
+              data-nav-link="true"
+              data-active={active ? "true" : "false"}
+              data-collapsed="true"
+              aria-label={badgeCount > 0 ? `${it.label} (${badgeCount})` : it.label}
+              onClick={onNavigate}
+              onContextMenu={(e) => onContextMenuItem?.(e, it)}
+              className="app-nav-item app-focus"
+            >
+              <it.icon strokeWidth={1.7} className="h-[17px] w-[17px] shrink-0" />
+              {badgeCount > 0 && !active && (
+                <span className="app-nav-dot" aria-hidden="true" />
+              )}
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent
+            side="right"
+            sideOffset={10}
+            className="app-rail-tooltip flex items-center gap-2"
+          >
             <span>{it.label}</span>
-            {badgeCount > 0 && <span className="app-tnum opacity-75">{badgeCount}</span>}
-            {!badgeCount && it.kbd && <span className="app-mono opacity-75">{it.kbd}</span>}
+            {badgeCount > 0 && <span className="app-tnum opacity-70">{badgeCount}</span>}
+            {!badgeCount && it.kbd && <span className="app-mono opacity-70">{it.kbd}</span>}
           </TooltipContent>
         </Tooltip>
       );
     }
 
-    return <React.Fragment key={it.href}>{linkEl}</React.Fragment>;
+    return (
+      <Link
+        key={it.href}
+        href={it.href}
+        data-nav-link="true"
+        data-active={active ? "true" : "false"}
+        data-collapsed="false"
+        onClick={onNavigate}
+        onContextMenu={(e) => onContextMenuItem?.(e, it)}
+        className="app-nav-item app-focus"
+      >
+        <span className="app-nav-icon-slot">
+          <it.icon strokeWidth={1.7} className="h-4 w-4" />
+        </span>
+        <span className="truncate">{it.label}</span>
+        {isPinned && (
+          <Pin
+            strokeWidth={1.7}
+            aria-hidden="true"
+            className="h-3 w-3 shrink-0 text-[var(--app-ink-3)] opacity-70"
+          />
+        )}
+        {badgeCount > 0 && <span className="app-nav-count">{badgeCount}</span>}
+        {!badgeCount && it.kbd && <span className="app-nav-kbd">{it.kbd}</span>}
+      </Link>
+    );
   };
 
   return (
@@ -301,7 +340,10 @@ function NavLinks({
       ref={navRef}
       onKeyDown={handleNavKeyDown}
       aria-label="Workspace navigation"
-      className="flex-1 overflow-y-auto pr-0.5 scrollbar-thin"
+      className={cn(
+        "flex-1 overflow-y-auto scrollbar-thin",
+        collapsed ? "flex flex-col items-center gap-1" : "pr-0.5"
+      )}
     >
       {pinnedItems.length > 0 && !collapsed && (
         <div className="mb-2">
@@ -310,18 +352,32 @@ function NavLinks({
         </div>
       )}
 
-      <div className={cn(collapsed ? "space-y-1" : "space-y-2")}>
-        {NAV_GROUPS.map((g, gIdx) => (
-          <div key={g.group}>
-            {!collapsed && (
+      {collapsed ? (
+        <div className="flex w-full flex-col items-center gap-1">
+          {NAV_GROUPS.map((g, gIdx) => (
+            <React.Fragment key={g.group}>
+              {gIdx > 0 && (
+                <div
+                  className="my-1 h-px w-5 shrink-0 bg-[var(--app-hair)]"
+                  aria-hidden="true"
+                />
+              )}
+              {g.items.map((it) => renderLink(it))}
+            </React.Fragment>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {NAV_GROUPS.map((g, gIdx) => (
+            <div key={g.group}>
               <div className={cn("app-nav-group-label", gIdx === 0 && "pt-0")}>
                 {g.group}
               </div>
-            )}
-            <div className="space-y-0.5">{g.items.map((it) => renderLink(it))}</div>
-          </div>
-        ))}
-      </div>
+              <div className="space-y-0.5">{g.items.map((it) => renderLink(it))}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }
@@ -340,24 +396,11 @@ function SidebarFooter({
   const planLabel = useMemo(() => formatPlanLabel(user.plan), [user.plan]);
   const helpActive = path === "/help";
 
-  const helpLink = (
-    <Link
-      href="/help"
-      onClick={onNavigate}
-      data-active={helpActive ? "true" : "false"}
-      className={cn("app-nav-item app-focus", collapsed && "justify-center px-0")}
-    >
-      <span className="app-nav-icon-slot">
-        <CircleHelp strokeWidth={1.7} className="h-4 w-4" />
-      </span>
-      {!collapsed && <span className="truncate">Help</span>}
-    </Link>
-  );
-
   const accountMenuContent = (
     <DropdownMenuContent
       align={collapsed ? "end" : "start"}
       side={collapsed ? "right" : "top"}
+      sideOffset={collapsed ? 10 : 6}
       className="app-glass-strong w-56 rounded-[14px] border-0 p-1.5"
     >
       <DropdownMenuLabel className="px-2.5 py-2">
@@ -401,100 +444,108 @@ function SidebarFooter({
     </DropdownMenuContent>
   );
 
+  if (collapsed) {
+    return (
+      <div className="mt-auto flex shrink-0 flex-col items-center gap-1.5 pt-2">
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>
+            <Link
+              href="/help"
+              onClick={onNavigate}
+              data-active={helpActive ? "true" : "false"}
+              data-collapsed="true"
+              aria-label="Help"
+              className="app-nav-item app-focus"
+            >
+              <CircleHelp strokeWidth={1.7} className="h-[17px] w-[17px]" />
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={10} className="app-rail-tooltip">
+            Help
+          </TooltipContent>
+        </Tooltip>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Account menu"
+              className="app-focus grid h-10 w-11 cursor-pointer place-items-center rounded-[10px] transition-colors hover:bg-[var(--app-fill-2)]"
+            >
+              <span className="app-user-avatar" data-size="sm">
+                {initials}
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          {accountMenuContent}
+        </DropdownMenu>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-auto shrink-0 pt-2">
       {/* Help link */}
-      {collapsed ? (
-        <Tooltip delayDuration={350}>
-          <TooltipTrigger asChild>{helpLink}</TooltipTrigger>
-          <TooltipContent side="right">Help</TooltipContent>
-        </Tooltip>
-      ) : (
-        helpLink
-      )}
+      <Link
+        href="/help"
+        onClick={onNavigate}
+        data-active={helpActive ? "true" : "false"}
+        data-collapsed="false"
+        className="app-nav-item app-focus"
+      >
+        <span className="app-nav-icon-slot">
+          <CircleHelp strokeWidth={1.7} className="h-4 w-4" />
+        </span>
+        <span className="truncate">Help</span>
+      </Link>
 
       {/* Go Pro card */}
-      {collapsed ? (
-        <div className="my-2 flex justify-center">
-          <Tooltip delayDuration={350}>
-            <TooltipTrigger asChild>
-              <Link
-                href="/pricing"
-                onClick={onNavigate}
-                aria-label="Go Pro — See plans"
-                className="app-focus grid h-9 w-9 place-items-center rounded-[10px] bg-[var(--app-paper)] text-[var(--app-design)] shadow-[var(--app-btn-secondary-shadow)] transition-colors hover:bg-[var(--app-design-50)]"
-              >
-                <Crown strokeWidth={1.7} className="h-4 w-4" />
-              </Link>
-            </TooltipTrigger>
-            <TooltipContent side="right">Go Pro · See plans</TooltipContent>
-          </Tooltip>
+      <div className="app-pro-card">
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--app-ink)]">
+          <Crown strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-design)]" />
+          <span>Go Pro</span>
         </div>
-      ) : (
-        <div className="app-pro-card">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--app-ink)]">
-            <Crown strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-design)]" />
-            <span>Go Pro</span>
-          </div>
-          <p className="mt-1 mb-2.5 text-[12px] leading-snug text-[var(--app-ink-2)]">
-            8 more templates and unlimited checks
-          </p>
-          <Button asChild variant="app-secondary" size="sm" className="w-full justify-center">
-            <Link href="/pricing" onClick={onNavigate}>
-              See plans
-            </Link>
-          </Button>
-        </div>
-      )}
+        <p className="mt-1 mb-2.5 text-[12px] leading-snug text-[var(--app-ink-2)]">
+          8 more templates and unlimited checks
+        </p>
+        <Button asChild variant="app-secondary" size="sm" className="h-[30px] w-full justify-center">
+          <Link href="/pricing" onClick={onNavigate}>
+            See plans
+          </Link>
+        </Button>
+      </div>
 
       {/* User row */}
-      {collapsed ? (
-        <div className="flex justify-center pt-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="Account menu"
-                className="app-focus cursor-pointer rounded-full"
-              >
-                <span className="app-user-avatar">{initials}</span>
-              </button>
-            </DropdownMenuTrigger>
-            {accountMenuContent}
-          </DropdownMenu>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2.5 px-1.5 pt-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="app-focus flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[10px] py-1 text-left"
-              >
-                <span className="app-user-avatar">{initials}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium leading-tight text-[var(--app-ink)]">
-                    {user.name || "Farnavi Member"}
-                  </div>
-                  <div className="mt-0.5 truncate text-[11.5px] leading-tight text-[var(--app-ink-3)]">
-                    {planLabel}
-                  </div>
+      <div className="flex items-center gap-2.5 px-1.5 pt-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="app-focus flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[10px] py-1 text-left"
+            >
+              <span className="app-user-avatar">{initials}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-medium leading-tight text-[var(--app-ink)]">
+                  {user.name || "Farnavi Member"}
                 </div>
-              </button>
-            </DropdownMenuTrigger>
-            {accountMenuContent}
-          </DropdownMenu>
+                <div className="mt-0.5 truncate text-[11.5px] leading-tight text-[var(--app-ink-3)]">
+                  {planLabel}
+                </div>
+              </div>
+            </button>
+          </DropdownMenuTrigger>
+          {accountMenuContent}
+        </DropdownMenu>
 
-          <Link
-            href="/settings"
-            onClick={onNavigate}
-            aria-label="Settings"
-            className="app-focus grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-[var(--app-ink-3)] transition-colors hover:bg-[var(--app-fill-2)] hover:text-[var(--app-ink)]"
-          >
-            <Settings strokeWidth={1.7} className="h-[15px] w-[15px]" />
-          </Link>
-        </div>
-      )}
+        <Link
+          href="/settings"
+          onClick={onNavigate}
+          aria-label="Settings"
+          className="app-focus grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-[var(--app-ink-3)] transition-colors hover:bg-[var(--app-fill-2)] hover:text-[var(--app-ink)]"
+        >
+          <Settings strokeWidth={1.7} className="h-[15px] w-[15px]" />
+        </Link>
+      </div>
     </div>
   );
 }
@@ -646,32 +697,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider delayDuration={200}>
       <div className="relative z-[1] flex min-h-screen overflow-x-clip pb-[72px] md:pb-0">
-        {/* DESKTOP EDGE-TO-EDGE FULL-HEIGHT GLASS SIDEBAR */}
+        {/* DESKTOP EDGE-TO-EDGE FULL-HEIGHT GLASS SIDEBAR (244px / 64px) */}
         <aside
           data-collapsed={collapsed ? "true" : "false"}
           className="app-sidebar hidden flex-col md:flex"
         >
           <SidebarBrand collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
-
-          {collapsed && (
-            <div className="mb-2 flex justify-center">
-              <Tooltip delayDuration={350}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={toggleCollapsed}
-                    aria-label="Expand sidebar"
-                    className="app-focus grid h-8 w-8 cursor-pointer place-items-center rounded-[9px] text-[var(--app-ink-3)] transition-colors hover:bg-[var(--app-fill-2)] hover:text-[var(--app-ink)]"
-                  >
-                    <PanelLeft strokeWidth={1.7} className="h-[15px] w-[15px]" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  Expand sidebar <span className="app-mono ml-1 opacity-75">{"\u2318\\"}</span>
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          )}
 
           <NavLinks
             collapsed={collapsed}
@@ -693,12 +724,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             data-scrolled={scrolled ? "true" : "false"}
             className="app-topbar flex shrink-0 items-center gap-2.5"
           >
+            {/* Mobile-only Hamburger Trigger (strictly hidden on md+) */}
             <Sheet open={mobileNav} onOpenChange={setMobileNav}>
               <SheetTrigger asChild>
                 <button
                   type="button"
                   aria-label="Open workspace menu"
-                  className="app-icon-btn app-focus -ml-2 cursor-pointer md:hidden"
+                  className="app-icon-btn app-focus -ml-2 grid place-items-center cursor-pointer md:hidden"
                 >
                   <Menu strokeWidth={1.7} className="h-[17px] w-[17px]" />
                 </button>
@@ -850,7 +882,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Quick search"
                 onClick={() => setCmd(true)}
-                className="app-icon-btn app-focus cursor-pointer md:hidden"
+                className="app-icon-btn app-focus grid place-items-center cursor-pointer md:hidden"
               >
                 <Search strokeWidth={1.7} className="h-4 w-4" />
               </button>
@@ -860,7 +892,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     aria-label="Notifications"
-                    className="app-icon-btn app-focus relative cursor-pointer"
+                    className="app-icon-btn app-focus relative grid place-items-center cursor-pointer"
                   >
                     <Bell strokeWidth={1.7} className="h-4 w-4" />
                     <span className="app-bell-dot" aria-hidden="true" />
@@ -890,7 +922,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   variant="app-primary"
                   onClick={() => setCreateOpen(true)}
-                  className="h-9 shrink-0 gap-1.5 px-3.5 sm:px-4"
+                  className="h-9 shrink-0 gap-1.5 px-4"
                 >
                   <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
                   <span className="hidden sm:inline">New document</span>
