@@ -1,4 +1,5 @@
 import "@/app/farnavi-ds.css";
+import "@/app/app-ui.css";
 import { AppShell } from "@/components/app-shell";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

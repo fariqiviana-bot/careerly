@@ -52,6 +52,123 @@
   --chart-4: #b98a4e;
   --chart-5: #8a6f9e;
   --chart-6: #c05b49;
+
+/* ==========================================================================
+   FARNAVI App UI tokens · dashboard kit · approved 2026-12-12
+   PASTE INSIDE the existing `:root { ... }` block of app/globals.css,
+   at the END of that block. Do NOT change or remove any existing variable.
+   All new names start with --app- so they never collide with the old palette.
+   Component CSS must only use var(--app-*) — no hex values in components.
+   ========================================================================== */
+
+  /* ---- Page + surfaces ---- */
+  --app-bg: #F1F3F1;                       /* page background (cool, never cream) */
+  --app-bg-wash-1: #E2EEE5;                /* soft sage wash, top-left */
+  --app-bg-wash-2: #E7E3F3;                /* soft heather wash, bottom-right */
+  --app-dot: rgba(16, 24, 19, .05);        /* faint dot grid on page bg */
+  --app-paper: #FFFFFF;
+  --app-island: rgba(255, 255, 255, .88);  /* content islands (NOT glass: blur only as fallback-safe extra) */
+  --app-island-border: #FFFFFF;
+  --app-hair: rgba(16, 24, 19, .08);       /* 1px dividers */
+  --app-fill-1: rgba(16, 24, 19, .025);    /* KPI strip, wells */
+  --app-fill-2: rgba(16, 24, 19, .045);    /* search field, chips */
+  --app-fill-3: rgba(16, 24, 19, .06);
+
+  /* ---- Ink ---- */
+  --app-ink: #101813;
+  --app-ink-2: #46524A;
+  --app-ink-3: #6E7871;
+
+  /* ---- Brand ---- */
+  --app-forest: #2E4636;
+  --app-forest-2: #1F3127;
+  --app-forest-hi: #5F7C63;
+  --app-forest-lo: #22352A;
+  --app-obsidian: #132019;
+  --app-sage-50: #EEF3EE;
+  --app-sage-100: #E1EAE2;
+  --app-sage-200: #C8D8CA;
+  --app-sage-600: #4E6B55;
+  --app-clay: #C9785A;                     /* brand accent; NOT used on dashboard (no orange UI) */
+
+  /* ---- Mode colours (one per mode, used for active tiles + tags) ---- */
+  --app-write: #2E4636;                    /* sage/forest */
+  --app-design: #5E5490;                   /* heather */
+  --app-design-50: #F0EEF7;
+  --app-check: #365F79;                    /* mist blue */
+  --app-tailor: #8A6A1C;                   /* soft gold (text) */
+
+  /* ---- Meaning (colour only when it means something) ---- */
+  --app-ok: #3F7A55;       --app-ok-ink: #2F6B45;   --app-ok-bg: rgba(63, 122, 85, .12);
+  --app-need: #B48A22;     --app-need-ink: #8A6A1C; --app-need-bg: rgba(180, 138, 34, .14);   /* gold = "needs you" */
+  --app-info: #5C88A3;     /* interviews, mist */
+  --app-stop: #B23442;     --app-stop-ink: #9A3540; --app-stop-bg: rgba(178, 52, 66, .1);    /* red ONLY for a real stop / destructive */
+
+  /* ---- Tracker stage colours (Job tracker bar) ---- */
+  --app-stage-recommended: #B7CCD8;
+  --app-stage-saved: #C9C1E6;
+  --app-stage-ready: #DCCC9A;
+  --app-stage-applied: #8FB39A;
+  --app-stage-interviewing: #2E4636;
+
+  /* ---- Tinted glass icon tiles (sidebar active, hero, next step) ---- */
+  --app-tile-sage: linear-gradient(150deg, rgba(214,232,219,.95), rgba(160,196,171,.75));
+  --app-tile-heather: linear-gradient(150deg, rgba(234,230,247,.95), rgba(186,176,226,.75));
+  --app-tile-mist: linear-gradient(150deg, rgba(226,237,244,.95), rgba(170,198,215,.75));
+  --app-tile-gold: linear-gradient(150deg, rgba(247,239,214,.95), rgba(222,201,140,.75));
+  --app-thumb-bg: radial-gradient(80% 70% at 10% 0%, #D6E8DB, transparent 65%),
+                  radial-gradient(80% 80% at 100% 100%, #DED8F1, transparent 60%),
+                  linear-gradient(160deg, #E6F0E8, #EAE6F5);   /* green→heather under resume thumbnails */
+
+  /* ---- Glass (functional layer only: top bar, sidebar, menus, sheets, pill, hover bars) ---- */
+  --app-glass: rgba(255, 255, 255, .72);
+  --app-glass-strong: rgba(255, 255, 255, .9);
+  --app-glass-blur: 20px;
+  --app-glass-sat: 1.5;
+  --app-glass-edge: inset 0 1px 0 #FFFFFF, 0 0 0 1px rgba(16, 24, 19, .07);
+  --app-glass-fallback: #FAFBFA;           /* used with prefers-reduced-transparency or no backdrop-filter */
+
+  /* ---- Buttons (approved 16:14) ---- */
+  --app-btn-primary: radial-gradient(120% 140% at 30% 0%, #5F7C63 0%, #2E4636 55%, #22352A 100%);
+  --app-btn-primary-ink: #F8F4EC;
+  --app-btn-primary-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -5px 12px rgba(0,0,0,.16), 0 8px 18px -10px rgba(34,53,42,.6);
+  --app-btn-secondary: rgba(255, 255, 255, .62);
+  --app-btn-secondary-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 1px rgba(16,24,19,.08), 0 6px 16px -12px rgba(40,60,45,.3);
+
+  /* ---- Shadows ---- */
+  --app-shadow-island: 0 1px 2px rgba(16,24,19,.04), 0 24px 50px -32px rgba(16,24,19,.3);
+  --app-shadow-pop: 0 24px 50px -24px rgba(16,24,19,.45);
+  --app-shadow-lift: 0 22px 40px -18px rgba(16,24,19,.5);
+
+  /* ---- Radius ---- */
+  --app-r-xs: 6px;  --app-r-sm: 9px;  --app-r-md: 12px;  --app-r-lg: 16px;
+  --app-r-island: 22px;  --app-r-pill: 999px;
+
+  /* ---- Layout ---- */
+  --app-sidebar-w: 244px;
+  --app-topbar-h: 54px;
+  --app-gap: 14px;
+  --app-hero-art-w: 380px;
+  --app-content-max: 1180px;
+
+  /* ---- Type ---- */
+  --app-font-serif: "Fraunces", Georgia, "Times New Roman", serif;   /* page titles + section titles only */
+  --app-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --app-font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; /* keyboard hints, error codes */
+  --app-fs-h1: 34px;  --app-fs-h2: 21px;  --app-fs-body: 13.5px;  --app-fs-meta: 12.5px;  --app-fs-small: 11.5px;
+  --app-fs-kpi: 26px;
+
+  /* ---- Motion (see README · Motion) ---- */
+  --app-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --app-spring: linear(0, .32 8%, .76 20%, 1.02 34%, 1.04 42%, 1.01 58%, 1);  /* ≈ stiffness 380 / damping 30 */
+  --app-t-hover: 120ms;
+  --app-t-close: 150ms;
+  --app-t-slide: 220ms;
+  --app-t-open: 250ms;
+  --app-t-digits: 260ms;
+  --app-lift-scale: 1.04;
+  --app-dim: rgba(16, 24, 19, .12);
+  --app-dim-blur: 2.5px;
 }
 
 @theme inline {

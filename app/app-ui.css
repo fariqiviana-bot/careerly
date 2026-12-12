@@ -1,0 +1,121 @@
+/* ==========================================================================
+   FARNAVI App UI v8 — Fonts, Page Atmosphere & Functional Glass Layer
+   Imported once in app/(app)/layout.tsx after farnavi-ds.css.
+   STRICT RULE: Zero hex values in this file — only var(--app-*) tokens.
+   ========================================================================== */
+
+/* ---- Self-hosted UI fonts (Fraunces 400/500, Inter 400/500/600, JetBrains Mono 500) ---- */
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/app-ui/fraunces_latest_latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/app-ui/fraunces_latest_latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/app-ui/inter-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/app-ui/inter-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/app-ui/inter-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/app-ui/jetbrains-mono_latest_latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---- Page background scoped to .app-v5 (--app-bg + two soft washes + faint dot grid) ---- */
+.app-v5 {
+  font-family: var(--app-font-sans);
+  color: var(--app-ink);
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--app-bg);
+  background-image:
+    radial-gradient(circle, var(--app-dot) 1px, transparent 1.3px),
+    radial-gradient(700px 520px at 22% 8%, var(--app-bg-wash-1), transparent 65%),
+    radial-gradient(640px 520px at 78% 104%, var(--app-bg-wash-2), transparent 62%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-attachment: fixed, fixed, fixed;
+}
+
+/* ---- Typography helpers ---- */
+.app-v5 .app-serif {
+  font-family: var(--app-font-serif);
+}
+
+.app-v5 .app-mono {
+  font-family: var(--app-font-mono);
+}
+
+.app-v5 .app-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Glass helper (functional layer ONLY: top bar, sidebar, menus, sheets, live pill, hover action bars) ---- */
+.app-v5 .app-glass {
+  background: var(--app-glass);
+  backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  -webkit-backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  box-shadow: var(--app-glass-edge);
+}
+
+.app-v5 .app-glass-strong {
+  background: var(--app-glass-strong);
+  backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  -webkit-backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  box-shadow: var(--app-glass-edge), var(--app-shadow-pop);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .app-v5 .app-glass,
+  .app-v5 .app-glass-strong {
+    background: var(--app-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-v5 .app-glass,
+  .app-v5 .app-glass-strong {
+    background: var(--app-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* ---- Accessible keyboard focus ring (2px white + 2px forest) ---- */
+.app-v5 .app-focus:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
+}
