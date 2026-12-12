@@ -9,6 +9,7 @@ import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
 import { HeroIsland } from "@/components/dashboard/hero-island";
 import { ProgressSection } from "@/components/dashboard/progress-section";
+import { RecentDocsSection } from "@/components/dashboard/recent-docs-section";
 import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
 import {
@@ -96,7 +97,7 @@ function docTopTag(doc: Doc): string | null {
 
 export default function Dashboard() {
   const router = useRouter();
-  const { user, docs, tracker, interviews, updateDoc } = useStore();
+  const { user, docs, tracker, interviews, updateDoc, renameDoc, duplicateDoc, removeDoc } = useStore();
 
   const [focus, setFocus] = useState<FocusTab>("resume");
   const [createOpen, setCreateOpen] = useState(false);
@@ -337,88 +338,46 @@ export default function Dashboard() {
           setCreateOpen(true);
         }}
       />
-      {/* TASK 4: YOUR PROGRESS (3 tabs, 4 real KPIs, time range & right-click goal/hide menu) */}
-      <ProgressSection
-        resumes={resumes}
-        tailoredDocs={tailoredDocs}
-        coverDocs={coverDocs}
-        primaryResume={primaryResume}
-        primaryAnalysis={primaryAnalysis}
-        analysisLoading={analysisLoading}
-        tracker={tracker}
-        interviews={interviews}
-        onCreateResume={() => {
-          setCreateInitialMode("hub");
-          setDroppedFile(null);
-          setCreateOpen(true);
-        }}
-        onAskSage={(prompt) => {
-          setSagePrompt(prompt);
-          setSageOpen(true);
-        }}
-      />
-      {/* PANEL C: Recent Documents */}
-      <section className="v5-panel p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2.5">
-            <h2 className="v5-section-title">Recent documents</h2>
-            <span className="text-[12px] text-[#878C89]">
-              {docs.length} {docs.length === 1 ? "document" : "documents"}
-            </span>
-          </div>
-          <Link
-            href="/documents"
-            className="inline-flex items-center gap-0.5 text-[12.5px] font-medium text-[#4A4F4C] transition-colors hover:text-[#0E100F]"
-          >
-            <span>All documents</span>
-            <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+      {/* TASK 4 + TASK 5: SHARED ISLAND (Your progress + Recent documents, exact golden structure) */}
+      <section aria-label="Progress and recent documents" className="app-sec">
+        <ProgressSection
+          embedded
+          resumes={resumes}
+          tailoredDocs={tailoredDocs}
+          coverDocs={coverDocs}
+          primaryResume={primaryResume}
+          primaryAnalysis={primaryAnalysis}
+          analysisLoading={analysisLoading}
+          tracker={tracker}
+          interviews={interviews}
+          onCreateResume={() => {
+            setCreateInitialMode("hub");
+            setDroppedFile(null);
+            setCreateOpen(true);
+          }}
+          onAskSage={(prompt) => {
+            setSagePrompt(prompt);
+            setSageOpen(true);
+          }}
+        />
 
-        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {sortedDocs.slice(0, 3).map((doc) => {
-            const tag = docTopTag(doc);
-            const title = cleanDocTitle(doc.title);
-            return (
-              <Link
-                key={doc.id}
-                href={`/editor/${doc.id}`}
-                className="group flex flex-col"
-              >
-                <div className="v5-canvas-bg relative flex h-[176px] items-start justify-center overflow-hidden rounded-[12px] border border-[#EFEFEE] px-5 pt-4 transition-all group-hover:border-[#C3D8CA]">
-                  {tag && (
-                    <span className="absolute left-2.5 top-2.5 z-10 rounded-[6px] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#0E100F] shadow-[0_0_0_1px_rgba(16,24,20,0.06)]">
-                      {tag}
-                    </span>
-                  )}
-                  <div className="v5-resume-paper aspect-[210/297] w-[142px] overflow-hidden transition-transform duration-200 group-hover:-translate-y-1">
-                    <LiveDocThumb doc={doc} />
-                  </div>
-                </div>
-                <div className="mt-2.5 truncate text-[13px] font-semibold text-[#0E100F]">
-                  {title}
-                </div>
-                <div className="mt-0.5 truncate text-[11.5px] text-[#878C89]">
-                  {docTypeLabel(doc)} · edited {formatRelativeDate(doc.updatedAt)}
-                </div>
-              </Link>
-            );
-          })}
-
-          {/* Last Card: Dashed New Document */}
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="flex h-[176px] flex-col items-center justify-center rounded-[12px] border border-dashed border-[#D8DAD7] bg-[#FAFBFA] px-4 text-center transition-colors hover:border-[#22704C] hover:bg-[#EDF4EF]/40"
-          >
-            <Plus strokeWidth={1.5} className="h-5 w-5 text-[#4A4F4C]" />
-            <span className="mt-2 text-[12.5px] font-medium text-[#4A4F4C]">
-              New document
-            </span>
-          </button>
-        </div>
+        <RecentDocsSection
+          embedded
+          docs={sortedDocs}
+          onCreateResume={() => {
+            setCreateInitialMode("hub");
+            setDroppedFile(null);
+            setCreateOpen(true);
+          }}
+          onAskSage={(prompt) => {
+            setSagePrompt(prompt);
+            setSageOpen(true);
+          }}
+          onRenameDoc={renameDoc}
+          onDuplicateDoc={duplicateDoc}
+          onRemoveDoc={removeDoc}
+        />
       </section>
-
       {/* PANEL D: Bottom Row — 2 Columns (1.55fr / 1fr) */}
       <div className="grid grid-cols-1 gap-[10px] lg:grid-cols-[1.55fr_1fr]">
         {/* Left: Your job matches (Honest Empty State) + Get started (x of 3 done) */}
