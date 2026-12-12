@@ -8,6 +8,7 @@ import { LiveDocThumb } from "@/components/render/live-thumb";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
 import { HeroIsland } from "@/components/dashboard/hero-island";
+import { ProgressSection } from "@/components/dashboard/progress-section";
 import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
 import {
@@ -336,174 +337,26 @@ export default function Dashboard() {
           setCreateOpen(true);
         }}
       />
-      {/* PANEL B: Focus Panel (Two Columns, ~300px Desktop Height) */}
-      <section className="v5-panel overflow-hidden">
-        {/* Left: Segmented Focus Tabs + KPIs + Footer */}
-        <div className="flex flex-col justify-between p-5 sm:p-6">
-          {/* Header Row */}
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#878C89]">
-              Focus
-            </span>
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-[9px] bg-[#F2F3F1] p-0.5">
-              {FOCUS_TABS.map((t) => {
-                const active = focus === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setFocus(t.id)}
-                    className={cn(
-                      "rounded-[7px] px-2.5 py-1 text-[12px] transition-colors",
-                      active
-                        ? "bg-white font-medium text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.06)]"
-                        : "text-[#4A4F4C] hover:text-[#0E100F]"
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* KPI Columns (Real Data Only) */}
-          {focus === "resume" && (
-            <div className="my-6 grid grid-cols-1 gap-5 sm:grid-cols-[1.4fr_1fr_1fr] sm:gap-0 sm:divide-x sm:divide-[#EFEFEE]">
-              <div className="sm:pr-5">
-                <div className="text-[12px] text-[#878C89]">Resume score</div>
-                <div className="mt-1 flex items-baseline gap-1">
-                  <span className="v5-num text-[42px] leading-none">
-                    {primaryResume ? primaryScore : 0}
-                  </span>
-                  <span className="text-[13px] text-[#878C89]">/100</span>
-                </div>
-                <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-[#EFEFEE]">
-                  <div
-                    className="h-full rounded-full bg-[#22704C] transition-all duration-300"
-                    style={{ width: `${primaryResume ? primaryScore : 0}%` }}
-                  />
-                </div>
-                <div className="mt-2 truncate text-[11.5px] text-[#878C89]">
-                  {primaryResume ? cleanDocTitle(primaryResume.title) : "No resume yet"}
-                </div>
-              </div>
-
-              <div className="sm:px-5">
-                <div className="text-[12px] text-[#878C89]">Tailored resumes</div>
-                <div className="v5-num mt-2 text-[34px] leading-none">
-                  {tailoredDocs.length}
-                </div>
-                <div className="mt-2 truncate text-[11.5px] text-[#878C89]">
-                  {latestTailoredSub}
-                </div>
-              </div>
-
-              <div className="sm:pl-5">
-                <div className="text-[12px] text-[#878C89]">Cover letters</div>
-                <div className="v5-num mt-2 text-[34px] leading-none">
-                  {coverDocs.length}
-                </div>
-                <div className="mt-2 truncate text-[11.5px] text-[#878C89]">
-                  {latestCoverSub}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {focus === "jobs" && (
-            <div className="my-6 grid grid-cols-1 gap-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-[#EFEFEE]">
-              <div className="sm:pr-5">
-                <div className="text-[12px] text-[#878C89]">Saved jobs</div>
-                <div className="v5-num mt-2 text-[38px] leading-none">
-                  {savedJobsCount}
-                </div>
-                <div className="mt-2 text-[11.5px] text-[#878C89]">
-                  In your Job Tracker
-                </div>
-              </div>
-              <div className="sm:px-5">
-                <div className="text-[12px] text-[#878C89]">Applications sent</div>
-                <div className="v5-num mt-2 text-[38px] leading-none">
-                  {appliedCount}
-                </div>
-                <div className="mt-2 text-[11.5px] text-[#878C89]">
-                  Applied &amp; interviewing
-                </div>
-              </div>
-              <div className="sm:pl-5">
-                <div className="text-[12px] text-[#878C89]">Ready to apply</div>
-                <div className="v5-num mt-2 text-[38px] leading-none">
-                  {pipelineCounts.auto}
-                </div>
-                <div className="mt-2 text-[11.5px] text-[#878C89]">
-                  Prepared roles
-                </div>
-              </div>
-            </div>
-          )}
-
-          {focus === "interview" && (
-            <div className="my-6 grid grid-cols-1 gap-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-[#EFEFEE]">
-              <div className="sm:pr-5">
-                <div className="text-[12px] text-[#878C89]">Interviews</div>
-                <div className="v5-num mt-2 text-[38px] leading-none">
-                  {interviews.length}
-                </div>
-                <div className="mt-2 text-[11.5px] text-[#878C89]">
-                  Scheduled sessions
-                </div>
-              </div>
-              <div className="sm:px-5">
-                <div className="text-[12px] text-[#878C89]">Interviewing</div>
-                <div className="v5-num mt-2 text-[38px] leading-none">
-                  {pipelineCounts.interviewing}
-                </div>
-                <div className="mt-2 text-[11.5px] text-[#878C89]">
-                  Active pipeline roles
-                </div>
-              </div>
-              <div className="sm:pl-5">
-                <div className="text-[12px] text-[#878C89]">Next session</div>
-                <div className="mt-2 truncate text-[15px] font-semibold text-[#0E100F]">
-                  {interviews[0]?.company || "None scheduled"}
-                </div>
-                <div className="mt-1 truncate text-[11.5px] text-[#878C89]">
-                  {interviews[0]?.title || "Add an interview to prep"}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Footer Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EFEFEE] pt-4">
-            <div className="flex min-w-0 items-center gap-2 text-[12.5px] text-[#4A4F4C]">
-              <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-[#C3D8CA]" />
-              <span className="truncate">{nextActionHint}</span>
-            </div>
-            {primaryResume ? (
-              <Link
-                href={`/editor/${primaryResume.id}`}
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[9px] bg-[#0E100F] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#232725]"
-              >
-                <span>Open in Studio</span>
-                <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[9px] bg-[#0E100F] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#232725]"
-              >
-                <span>Create Resume</span>
-                <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-      </section>
-
+      {/* TASK 4: YOUR PROGRESS (3 tabs, 4 real KPIs, time range & right-click goal/hide menu) */}
+      <ProgressSection
+        resumes={resumes}
+        tailoredDocs={tailoredDocs}
+        coverDocs={coverDocs}
+        primaryResume={primaryResume}
+        primaryAnalysis={primaryAnalysis}
+        analysisLoading={analysisLoading}
+        tracker={tracker}
+        interviews={interviews}
+        onCreateResume={() => {
+          setCreateInitialMode("hub");
+          setDroppedFile(null);
+          setCreateOpen(true);
+        }}
+        onAskSage={(prompt) => {
+          setSagePrompt(prompt);
+          setSageOpen(true);
+        }}
+      />
       {/* PANEL C: Recent Documents */}
       <section className="v5-panel p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">

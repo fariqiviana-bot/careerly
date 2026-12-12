@@ -1173,3 +1173,391 @@
     transform: none !important;
   }
 }
+
+/* ==========================================================================
+   TASK 4: YOUR PROGRESS SECTION (golden + gallery 4, ZERO hex)
+   ========================================================================== */
+
+.app-v5 .app-sec {
+  padding: 20px;
+  background: var(--app-island);
+  border: 1px solid var(--app-island-border);
+  box-shadow: var(--app-shadow-island);
+  border-radius: var(--app-r-island);
+}
+
+@media (min-width: 640px) {
+  .app-v5 .app-sec {
+    padding: 22px 26px 24px;
+  }
+}
+
+.app-v5 .app-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.app-v5 .app-sec-title {
+  font-family: var(--app-font-serif);
+  font-weight: 400;
+  font-size: var(--app-fs-h2);
+  line-height: 1.15;
+  letter-spacing: -0.3px;
+  color: var(--app-ink);
+}
+
+.app-v5 .app-range-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: var(--app-fs-meta);
+  color: var(--app-ink-3);
+  background: transparent;
+  transition: background-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-range-btn:hover,
+.app-v5 .app-range-btn[data-open="true"] {
+  background: var(--app-fill-2);
+  color: var(--app-ink-2);
+}
+
+/* Segmented Tabs with sliding white spring thumb */
+.app-v5 .app-seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--app-fill-2);
+}
+
+.app-v5 .app-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 8px;
+  background: var(--app-paper);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--app-ink) 8%, transparent),
+    0 4px 10px -6px color-mix(in srgb, var(--app-ink) 22%, transparent);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.app-v5 .app-seg-tab {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--app-fs-body);
+  font-weight: 400;
+  color: var(--app-ink-2);
+  white-space: nowrap;
+  transition: color var(--app-t-hover) ease, transform var(--app-t-hover) ease;
+}
+
+.app-v5 .app-seg-tab:hover:not([data-active="true"]) {
+  color: var(--app-ink);
+}
+
+.app-v5 .app-seg-tab:active {
+  transform: scale(0.97);
+}
+
+.app-v5 .app-seg-tab[data-active="true"] {
+  color: var(--app-ink);
+  font-weight: 500;
+}
+
+.app-v5 .app-seg-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-forest);
+}
+
+/* 4-column KPI strip */
+.app-v5 .app-kpi-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: var(--app-r-lg);
+  background: var(--app-fill-1);
+  box-shadow: inset 0 0 0 1px var(--app-hair);
+}
+
+@media (min-width: 640px) {
+  .app-v5 .app-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-v5 .app-kpi-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.app-v5 .app-kpi-cell {
+  position: relative;
+  padding: 14px 18px;
+  min-width: 0;
+  border-top: 1px solid var(--app-hair);
+  border-radius: 0;
+  transition:
+    background-color var(--app-t-hover) ease,
+    box-shadow var(--app-t-hover) ease,
+    transform var(--app-t-slide) var(--app-spring);
+}
+
+.app-v5 .app-kpi-cell:first-child {
+  border-top: 0;
+  border-top-left-radius: var(--app-r-lg);
+  border-top-right-radius: var(--app-r-lg);
+}
+
+.app-v5 .app-kpi-cell:last-child {
+  border-bottom-left-radius: var(--app-r-lg);
+  border-bottom-right-radius: var(--app-r-lg);
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .app-v5 .app-kpi-cell:nth-child(2) {
+    border-top: 0;
+  }
+  .app-v5 .app-kpi-cell:nth-child(2n) {
+    border-left: 1px solid var(--app-hair);
+  }
+  .app-v5 .app-kpi-cell:first-child {
+    border-radius: var(--app-r-lg) 0 0 0;
+  }
+  .app-v5 .app-kpi-cell:nth-child(2) {
+    border-radius: 0 var(--app-r-lg) 0 0;
+  }
+  .app-v5 .app-kpi-cell:nth-child(3) {
+    border-radius: 0 0 0 var(--app-r-lg);
+  }
+  .app-v5 .app-kpi-cell:last-child {
+    border-radius: 0 0 var(--app-r-lg) 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-v5 .app-kpi-cell {
+    border-top: 0;
+    border-left: 1px solid var(--app-hair);
+    border-radius: 0;
+  }
+  .app-v5 .app-kpi-cell:first-child {
+    border-left: 0;
+    border-radius: var(--app-r-lg) 0 0 var(--app-r-lg);
+  }
+  .app-v5 .app-kpi-cell:last-child {
+    border-radius: 0 var(--app-r-lg) var(--app-r-lg) 0;
+  }
+}
+
+.app-v5 .app-kpi-cell:hover,
+.app-v5 .app-kpi-cell:focus-visible {
+  z-index: 2;
+  background: color-mix(in srgb, var(--app-paper) 94%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--app-hair-2),
+    0 10px 22px -16px color-mix(in srgb, var(--app-ink) 38%, transparent);
+}
+
+.app-v5 .app-kpi-cell[data-lifted="true"] {
+  z-index: 45;
+  transform: scale(1.03);
+  border-radius: 14px;
+  background: var(--app-paper);
+  box-shadow:
+    inset 0 0 0 1px var(--app-hair-2),
+    0 22px 40px -18px color-mix(in srgb, var(--app-ink) 48%, transparent);
+}
+
+.app-v5 .app-kpi-go {
+  position: absolute;
+  right: 14px;
+  top: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--app-ink-2);
+  opacity: 0;
+  transform: translateX(-2px);
+  pointer-events: none;
+  transition: opacity var(--app-t-hover) ease, transform var(--app-t-hover) ease;
+}
+
+.app-v5 .app-kpi-cell:hover .app-kpi-go,
+.app-v5 .app-kpi-cell:focus-visible .app-kpi-go {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.app-v5 .app-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 76px);
+  font-size: var(--app-fs-meta);
+  color: var(--app-ink-3);
+}
+
+.app-v5 .app-kpi-label-tip {
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-kpi-cell:hover .app-kpi-label-tip {
+  text-decoration-color: var(--app-ink-4);
+}
+
+.app-v5 .app-kpi-val {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin: 10px 0 6px;
+  font-family: var(--app-font-sans);
+  font-weight: 600;
+  font-size: var(--app-fs-num);
+  line-height: 1;
+  letter-spacing: -0.6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-ink);
+}
+
+.app-v5 .app-kpi-val small {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--app-ink-3);
+}
+
+.app-v5 .app-kpi-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-ok-ink);
+  color: var(--app-paper);
+  margin-left: 6px;
+  align-self: center;
+}
+
+.app-v5 .app-kpi-sub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--app-ink-3);
+}
+
+.app-v5 .app-kpi-action {
+  color: var(--app-forest);
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.app-v5 .app-kpi-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.app-v5 .app-kpi-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--app-fill-3);
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.app-v5 .app-kpi-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--app-forest);
+  transition: width 260ms var(--app-ease-out);
+}
+
+.app-v5 .app-kpi-bar[data-complete="true"] > i {
+  background: var(--app-ok-ink);
+}
+
+/* Shimmer loading bar inside KPI cell */
+@keyframes appShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.app-v5 .app-kpi-shimmer {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--app-fill-2) 0%,
+    var(--app-fill-3) 50%,
+    var(--app-fill-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: appShimmer 1.2s ease-in-out infinite;
+}
+
+/* Glass tooltip for KPI label explanation (500ms delay) */
+.app-kpi-tooltip {
+  max-width: 260px;
+  border: 0;
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--app-ink-2);
+  background: var(--app-glass-strong);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--app-glass-edge), var(--app-shadow-pop);
+}
+
+.app-kpi-tooltip > span > svg {
+  display: none;
+}
+
+/* Right-click dim backdrop (Telegram lift pattern) */
+.app-v5 .app-kpi-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--app-ink) 10%, transparent);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-v5 .app-seg-thumb,
+  .app-v5 .app-kpi-cell,
+  .app-v5 .app-kpi-bar > i {
+    transition: opacity var(--app-t-hover) ease !important;
+  }
+  .app-v5 .app-kpi-shimmer {
+    animation: none;
+  }
+}
