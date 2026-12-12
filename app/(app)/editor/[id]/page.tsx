@@ -10,7 +10,7 @@ import { WebsiteView } from "@/components/website-view";
 import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
 import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
-import { StudioOutlineDock } from "@/components/studio/studio-outline";
+import { StudioOutline, OutlineToggleChip } from "@/components/studio/studio-outline";
 import { FarnaviMonogram } from "@/components/farnavi-logo";
 import { getBullets } from "@/components/render/series-all";
 import { ImportResumeModal } from "@/components/studio/import-resume-modal";
@@ -96,7 +96,7 @@ type StudioTab = "content" | "designer" | "analyzer" | "tailor";
 type SaveState = "syncing" | "saving" | "saved" | "offline" | "conflict";
 
 const STUDIO_INSPECTOR_STORAGE_KEY = "farnavi.studio.inspectorWidth";
-const STUDIO_OUTLINE_PIN_KEY = "farnavi.studio.outlinePinned";
+const STUDIO_OUTLINE_OPEN_KEY = "farnavi.studio.outlineOpen";
 const STUDIO_INSPECTOR_DEFAULT = 420;
 const STUDIO_INSPECTOR_MIN = 360;
 const STUDIO_INSPECTOR_MAX = 600;
@@ -291,7 +291,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [tailorResetSignal, setTailorResetSignal] = useState(0);
   const [inspectorWidth, setInspectorWidth] = useState<number>(STUDIO_INSPECTOR_DEFAULT);
   const [isResizingInspector, setIsResizingInspector] = useState(false);
-  const [outlinePinned, setOutlinePinned] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   useEffect(() => {
@@ -303,9 +303,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           setInspectorWidth(clampInspectorWidth(parsed));
         }
       }
-      const savedPin = window.localStorage.getItem(STUDIO_OUTLINE_PIN_KEY);
-      if (savedPin === "true") {
-        setOutlinePinned(true);
+      const savedOpen = window.localStorage.getItem(STUDIO_OUTLINE_OPEN_KEY);
+      if (savedOpen === "true") {
+        setOutlineOpen(true);
       }
     } catch {
       // Ignore storage access errors
@@ -322,11 +322,11 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   }, []);
 
-  const toggleOutlinePin = useCallback(() => {
-    setOutlinePinned((prev) => {
+  const toggleOutlineOpen = useCallback(() => {
+    setOutlineOpen((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem(STUDIO_OUTLINE_PIN_KEY, next ? "true" : "false");
+        window.localStorage.setItem(STUDIO_OUTLINE_OPEN_KEY, next ? "true" : "false");
       } catch {
         // Ignore storage write errors
       }
@@ -1891,7 +1891,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       {/* MAIN 4-PART STUDIO WORKSPACE: Left 4-Tile Rail -> Resizable Form Panel -> Center Dotted Canvas -> Right Outline */}
       <div
         className="v5-studio-grid"
-        data-outline-pinned={outlinePinned ? "true" : "false"}
+        data-outline-open={outlineOpen ? "true" : "false"}
         style={{ "--studio-inspector-w": `${inspectorWidth}px` } as React.CSSProperties}
       >
         {/* COLUMN 1: LEFT VERTICAL 4-TILE MODE RAIL (Desktop >=1024px) */}
@@ -2142,37 +2142,41 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               </button>
             </div>
 
-            {liveAnalysis && checkTotal > 0 && (
-              <button
-                type="button"
-                onClick={() => setStudioTab("analyzer")}
-                className="v5-studio-float-pill hidden cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px] transition-colors hover:bg-white sm:inline-flex"
-              >
-                <svg width={22} height={22} className="-rotate-90 shrink-0">
-                  <circle cx={11} cy={11} r={checkRingR} fill="none" stroke="#DCE2DE" strokeWidth={2.5} />
-                  <circle
-                    cx={11}
-                    cy={11}
-                    r={checkRingR}
-                    fill="none"
-                    stroke="#17432F"
-                    strokeWidth={2.5}
-                    strokeLinecap="round"
-                    strokeDasharray={checkRingCirc}
-                    strokeDashoffset={checkRingCirc * (1 - checkRingPct)}
-                  />
-                </svg>
-                <span className="font-semibold tabular-nums text-[#0E100F]">
-                  {checkPassed} of {checkTotal}
-                </span>
-                <span className="text-[#6B746E]">checks passed</span>
-                {checkToFix > 0 && (
-                  <span className="font-semibold tabular-nums text-[#5C5470]">
-                    {checkToFix} to fix
+            <div className="hidden items-center gap-2 sm:flex">
+              {liveAnalysis && checkTotal > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStudioTab("analyzer")}
+                  className="v5-studio-float-pill inline-flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px] transition-colors hover:bg-white"
+                >
+                  <svg width={22} height={22} className="-rotate-90 shrink-0">
+                    <circle cx={11} cy={11} r={checkRingR} fill="none" stroke="#DCE2DE" strokeWidth={2.5} />
+                    <circle
+                      cx={11}
+                      cy={11}
+                      r={checkRingR}
+                      fill="none"
+                      stroke="#17432F"
+                      strokeWidth={2.5}
+                      strokeLinecap="round"
+                      strokeDasharray={checkRingCirc}
+                      strokeDashoffset={checkRingCirc * (1 - checkRingPct)}
+                    />
+                  </svg>
+                  <span className="font-semibold tabular-nums text-[#0E100F]">
+                    {checkPassed} of {checkTotal}
                   </span>
-                )}
-              </button>
-            )}
+                  <span className="text-[#6B746E]">checks passed</span>
+                  {checkToFix > 0 && (
+                    <span className="font-semibold tabular-nums text-[#5C5470]">
+                      {checkToFix} to fix
+                    </span>
+                  )}
+                </button>
+              )}
+
+              <OutlineToggleChip doc={doc} open={outlineOpen} onToggle={toggleOutlineOpen} />
+            </div>
           </div>
 
           {/* Paper Stage Wrapper */}
@@ -2419,25 +2423,31 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           </div>
         </section>
 
-        {/* SPACER BETWEEN CANVAS & OUTLINE (Desktop only) */}
-        <div className="hidden lg:block" aria-hidden="true" />
+        {/* SPACER BETWEEN CANVAS & OUTLINE (Desktop only when open) */}
+        <div className={cn("hidden", outlineOpen && "lg:block")} aria-hidden="true" />
 
-        {/* COLUMN 4: FLOATING 52px MINI-SPINE + SLIDE-OVER OUTLINE (Pinnable) */}
-        <div className="hidden min-w-0 lg:sticky lg:top-[82px] lg:block lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto scrollbar-thin">
-          <StudioOutlineDock
-            doc={doc}
-            activeSection={activeSection}
-            pinned={outlinePinned}
-            onTogglePin={toggleOutlinePin}
-            onSelectSection={(sec) => {
-              if (studioTab !== "content") setStudioTab("content");
-              setActiveSection(sec);
-            }}
-            onAddNewSection={() => {
-              if (studioTab !== "content") setStudioTab("content");
-              setAddSectionSignal((n) => n + 1);
-            }}
-          />
+        {/* COLUMN 4: PUSH RIGHT OUTLINE PANEL (0px when closed -> zero overlap with resume paper) */}
+        <div
+          className={cn(
+            "hidden min-w-0 lg:sticky lg:top-[82px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto scrollbar-thin",
+            outlineOpen && "lg:block"
+          )}
+        >
+          {outlineOpen && (
+            <StudioOutline
+              doc={doc}
+              activeSection={activeSection}
+              onClose={toggleOutlineOpen}
+              onSelectSection={(sec) => {
+                if (studioTab !== "content") setStudioTab("content");
+                setActiveSection(sec);
+              }}
+              onAddNewSection={() => {
+                if (studioTab !== "content") setStudioTab("content");
+                setAddSectionSignal((n) => n + 1);
+              }}
+            />
+          )}
         </div>
       </div>
       {/* EXPORT MODAL */}
