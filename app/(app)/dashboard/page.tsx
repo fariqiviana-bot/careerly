@@ -7,6 +7,8 @@ import { useStore, baseContent, calculateDocScore, type Doc } from "@/lib/store"
 import { LiveDocThumb } from "@/components/render/live-thumb";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
+import { HeroIsland } from "@/components/dashboard/hero-island";
+import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
 import {
   FileText,
   Sparkles,
@@ -97,24 +99,13 @@ export default function Dashboard() {
   const [focus, setFocus] = useState<FocusTab>("resume");
   const [createOpen, setCreateOpen] = useState(false);
   const [sageOpen, setSageOpen] = useState(false);
-  const [greeting, setGreeting] = useState("Good evening");
+  const [sagePrompt, setSagePrompt] = useState<string | null>(null);
+  const [primaryAnalysis, setPrimaryAnalysis] = useState<ResumeAnalysisReport | null>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
   const [weekLabel, setWeekLabel] = useState("");
 
   useEffect(() => {
-    setGreeting(getTimeGreeting());
     setWeekLabel(getCurrentWeekRangeLabel());
-  }, []);
-
-  // Cmd/Ctrl + J opens Sage assistant
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
-        e.preventDefault();
-        setSageOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const firstName = useMemo(() => {
@@ -155,6 +146,34 @@ export default function Dashboard() {
     if (Number.isFinite(stored) && stored > 0) return Math.min(100, Math.round(stored));
     return calculateDocScore(primaryResume.content).score;
   }, [primaryResume]);
+
+  // Real resume check analysis for Hero badge & Next step priority
+  useEffect(() => {
+    if (!primaryResume) {
+      setPrimaryAnalysis(null);
+      setAnalysisLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAnalysisLoading(true);
+    apiAnalyzeResume({
+      content: primaryResume.content as Record<string, any>,
+      seriesId: primaryResume.series || primaryResume.template || "11",
+      settings: primaryResume.settings as Record<string, any> | undefined,
+    })
+      .then((rep) => {
+        if (!cancelled) setPrimaryAnalysis(rep);
+      })
+      .catch(() => {
+        if (!cancelled) setPrimaryAnalysis(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAnalysisLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [primaryResume?.id, primaryResume?.updatedAt]);
 
   const nextActionHint = useMemo(() => {
     if (!primaryResume) return "Create or import your first resume to get started";
@@ -270,61 +289,27 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="flex flex-col gap-[10px]">
-      {/* PANEL A: Greeting + Sage Command Bar + 4 Quick Starts */}
-      <section className="v5-panel p-5 sm:p-6">
-        <h1 className="v5-greeting">
-          {greeting}, {firstName}
-        </h1>
-        <p className="mt-1 text-[13.5px] text-[#878C89]">
-          What&apos;s your goal today?
-        </p>
-
-        {/* Combined Command Bar + 4 Quick Start Cards */}
-        <div className="mt-5 overflow-hidden rounded-[14px] border border-[#E7E7E6] bg-white">
-          <button
-            type="button"
-            onClick={() => setSageOpen(true)}
-            className="flex w-full items-center gap-3 border-b border-[#EFEFEE] px-3.5 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
-          >
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] bg-[#22704C] text-white">
-              <Sparkles strokeWidth={1.5} className="h-[15px] w-[15px]" />
-            </span>
-            <span className="truncate text-[13.5px] text-[#878C89]">
-              Ask Sage, or pick a quick start…
-            </span>
-            <kbd className="ml-auto hidden items-center gap-0.5 rounded-[5px] border border-[#E7E7E6] bg-[#F7F8F6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#878C89] sm:inline-flex">
-              <Command strokeWidth={1.5} className="h-2.5 w-2.5" />J
-            </kbd>
-          </button>
-
-          <div className="grid grid-cols-1 divide-y divide-[#EFEFEE] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-            {quickStarts.map((qs) => (
-              <button
-                key={qs.title}
-                type="button"
-                onClick={qs.onClick}
-                className="group flex items-start gap-3 p-3.5 text-left transition-colors hover:bg-[#F7F8F6] sm:border-b sm:border-[#EFEFEE] lg:border-b-0"
-              >
-                <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-[7px] border border-[#EFEFEE] bg-[#F7F8F6] text-[#4A4F4C] transition-colors group-hover:bg-white group-hover:text-[#0E100F]">
-                  <qs.icon strokeWidth={1.5} className="h-[15px] w-[15px]" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold leading-snug text-[#0E100F]">
-                    {qs.title}
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] leading-snug text-[#878C89]">
-                    {qs.sub}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
+    <div className="flex flex-col gap-[var(--app-gap)]">
+      {/* TASK 3: HERO ISLAND (Greeting + Ask Sage + 4 Chips + Next Step | Live Resume Preview) */}
+      <HeroIsland
+        firstName={firstName}
+        primaryResume={primaryResume}
+        secondaryDoc={secondaryDoc}
+        primaryScore={primaryScore}
+        docsCount={docs.length}
+        tailoredCount={tailoredDocs.length}
+        appliedCount={appliedCount}
+        interviews={interviews}
+        analysis={primaryAnalysis}
+        analysisLoading={analysisLoading}
+        onAskSage={(prompt) => {
+          setSagePrompt(prompt);
+          setSageOpen(true);
+        }}
+        onCreateResume={() => setCreateOpen(true)}
+      />
       {/* PANEL B: Focus Panel (Two Columns, ~300px Desktop Height) */}
-      <section className="v5-panel grid grid-cols-1 overflow-hidden lg:min-h-[300px] lg:grid-cols-[1.45fr_1fr]">
+      <section className="v5-panel overflow-hidden">
         {/* Left: Segmented Focus Tabs + KPIs + Footer */}
         <div className="flex flex-col justify-between p-5 sm:p-6">
           {/* Header Row */}
@@ -489,41 +474,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Right: Soft Canvas with Tilted Real Resume Preview */}
-        <div className="v5-canvas-bg relative flex min-h-[220px] items-end justify-center overflow-hidden border-t border-[#EFEFEE] px-6 pt-6 lg:min-h-[300px] lg:border-l lg:border-t-0">
-          {primaryResume ? (
-            <Link
-              href={`/editor/${primaryResume.id}`}
-              aria-label={`Open ${cleanDocTitle(primaryResume.title)} in Studio`}
-              className="group relative flex h-[265px] w-[225px] items-start justify-center"
-            >
-              {secondaryDoc && (
-                <div className="v5-resume-paper pointer-events-none absolute -right-7 top-6 aspect-[210/297] w-[190px] rotate-[4deg] overflow-hidden opacity-45 transition-transform duration-300 group-hover:rotate-[6deg]">
-                  <LiveDocThumb doc={secondaryDoc} />
-                </div>
-              )}
-              <div className="v5-resume-paper relative z-10 aspect-[210/297] w-[212px] -rotate-[3deg] overflow-hidden transition-transform duration-300 group-hover:-translate-y-1 group-hover:-rotate-[2deg]">
-                <LiveDocThumb doc={primaryResume} />
-              </div>
-            </Link>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="mb-8 flex flex-col items-center justify-center rounded-[14px] border border-dashed border-[#C3D8CA] bg-white/80 px-6 py-7 text-center transition-colors hover:bg-white"
-            >
-              <span className="grid h-9 w-9 place-items-center rounded-[9px] bg-[#EDF4EF] text-[#22704C]">
-                <Plus strokeWidth={1.5} className="h-4 w-4" />
-              </span>
-              <span className="mt-2.5 text-[13px] font-medium text-[#0E100F]">
-                No resume yet
-              </span>
-              <span className="mt-0.5 text-[11.5px] text-[#878C89]">
-                Pick from 8 templates or import
-              </span>
-            </button>
-          )}
-        </div>
       </section>
 
       {/* PANEL C: Recent Documents */}
@@ -829,6 +779,8 @@ export default function Dashboard() {
         onClose={() => setSageOpen(false)}
         content={primaryResume?.content ?? baseContent()}
         seriesId={primaryResume?.series || primaryResume?.template || "11"}
+        initialPrompt={sagePrompt}
+        onInitialPromptConsumed={() => setSagePrompt(null)}
         onApplyContent={(next) => {
           if (primaryResume) {
             updateDoc(primaryResume.id, { content: next });

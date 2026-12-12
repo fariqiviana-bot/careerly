@@ -64,12 +64,16 @@ export function AiAssistantDrawer({
   content,
   seriesId,
   onApplyContent,
+  initialPrompt,
+  onInitialPromptConsumed,
 }: {
   open: boolean;
   onClose: () => void;
   content: Content;
   seriesId: string;
   onApplyContent: (next: Content) => void;
+  initialPrompt?: string | null;
+  onInitialPromptConsumed?: () => void;
 }) {
   const { authenticated } = useStore();
   const { entitlements, refresh: refreshEntitlements } = useEntitlements(authenticated && open);
@@ -102,11 +106,26 @@ export function AiAssistantDrawer({
       .catch(() => {});
   }, [open]);
 
+  const lastConsumedPromptRef = useRef<string | null>(null);
+
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!open) {
+      lastConsumedPromptRef.current = null;
+      return;
+    }
+    const clean = (initialPrompt || "").trim();
+    if (!clean || lastConsumedPromptRef.current === clean || busy) return;
+    lastConsumedPromptRef.current = clean;
+    onInitialPromptConsumed?.();
+    void sendMessage(clean);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPrompt]);
 
   if (!open) return null;
 
