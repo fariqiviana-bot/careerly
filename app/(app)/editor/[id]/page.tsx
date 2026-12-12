@@ -10,7 +10,7 @@ import { WebsiteView } from "@/components/website-view";
 import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
 import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
-import { StudioOutline } from "@/components/studio/studio-outline";
+import { StudioOutlineDock } from "@/components/studio/studio-outline";
 import { FarnaviMonogram } from "@/components/farnavi-logo";
 import { getBullets } from "@/components/render/series-all";
 import { ImportResumeModal } from "@/components/studio/import-resume-modal";
@@ -96,6 +96,7 @@ type StudioTab = "content" | "designer" | "analyzer" | "tailor";
 type SaveState = "syncing" | "saving" | "saved" | "offline" | "conflict";
 
 const STUDIO_INSPECTOR_STORAGE_KEY = "farnavi.studio.inspectorWidth";
+const STUDIO_OUTLINE_PIN_KEY = "farnavi.studio.outlinePinned";
 const STUDIO_INSPECTOR_DEFAULT = 420;
 const STUDIO_INSPECTOR_MIN = 360;
 const STUDIO_INSPECTOR_MAX = 600;
@@ -290,6 +291,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [tailorResetSignal, setTailorResetSignal] = useState(0);
   const [inspectorWidth, setInspectorWidth] = useState<number>(STUDIO_INSPECTOR_DEFAULT);
   const [isResizingInspector, setIsResizingInspector] = useState(false);
+  const [outlinePinned, setOutlinePinned] = useState(false);
   const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   useEffect(() => {
@@ -300,6 +302,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         if (Number.isFinite(parsed)) {
           setInspectorWidth(clampInspectorWidth(parsed));
         }
+      }
+      const savedPin = window.localStorage.getItem(STUDIO_OUTLINE_PIN_KEY);
+      if (savedPin === "true") {
+        setOutlinePinned(true);
       }
     } catch {
       // Ignore storage access errors
@@ -314,6 +320,18 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     } catch {
       // Ignore storage write errors
     }
+  }, []);
+
+  const toggleOutlinePin = useCallback(() => {
+    setOutlinePinned((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(STUDIO_OUTLINE_PIN_KEY, next ? "true" : "false");
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -1873,6 +1891,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       {/* MAIN 4-PART STUDIO WORKSPACE: Left 4-Tile Rail -> Resizable Form Panel -> Center Dotted Canvas -> Right Outline */}
       <div
         className="v5-studio-grid"
+        data-outline-pinned={outlinePinned ? "true" : "false"}
         style={{ "--studio-inspector-w": `${inspectorWidth}px` } as React.CSSProperties}
       >
         {/* COLUMN 1: LEFT VERTICAL 4-TILE MODE RAIL (Desktop >=1024px) */}
@@ -2403,11 +2422,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         {/* SPACER BETWEEN CANVAS & OUTLINE (Desktop only) */}
         <div className="hidden lg:block" aria-hidden="true" />
 
-        {/* COLUMN 4: FLOATING WHITE RIGHT OUTLINE + COMPLETENESS (Preserved 100%) */}
+        {/* COLUMN 4: FLOATING 52px MINI-SPINE + SLIDE-OVER OUTLINE (Pinnable) */}
         <div className="hidden min-w-0 lg:sticky lg:top-[82px] lg:block lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto scrollbar-thin">
-          <StudioOutline
+          <StudioOutlineDock
             doc={doc}
             activeSection={activeSection}
+            pinned={outlinePinned}
+            onTogglePin={toggleOutlinePin}
             onSelectSection={(sec) => {
               if (studioTab !== "content") setStudioTab("content");
               setActiveSection(sec);
