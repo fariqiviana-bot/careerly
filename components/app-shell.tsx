@@ -456,7 +456,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isEditorRoute) {
     return (
       <TooltipProvider delayDuration={200}>
-        <div className="min-h-screen bg-[#F2F3F1] p-[10px] overflow-x-clip">
+        <div className="v5-studio-atmosphere min-h-screen p-[12px] overflow-x-clip">
           {children}
         </div>
       </TooltipProvider>

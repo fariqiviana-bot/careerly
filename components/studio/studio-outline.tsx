@@ -47,12 +47,12 @@ export function StudioOutline({
   const dashOffset = circ * (1 - Math.min(100, Math.max(0, calc.score)) / 100);
 
   return (
-    <aside className="v5-panel flex min-w-0 flex-col overflow-hidden p-3.5">
+    <aside className="v5-studio-card flex min-w-0 flex-col overflow-hidden p-4">
       {/* Completeness Ring Card */}
-      <div className="flex items-center gap-3 rounded-[12px] border border-[#EFEFEE] bg-[#FAFBFA] px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-[14px] bg-[#F6F8F6] px-3 py-2.5 ring-1 ring-[#E8ECE8]">
         <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
           <svg width={40} height={40} className="-rotate-90">
-            <circle cx={20} cy={20} r={r} fill="none" stroke="#E7E7E6" strokeWidth={3} />
+            <circle cx={20} cy={20} r={r} fill="none" stroke="#E2E6E3" strokeWidth={3} />
             <circle
               cx={20}
               cy={20}
@@ -73,7 +73,7 @@ export function StudioOutline({
           <div className="truncate text-[12.5px] font-semibold text-[#0E100F]">
             Resume completeness
           </div>
-          <div className="truncate text-[11px] text-[#878C89]">
+          <div className="truncate text-[11px] text-[#7D8580]">
             {calc.score >= 90 ? "All key sections done" : calc.nextStep.label}
           </div>
         </div>
@@ -81,13 +81,13 @@ export function StudioOutline({
 
       {/* Sections Header */}
       <div className="mt-4 flex items-center justify-between px-1.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#878C89]">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#878C89]">
           Sections
         </span>
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}
-          className="text-[11px] font-medium text-[#4A4F4C] transition-colors hover:text-[#0E100F]"
+          className="cursor-pointer text-[11px] font-medium text-[#4A4F4C] transition-colors hover:text-[#0E100F]"
         >
           {collapsed ? "Expand all" : "Collapse all"}
         </button>
@@ -103,10 +103,10 @@ export function StudioOutline({
                 type="button"
                 onClick={() => onSelectSection(sec.id)}
                 className={cn(
-                  "flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-[7px] text-left text-[12.5px] transition-colors",
+                  "flex w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-[11px] px-2.5 py-[8px] text-left text-[12.5px] transition-colors",
                   isSelected
-                    ? "bg-[#F1F2F0] font-medium text-[#0E100F]"
-                    : "text-[#4A4F4C] hover:bg-[#F7F8F6] hover:text-[#0E100F]"
+                    ? "bg-[#EDF4EF] font-semibold text-[#13291E]"
+                    : "text-[#4A4F4C] hover:bg-[#F5F7F5] hover:text-[#0E100F]"
                 )}
               >
                 <span
@@ -119,7 +119,9 @@ export function StudioOutline({
                 >
                   {sec.done && <Check strokeWidth={2.2} className="h-2.5 w-2.5" />}
                 </span>
-                <span title={sec.label} className="min-w-0 flex-1 truncate">{sec.label}</span>
+                <span title={sec.label} className="min-w-0 flex-1 truncate">
+                  {sec.label}
+                </span>
                 <span className="shrink-0 text-[10.5px] tabular-nums text-[#878C89]">
                   {sec.boost}
                 </span>
@@ -134,7 +136,7 @@ export function StudioOutline({
                       type="button"
                       onClick={() => onSelectSection("experience")}
                       className={cn(
-                        "flex w-full items-center gap-1.5 rounded-[7px] px-2 py-1 text-left text-[11.5px] transition-colors hover:bg-[#F1F2F0]",
+                        "flex w-full cursor-pointer items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors hover:bg-[#F3F5F3]",
                         isSelected && idx === 0
                           ? "font-medium text-[#0E100F]"
                           : "text-[#878C89] hover:text-[#4A4F4C]"
@@ -142,13 +144,13 @@ export function StudioOutline({
                     >
                       <span
                         className={cn(
-                          "h-1 w-1 shrink-0 rounded-full",
+                          "h-1.5 w-1.5 shrink-0 rounded-full",
                           isSelected && idx === 0 ? "bg-[#22704C]" : "bg-[#C9CEC9]"
                         )}
                       />
                       <span className="truncate">
                         {exp.role || "Role"}
-                        {exp.company ? ` · ${exp.company}` : ""}
+                        {exp.company ? ` \u00B7 ${exp.company}` : ""}
                       </span>
                     </button>
                   ))}
@@ -161,7 +163,7 @@ export function StudioOutline({
 
       {/* Custom Sections */}
       <div className="mt-4 border-t border-[#EFEFEE] pt-3.5">
-        <div className="px-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-[#878C89]">
+        <div className="px-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#878C89]">
           Custom sections
         </div>
         {customExtras.length > 0 && (
@@ -175,16 +177,18 @@ export function StudioOutline({
                   type="button"
                   onClick={() => onSelectSection(secKey)}
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-[7px] text-left text-[12.5px] transition-colors",
+                    "flex w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-[11px] px-2.5 py-[8px] text-left text-[12.5px] transition-colors",
                     active
-                      ? "bg-[#F1F2F0] font-medium text-[#0E100F]"
-                      : "text-[#4A4F4C] hover:bg-[#F7F8F6] hover:text-[#0E100F]"
+                      ? "bg-[#EDF4EF] font-semibold text-[#13291E]"
+                      : "text-[#4A4F4C] hover:bg-[#F5F7F5] hover:text-[#0E100F]"
                   )}
                 >
                   <span className="grid h-[15px] w-[15px] shrink-0 place-items-center rounded-full bg-[#22704C] text-white">
                     <Check strokeWidth={2.2} className="h-2.5 w-2.5" />
                   </span>
-                  <span title={extra} className="min-w-0 flex-1 truncate">{extra}</span>
+                  <span title={extra} className="min-w-0 flex-1 truncate">
+                    {extra}
+                  </span>
                 </button>
               );
             })}
@@ -194,7 +198,7 @@ export function StudioOutline({
         <button
           type="button"
           onClick={onAddNewSection}
-          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[#D8DAD7] bg-white px-3 py-2 text-[12px] font-medium text-[#4A4F4C] transition-colors hover:border-[#22704C] hover:bg-[#EDF4EF]/40 hover:text-[#0E100F]"
+          className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-[#D3D9D4] bg-[#FAFBFA] px-3 py-2 text-[12px] font-medium text-[#4A4F4C] transition-colors hover:border-[#22704C] hover:bg-[#EDF4EF]/55 hover:text-[#0E100F]"
         >
           <Plus strokeWidth={1.5} className="h-3.5 w-3.5" />
           <span>Add New Section</span>

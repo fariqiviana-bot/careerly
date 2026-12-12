@@ -71,6 +71,11 @@ import {
   Layers,
   Mail,
   Users,
+  PenLine,
+  Target,
+  ChevronLeft,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -1514,27 +1519,112 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     toast.info("Tailor diff rejected — original resume unchanged");
   };
 
+  const coreSectionsOrder = [
+    { id: "personal", label: "Personal Details", sub: "Your name, role, and contact details." },
+    { id: "summary", label: "Professional Summary", sub: "A focused pitch tailored to your target role." },
+    { id: "experience", label: "Experience", sub: "Newest first. Reorder or refine your impact bullets." },
+    { id: "education", label: "Education", sub: "Degrees, institutions, and academic highlights." },
+    { id: "certifications", label: "Certifications", sub: "Licenses, credentials, and specialized training." },
+    { id: "skills", label: "Skills", sub: "Core strengths and technical competencies." },
+  ] as const;
+
+  const activeCoreIdx = coreSectionsOrder.findIndex((s) => s.id === activeSection);
+  const currentSectionMeta =
+    activeCoreIdx >= 0
+      ? coreSectionsOrder[activeCoreIdx]
+      : activeSection.startsWith("extra:")
+        ? {
+            id: activeSection,
+            label: activeSection.slice(6),
+            sub: "Custom section included in your resume.",
+          }
+        : coreSectionsOrder[0];
+
+  const stepSection = (dir: -1 | 1) => {
+    const baseIdx = activeCoreIdx >= 0 ? activeCoreIdx : 0;
+    const nextIdx = (baseIdx + dir + coreSectionsOrder.length) % coreSectionsOrder.length;
+    setActiveSection(coreSectionsOrder[nextIdx].id);
+  };
+
+  const checkTotal = liveAnalysis?.stats?.totalChecks ?? 0;
+  const checkPassed = liveAnalysis?.stats?.passedChecks ?? 0;
+  const checkToFix =
+    (liveAnalysis?.stats?.warningCount ?? 0) + (liveAnalysis?.stats?.errorCount ?? 0);
+  const checkRingR = 8.5;
+  const checkRingCirc = 2 * Math.PI * checkRingR;
+  const checkRingPct = checkTotal > 0 ? Math.min(1, Math.max(0, checkPassed / checkTotal)) : 0;
+
+  const railInitials = (() => {
+    const raw = (doc.content?.name || doc.title || "FN").trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0] || "FN").slice(0, 2).toUpperCase();
+  })();
+
+  const modeTiles = [
+    {
+      id: "content" as const,
+      shortLabel: "Write",
+      ariaLabel: "Write - Content Editor",
+      icon: PenLine,
+      badge: 0,
+    },
+    {
+      id: "designer" as const,
+      shortLabel: "Design",
+      ariaLabel: "Design - Designer & Layout",
+      icon: Palette,
+      badge: 0,
+    },
+    {
+      id: "analyzer" as const,
+      shortLabel: "Check",
+      ariaLabel: "Check - Analyzer & Fix",
+      icon: ScanSearch,
+      badge: checkToFix,
+    },
+    {
+      id: "tailor" as const,
+      shortLabel: "Tailor",
+      ariaLabel: "Tailor - Job Matcher",
+      icon: Target,
+      badge: 0,
+    },
+  ];
+
   return (
-    <div className="no-print-shell flex flex-col gap-[10px]">
-      {/* PANEL 1: STANDALONE STUDIO TOP BAR (radius 16px, height 54px) */}
-      <header className="v5-bar sticky top-[10px] z-30 flex min-h-[54px] flex-wrap items-center justify-between gap-2 px-3 py-1.5">
-        {/* Left: Back/Logo + Document Title + Saved Green Dot */}
+    <div className="no-print-shell flex flex-col gap-[12px]">
+      {/* PANEL 1: FLOATING LUMINOUS STUDIO TOP BAR */}
+      <header className="v5-studio-topbar sticky top-[12px] z-30 flex min-h-[58px] flex-wrap items-center justify-between gap-2 px-3.5 py-2">
+        {/* Left: Back Chevron + Forest Monogram + Editable Title + Saved Pill */}
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => router.push("/documents")}
             title="Back to Documents"
             aria-label="Back to Documents"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[#EFEFEE] bg-[#FAFBFA] transition-colors hover:bg-[#F1F2F0]"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[#4A4F4C] transition-colors hover:bg-[#EEF2EE] hover:text-[#0E100F]"
           >
-            <FarnaviMonogram className="h-5 w-5" />
+            <ChevronLeft strokeWidth={1.75} className="h-4 w-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => router.push("/documents")}
+            title="Documents"
+            aria-label="Farnavi Studio"
+            className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[10px] bg-[#17432F] text-white shadow-[0_4px_12px_-4px_rgba(23,67,47,0.5)] transition-transform hover:scale-[1.02]"
+          >
+            <FarnaviMonogram className="h-4 w-4 text-white" />
+          </button>
+
           <Input
             data-testid="editor-title-input"
             value={doc.title}
             onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
-            className="h-8 w-36 border-transparent bg-transparent px-1.5 text-[13.5px] font-semibold text-[#0E100F] shadow-none hover:border-[#E7E7E6] focus:border-[#C3D8CA] focus:bg-white sm:w-48"
+            className="h-8 w-36 border-transparent bg-transparent px-1.5 text-[14px] font-semibold tracking-[-0.01em] text-[#0E100F] shadow-none hover:border-[#E7E7E6] focus:border-[#C3D8CA] focus:bg-white sm:w-52"
           />
+
           {saveState === "offline" ? (
             <button
               type="button"
@@ -1547,30 +1637,30 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 }
                 flushAutosave();
               }}
-              className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[#F8EFF1] px-2 py-0.5 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-[#F8EFF1] px-2.5 py-1 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
               title="Connection lost or save failed. Click to retry saving."
             >
-              <Database strokeWidth={1.5} className="h-3 w-3" /> Offline · Retry
+              <Database strokeWidth={1.5} className="h-3 w-3" /> Offline &middot; Retry
             </button>
           ) : saveState === "conflict" ? (
             <button
               type="button"
               data-testid="save-conflict-reload-btn"
               onClick={() => window.location.reload()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[#F8EFF1] px-2 py-0.5 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-[#F8EFF1] px-2.5 py-1 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
               title="Updated in another tab. Click to reload latest version."
             >
-              <Database strokeWidth={1.5} className="h-3 w-3" /> Conflict · Reload
+              <Database strokeWidth={1.5} className="h-3 w-3" /> Conflict &middot; Reload
             </button>
           ) : (
             <span
               data-testid="save-status-badge"
-              className="hidden shrink-0 items-center gap-1.5 text-[11.5px] text-[#878C89] sm:inline-flex"
+              className="hidden shrink-0 items-center gap-1.5 rounded-[8px] bg-[#F2F4F2] px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#6B746E] sm:inline-flex"
             >
               {saveState === "saving" || saveState === "syncing" ? (
                 <>
-                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-[#4A4F4C]" />
-                  <span>{saveState === "syncing" ? "Syncing…" : "Saving…"}</span>
+                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-[#22704C]" />
+                  <span>{saveState === "syncing" ? "Syncing" : "Saving"}</span>
                 </>
               ) : (
                 <>
@@ -1582,11 +1672,11 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           )}
         </div>
 
-        {/* Center: Segmented Resume / Cover Letter / References */}
-        <div className="hidden items-center gap-0.5 rounded-[9px] bg-[#F2F3F1] p-0.5 md:inline-flex">
+        {/* Center: Floating Soft Segmented Sheet Switcher (Resume / Cover Letter / References) */}
+        <div className="hidden items-center gap-0.5 rounded-[12px] bg-[#F2F4F2] p-1 ring-1 ring-black/[0.04] md:inline-flex">
           {[
             { id: "resume" as const, label: "Resume", icon: FileText },
-            { id: "cover" as const, label: "Cover Letter", icon: Mail },
+            { id: "cover" as const, label: "Cover letter", icon: Mail },
             { id: "references" as const, label: "References", icon: Users },
           ].map((sheet) => {
             const active = activeSheetTab === sheet.id;
@@ -1596,10 +1686,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 type="button"
                 onClick={() => updateDoc(doc.id, { activeTab: sheet.id })}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[12px] transition-colors",
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12.5px] transition-all",
                   active
-                    ? "bg-white font-medium text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.06)]"
-                    : "text-[#4A4F4C] hover:text-[#0E100F]"
+                    ? "bg-white font-semibold text-[#0E100F] shadow-[0_2px_6px_-2px_rgba(14,16,15,0.14)]"
+                    : "font-medium text-[#5A625D] hover:text-[#0E100F]"
                 )}
               >
                 <sheet.icon strokeWidth={1.5} className="h-3.5 w-3.5" />
@@ -1609,13 +1699,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           })}
         </div>
 
-        {/* Right: Undo, Redo, Import, Master, History, Translate, Share, AI Copilot, Download/Export */}
+        {/* Right: Undo, Redo, Import, Master, History, Translate, Share, Ask Sage, Download/Export */}
         <div className="flex items-center gap-1">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
+            className="h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F]"
             disabled={undoStack.length === 0}
             onClick={handleUndo}
             title="Undo"
@@ -1627,7 +1717,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F]"
+            className="h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F]"
             disabled={redoStack.length === 0}
             onClick={handleRedo}
             title="Redo"
@@ -1636,13 +1726,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             <Redo2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
 
-          <div className="mx-0.5 hidden h-4 w-px bg-[#EFEFEE] sm:block" />
+          <div className="mx-0.5 hidden h-4 w-px bg-[#E5EAE6] sm:block" />
 
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] sm:inline-flex"
+            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] sm:inline-flex"
             onClick={() => setImportOpen(true)}
             title="Import PDF, DOCX, or LinkedIn resume"
             aria-label="Import resume"
@@ -1653,7 +1743,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] lg:inline-flex"
+            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] lg:inline-flex"
             onClick={openMasterModal}
             title="Master Profile Sync"
             aria-label="Master Profile Sync"
@@ -1664,7 +1754,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] lg:inline-flex"
+            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] lg:inline-flex"
             onClick={openHistoryModal}
             title="Version History"
             aria-label="Version History"
@@ -1675,7 +1765,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] xl:inline-flex"
+            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] xl:inline-flex"
             onClick={() => setTranslateOpen(true)}
             title="Translate Resume"
             aria-label="Translate Resume"
@@ -1686,7 +1776,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden h-8 w-8 rounded-[8px] text-[#4A4F4C] hover:bg-[#F1F2F0] hover:text-[#0E100F] xl:inline-flex"
+            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] xl:inline-flex"
             onClick={openShareModal}
             title="Share via live link"
             aria-label="Share via live link"
@@ -1694,22 +1784,25 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             <Share2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
           </Button>
 
+          {/* Ask Sage (Clean luminous white secondary action matching studio reference) */}
           <button
             type="button"
             onClick={() => setAiDrawerOpen(true)}
-            title="Open Farnavi AI Copilot"
-            className="ml-1 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-[#17432F] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#113525]"
+            title="Open Farnavi AI Copilot (Ask Sage)"
+            className="ml-1 inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[11px] bg-white px-3.5 text-[12.5px] font-semibold text-[#0E100F] shadow-[0_2px_8px_-4px_rgba(14,16,15,0.16),inset_0_0_0_1px_#E2E6E3] transition-colors hover:bg-[#F5F7F5]"
           >
-            <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5" />
-            <span>AI Copilot</span>
+            <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5 text-[#22704C]" />
+            <span>Ask Sage</span>
           </button>
 
+          {/* Primary Forest Green Download / Export CTA */}
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-white px-3 text-[13px] font-semibold text-[#0E100F] shadow-[inset_0_0_0_1px_#E7E7E6] transition-colors hover:bg-[#F1F2F0]"
+            aria-label="Download / Export"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[11px] bg-[#17432F] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-8px_rgba(23,67,47,0.55)] transition-colors hover:bg-[#113525]"
           >
-            <Download strokeWidth={1.5} className="h-3.5 w-3.5" />
+            <Download strokeWidth={1.6} className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Download / Export</span>
             <span className="sm:hidden">Export</span>
           </button>
@@ -1718,14 +1811,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
       {/* Mobile-only Edit / Preview Switcher (Preserved for 390px Responsive Gate) */}
       <div className="flex items-center justify-center lg:hidden" data-testid="mobile-pane-switcher">
-        <div className="v5-bar inline-flex w-full max-w-xs items-center p-1 text-xs">
+        <div className="v5-studio-topbar inline-flex w-full max-w-xs items-center p-1 text-xs">
           <button
             type="button"
             data-testid="mobile-pane-edit"
             onClick={() => setMobilePane("edit")}
             className={cn(
-              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 font-medium transition-colors",
-              mobilePane === "edit" ? "bg-[#0E100F] text-white" : "text-[#4A4F4C]"
+              "flex-1 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[11px] px-3 py-1.5 font-medium transition-colors",
+              mobilePane === "edit" ? "bg-[#17432F] text-white" : "text-[#4A4F4C]"
             )}
           >
             <FileText strokeWidth={1.5} className="h-3.5 w-3.5" /> Editor
@@ -1735,8 +1828,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             data-testid="mobile-pane-preview"
             onClick={() => setMobilePane("preview")}
             className={cn(
-              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 font-medium transition-colors",
-              mobilePane === "preview" ? "bg-[#0E100F] text-white" : "text-[#4A4F4C]"
+              "flex-1 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[11px] px-3 py-1.5 font-medium transition-colors",
+              mobilePane === "preview" ? "bg-[#17432F] text-white" : "text-[#4A4F4C]"
             )}
           >
             <Eye strokeWidth={1.5} className="h-3.5 w-3.5" /> Live Preview
@@ -1744,50 +1837,183 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         </div>
       </div>
 
-      {/* MAIN 3-COLUMN STUDIO WORKSPACE: Left Inspector (Resizable) -> Center Canvas -> Right Outline */}
+      {/* Mobile 4-Tile Mode Strip (<1024px, shown in Editor pane) */}
+      <div
+        className={cn(
+          "grid grid-cols-4 gap-2 lg:hidden",
+          mobilePane === "preview" && "hidden"
+        )}
+      >
+        {modeTiles.map((tile) => {
+          const active = studioTab === tile.id;
+          const Icon = tile.icon;
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              data-mode={tile.id}
+              data-active={active ? "true" : "false"}
+              aria-pressed={active}
+              aria-label={tile.ariaLabel}
+              onClick={() => setStudioTab(tile.id)}
+              className="v5-mode-tile h-[60px] w-full cursor-pointer px-1"
+            >
+              {tile.badge > 0 && (
+                <span className="absolute right-1.5 top-1.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#5C5470] px-1 text-[9.5px] font-semibold tabular-nums text-white ring-2 ring-white">
+                  {tile.badge}
+                </span>
+              )}
+              <Icon strokeWidth={1.5} className="h-4 w-4" />
+              <span className="text-[11px] font-medium leading-none">{tile.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* MAIN 4-PART STUDIO WORKSPACE: Left 4-Tile Rail -> Resizable Form Panel -> Center Dotted Canvas -> Right Outline */}
       <div
         className="v5-studio-grid"
         style={{ "--studio-inspector-w": `${inspectorWidth}px` } as React.CSSProperties}
       >
-        {/* PANEL 2: LEFT INSPECTOR (Resizable 360px..600px, default 420px) */}
-        <section
-          className={cn(
-            "v5-panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[74px] lg:max-h-[calc(100vh-84px)]",
-            mobilePane === "preview" && "hidden lg:flex"
-          )}
+        {/* COLUMN 1: LEFT VERTICAL 4-TILE MODE RAIL (Desktop >=1024px) */}
+        <nav
+          aria-label="Studio workspace modes"
+          className="hidden lg:sticky lg:top-[82px] lg:flex lg:h-[calc(100vh-96px)] lg:flex-col lg:items-center lg:justify-between lg:py-0.5"
         >
-          {/* Inspector Text-Only Underline Tabs */}
-          <div className="grid shrink-0 grid-cols-4 border-b border-[#EFEFEE] px-2 pt-1.5">
-            {[
-              { id: "content" as const, label: "Content Editor" },
-              { id: "designer" as const, label: "Designer & Layout" },
-              { id: "analyzer" as const, label: "Analyzer & Fix" },
-              { id: "tailor" as const, label: "Job Matcher" },
-            ].map((tab) => {
-              const active = studioTab === tab.id;
+          <div className="flex flex-col items-center gap-3">
+            {modeTiles.map((tile) => {
+              const active = studioTab === tile.id;
+              const Icon = tile.icon;
               return (
                 <button
-                  key={tab.id}
+                  key={tile.id}
                   type="button"
-                  onClick={() => setStudioTab(tab.id)}
-                  className={cn(
-                    "relative pb-2.5 pt-1.5 text-center text-[11.5px] leading-tight transition-colors",
-                    active
-                      ? "font-semibold text-[#0E100F]"
-                      : "font-medium text-[#878C89] hover:text-[#4A4F4C]"
-                  )}
+                  data-mode={tile.id}
+                  data-active={active ? "true" : "false"}
+                  aria-pressed={active}
+                  aria-label={tile.ariaLabel}
+                  title={tile.ariaLabel}
+                  onClick={() => setStudioTab(tile.id)}
+                  className="v5-mode-tile h-[68px] w-[64px] cursor-pointer"
                 >
-                  <span className="block px-1">{tab.label}</span>
-                  {active && (
-                    <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0E100F]" />
+                  {tile.badge > 0 && (
+                    <span className="absolute right-1.5 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#5C5470] px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-white">
+                      {tile.badge}
+                    </span>
                   )}
+                  <Icon strokeWidth={1.5} className="h-[19px] w-[19px]" />
+                  <span className="text-[11.5px] font-medium leading-none tracking-[-0.01em]">
+                    {tile.shortLabel}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Inspector Scrollable Body */}
-          <div className="flex-1 overflow-y-auto p-3.5 scrollbar-thin">
+          <button
+            type="button"
+            onClick={() => router.push("/settings")}
+            title="Account settings"
+            aria-label="Account settings"
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-[#DDE7DF] text-[11.5px] font-semibold text-[#17432F] shadow-[0_4px_12px_-6px_rgba(23,67,47,0.35),inset_0_0_0_1px_rgba(23,67,47,0.12)] transition-transform hover:scale-105"
+          >
+            {railInitials}
+          </button>
+        </nav>
+
+        {/* SPACER BETWEEN RAIL & INSPECTOR (Desktop only) */}
+        <div className="hidden lg:block" aria-hidden="true" />
+
+        {/* COLUMN 2: FLOATING WHITE LEFT INSPECTOR (Resizable 360px..600px, default 420px) */}
+        <section
+          className={cn(
+            "v5-studio-card flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[82px] lg:max-h-[calc(100vh-96px)]",
+            mobilePane === "preview" && "hidden lg:flex"
+          )}
+        >
+          {/* Editorial Fraunces Mode / Section Header (Matching Reference Atmosphere) */}
+          <div className="shrink-0 border-b border-[#EFEFEE] px-5 pb-3.5 pt-4">
+            {studioTab === "content" ? (
+              <>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
+                  <span className="truncate">
+                    SECTIONS / {currentSectionMeta.label}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {activeCoreIdx >= 0 && (
+                      <span className="tabular-nums text-[#878C89]">
+                        {activeCoreIdx + 1} OF {coreSectionsOrder.length}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => stepSection(-1)}
+                      aria-label="Previous section"
+                      className="grid h-5 w-5 cursor-pointer place-items-center rounded-[6px] text-[#6B746E] transition-colors hover:bg-[#F1F3F1] hover:text-[#0E100F]"
+                    >
+                      <ChevronUp strokeWidth={1.75} className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepSection(1)}
+                      aria-label="Next section"
+                      className="grid h-5 w-5 cursor-pointer place-items-center rounded-[6px] text-[#6B746E] transition-colors hover:bg-[#F1F3F1] hover:text-[#0E100F]"
+                    >
+                      <ChevronDown strokeWidth={1.75} className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
+                  {currentSectionMeta.label}
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[#7D8580]">{currentSectionMeta.sub}</p>
+              </>
+            ) : studioTab === "designer" ? (
+              <>
+                <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
+                  STUDIO / DESIGN
+                </div>
+                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
+                  Design &amp; Layout
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[#7D8580]">
+                  Templates, typography, spacing, and section formatting.
+                </p>
+              </>
+            ) : studioTab === "analyzer" ? (
+              <>
+                <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
+                  <span>STUDIO / CHECK</span>
+                  {checkTotal > 0 && (
+                    <span className="tabular-nums text-[#22704C]">
+                      {checkPassed}/{checkTotal} PASSED
+                    </span>
+                  )}
+                </div>
+                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
+                  Resume Check
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[#7D8580]">
+                  ATS parsing, impact metrics, and instant improvements.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
+                  STUDIO / TAILOR
+                </div>
+                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
+                  Job Matcher
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[#7D8580]">
+                  Match your resume to a specific role and review grounded diffs.
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* Inspector Scrollable Body (All Real Panels Preserved 100%) */}
+          <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
             {studioTab === "content" && (
               <ContentEditorPanel
                 doc={doc}
@@ -1833,7 +2059,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           </div>
         </section>
 
-        {/* 6px DRAG HANDLE BETWEEN INSPECTOR & CANVAS (Desktop >=1024px only) */}
+        {/* RESIZE HANDLE BETWEEN INSPECTOR & CANVAS (Desktop >=1024px only) */}
         <div
           role="separator"
           aria-orientation="vertical"
@@ -1844,40 +2070,40 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           tabIndex={0}
           data-testid="studio-inspector-resize-handle"
           data-dragging={isResizingInspector ? "true" : "false"}
-          title="Drag to resize · Double-click to reset to 420 px · Use Left/Right arrows (±16 px)"
+          title="Drag to resize - Double-click to reset to 420 px - Use Left/Right arrows (16 px)"
           onPointerDown={handleResizePointerDown}
           onPointerMove={handleResizePointerMove}
           onPointerUp={endInspectorResize}
           onPointerCancel={endInspectorResize}
           onDoubleClick={() => persistInspectorWidth(STUDIO_INSPECTOR_DEFAULT)}
           onKeyDown={handleResizeKeyDown}
-          className="v5-resize-handle relative hidden lg:sticky lg:top-[74px] lg:flex lg:h-[calc(100vh-84px)] lg:items-center lg:justify-center"
+          className="v5-resize-handle relative hidden lg:sticky lg:top-[82px] lg:flex lg:h-[calc(100vh-96px)] lg:items-center lg:justify-center"
         >
           <span className="v5-resize-grip" />
           {isResizingInspector && (
-            <span className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-12 whitespace-nowrap rounded-[6px] bg-[#0E100F] px-2 py-0.5 text-[11px] font-medium tabular-nums text-white shadow-sm">
+            <span className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-12 whitespace-nowrap rounded-[7px] bg-[#0E100F] px-2 py-0.5 text-[11px] font-medium tabular-nums text-white shadow-sm">
               {inspectorWidth} px
             </span>
           )}
         </div>
 
-        {/* PANEL 3: CENTER SOFT CANVAS (minmax(0,1fr), 40px horizontal paper margin on desktop) */}
+        {/* COLUMN 3: SEAMLESS CENTER CANVAS (Paper floats directly over dotted studio atmosphere) */}
         <section
           className={cn(
-            "v5-panel v5-canvas-bg v5-studio-canvas-col relative flex min-w-0 flex-col overflow-hidden p-3 sm:p-4 lg:min-h-[calc(100vh-84px)]",
+            "v5-studio-canvas-col relative flex min-w-0 flex-col px-1 pb-2 pt-0.5 lg:min-h-[calc(100vh-96px)] lg:px-2",
             mobilePane === "edit" && "hidden lg:flex"
           )}
         >
-          {/* Floating Top Controls: What Recruiters See / What ATS Sees + Auto-Fit */}
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-0.5 rounded-[10px] border border-[#E7E7E6] bg-white/95 p-0.5 shadow-[0_2px_8px_-4px_rgba(14,16,15,0.1)]">
+          {/* Floating Top Row: Recruiter / ATS Switcher + Live Checks Progress Ring Pill */}
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="v5-studio-float-pill inline-flex items-center gap-0.5 p-1">
               <button
                 type="button"
                 onClick={() => setCanvasView("recruiter")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-medium transition-colors",
                   canvasView === "recruiter"
-                    ? "bg-[#0E100F] text-white"
+                    ? "bg-[#151816] text-white shadow-[0_2px_8px_-2px_rgba(14,16,15,0.4)]"
                     : "text-[#4A4F4C] hover:text-[#0E100F]"
                 )}
               >
@@ -1887,9 +2113,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 type="button"
                 onClick={() => setCanvasView("ats")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-medium transition-colors",
                   canvasView === "ats"
-                    ? "bg-[#0E100F] text-white"
+                    ? "bg-[#151816] text-white shadow-[0_2px_8px_-2px_rgba(14,16,15,0.4)]"
                     : "text-[#4A4F4C] hover:text-[#0E100F]"
                 )}
               >
@@ -1897,18 +2123,44 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               </button>
             </div>
 
-            {liveAnalysis && (
-              <span className="hidden rounded-[6px] bg-[#EDF4EF] px-2 py-1 text-[10.5px] font-medium text-[#22704C] sm:inline-flex">
-                ATS {liveAnalysis.atsView.parseRate}%
-              </span>
+            {liveAnalysis && checkTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => setStudioTab("analyzer")}
+                className="v5-studio-float-pill hidden cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px] transition-colors hover:bg-white sm:inline-flex"
+              >
+                <svg width={22} height={22} className="-rotate-90 shrink-0">
+                  <circle cx={11} cy={11} r={checkRingR} fill="none" stroke="#DCE2DE" strokeWidth={2.5} />
+                  <circle
+                    cx={11}
+                    cy={11}
+                    r={checkRingR}
+                    fill="none"
+                    stroke="#17432F"
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeDasharray={checkRingCirc}
+                    strokeDashoffset={checkRingCirc * (1 - checkRingPct)}
+                  />
+                </svg>
+                <span className="font-semibold tabular-nums text-[#0E100F]">
+                  {checkPassed} of {checkTotal}
+                </span>
+                <span className="text-[#6B746E]">checks passed</span>
+                {checkToFix > 0 && (
+                  <span className="font-semibold tabular-nums text-[#5C5470]">
+                    {checkToFix} to fix
+                  </span>
+                )}
+              </button>
             )}
           </div>
 
-          {/* Paper Stage Wrapper: 16px panel padding + 24px stage padding = 40px margin each side on desktop */}
-          <div className="relative flex flex-1 flex-col lg:px-[24px]">
+          {/* Paper Stage Wrapper */}
+          <div className="relative flex flex-1 flex-col lg:px-[14px]">
             {/* Single Uppercase Muted Page Label Above Resume Paper */}
             {canvasView === "recruiter" && (
-              <div className="mx-auto mb-2 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#878C89]">
+              <div className="mx-auto mb-2 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#7D8580]">
                 <span>{sheetMetaLabel}</span>
                 <span>{pageSizeLabel}</span>
               </div>
@@ -1930,7 +2182,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
                 {/* Source-fact chips & inline word diff when Tailor After view is active */}
                 {tailorPreview && tailorViewMode === "after" && tailorPreview.proposals.length > 0 && (
-                  <div className="mx-auto mt-3 max-w-[760px] space-y-2 rounded-[14px] border border-[#C3D8CA] bg-white/95 p-3 shadow-[0_8px_24px_-12px_rgba(14,16,15,0.16)]">
+                  <div className="mx-auto mt-3 max-w-[760px] space-y-2 rounded-[16px] border border-[#C3D8CA] bg-white/95 p-3.5 shadow-[0_10px_28px_-14px_rgba(14,16,15,0.18)]">
                     <div className="flex items-center justify-between text-[11px] font-semibold text-[#0E100F]">
                       <span>Tailored changes preview (grounded in your resume)</span>
                       <span className="text-[#22704C]">
@@ -1942,10 +2194,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                         const sourceLabel =
                           (prop as any).sourceItemId ||
                           (prop.expId
-                            ? `${(doc.content.experience || []).find((e) => e.id === prop.expId)?.company || "Experience"} · bullet ${(prop.bulletIndex ?? 0) + 1}`
+                            ? `${(doc.content.experience || []).find((e) => e.id === prop.expId)?.company || "Experience"} \u00B7 bullet ${(prop.bulletIndex ?? 0) + 1}`
                             : prop.target === "summary"
-                              ? "Summary · source"
-                              : `Resume · change ${idx + 1}`);
+                              ? "Summary \u00B7 source"
+                              : `Resume \u00B7 change ${idx + 1}`);
                         return (
                           <div
                             key={prop.id}
@@ -1969,15 +2221,15 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               <AtsPlainView data={liveAnalysis?.atsView || null} />
             )}
 
-            {/* STEP 6: FLOATING BLACK TAILOR BEFORE / AFTER BAR */}
+            {/* FLOATING BLACK TAILOR BEFORE / AFTER BAR */}
             {tailorPreview && (
-              <div className="sticky bottom-3 z-20 mx-auto mt-3 flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-[12px] bg-[#0E100F] px-2.5 py-2 text-white shadow-[0_18px_40px_-14px_rgba(14,16,15,0.45)]">
+              <div className="sticky bottom-3 z-20 mx-auto mt-3 flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-[14px] bg-[#0E100F] px-3 py-2 text-white shadow-[0_18px_40px_-14px_rgba(14,16,15,0.45)]">
                 <div className="inline-flex items-center rounded-[8px] bg-white/10 p-0.5 text-[11.5px]">
                   <button
                     type="button"
                     onClick={() => setTailorViewMode("before")}
                     className={cn(
-                      "rounded-[6px] px-2.5 py-1 font-medium transition-colors",
+                      "cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors",
                       tailorViewMode === "before"
                         ? "bg-white text-[#0E100F]"
                         : "text-white/75 hover:text-white"
@@ -1989,7 +2241,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     type="button"
                     onClick={() => setTailorViewMode("after")}
                     className={cn(
-                      "rounded-[6px] px-2.5 py-1 font-medium transition-colors",
+                      "cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors",
                       tailorViewMode === "after"
                         ? "bg-white text-[#0E100F]"
                         : "text-white/75 hover:text-white"
@@ -2003,21 +2255,21 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   <strong className="font-semibold text-white">
                     {tailorPreview.proposals.length} {tailorPreview.proposals.length === 1 ? "change" : "changes"}
                   </strong>{" "}
-                  · match {tailorPreview.beforeMatch} → {tailorPreview.afterMatch} · all from your resume
+                  &middot; match {tailorPreview.beforeMatch} &rarr; {tailorPreview.afterMatch} &middot; all from your resume
                 </span>
 
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleRejectAllTailorPreview}
-                    className="rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+                    className="cursor-pointer rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
                   >
                     Reject all
                   </button>
                   <button
                     type="button"
                     onClick={handleAcceptAndSaveTailoredCopy}
-                    className="rounded-[8px] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#0E100F] transition-colors hover:bg-[#EDF4EF]"
+                    className="cursor-pointer rounded-[8px] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#0E100F] transition-colors hover:bg-[#EDF4EF]"
                   >
                     Accept &amp; save copy
                   </button>
@@ -2025,12 +2277,12 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               </div>
             )}
 
-            {/* STEP 2: UNIFIED CENTERED WHITE FLOATING BOTTOM DOCK (radius 14px) INSIDE CANVAS */}
+            {/* UNIFIED CENTERED WHITE FLOATING BOTTOM DOCK */}
             {canvasView === "recruiter" && (
               <div className="sticky bottom-3 z-10 mt-auto flex justify-center pt-4">
                 <div
                   data-testid="studio-canvas-bottom-dock"
-                  className="v5-canvas-dock inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] text-[#4A4F4C]"
+                  className="v5-canvas-dock inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] text-[#4A4F4C]"
                 >
                   {/* Edit on Page toggle */}
                   <button
@@ -2039,13 +2291,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     aria-checked={editOnPage}
                     onClick={() => setEditOnPage((v) => !v)}
                     title="Click any text directly on the resume paper to edit"
-                    className="inline-flex items-center gap-2 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F2F0]"
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-2 py-1 text-[12px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F3F1]"
                   >
                     <span>Edit on Page</span>
                     <span
                       className={cn(
                         "relative inline-flex h-[18px] w-[30px] shrink-0 items-center rounded-full transition-colors",
-                        editOnPage ? "bg-[#0E100F]" : "bg-[#D8DAD7]"
+                        editOnPage ? "bg-[#17432F]" : "bg-[#D3D8D4]"
                       )}
                     >
                       <span
@@ -2057,14 +2309,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     </span>
                   </button>
 
-                  <span className="h-4 w-px bg-[#EFEFEE]" aria-hidden="true" />
+                  <span className="h-4 w-px bg-[#E6EAE7]" aria-hidden="true" />
 
                   {/* Auto-Fit */}
                   <button
                     type="button"
                     disabled={autoFitBusy}
                     onClick={handleRunAutoFit}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#4A4F4C] transition-colors hover:bg-[#F1F2F0] hover:text-[#0E100F] disabled:opacity-60"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] px-2 py-1 text-[12px] font-medium text-[#4A4F4C] transition-colors hover:bg-[#F1F3F1] hover:text-[#0E100F] disabled:opacity-60"
                   >
                     {autoFitBusy ? (
                       <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 animate-spin" />
@@ -2074,10 +2326,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     <span>Auto-Fit</span>
                   </button>
 
-                  <span className="h-4 w-px bg-[#EFEFEE]" aria-hidden="true" />
+                  <span className="h-4 w-px bg-[#E6EAE7]" aria-hidden="true" />
 
                   {/* 1P / 2P / 3P */}
-                  <div className="inline-flex items-center gap-0.5 rounded-[8px] bg-[#F4F4F5] p-0.5">
+                  <div className="inline-flex items-center gap-0.5 rounded-[9px] bg-[#F2F4F2] p-0.5">
                     {([1, 2, 3] as const)
                       .filter((n) => n <= maxPagesForSeries)
                       .map((n) => {
@@ -2093,7 +2345,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                               })
                             }
                             className={cn(
-                              "rounded-[6px] px-2 py-0.5 text-[11.5px] transition-colors",
+                              "cursor-pointer rounded-[7px] px-2 py-0.5 text-[11.5px] transition-colors",
                               active
                                 ? "bg-white font-semibold text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
                                 : "font-medium text-[#4A4F4C] hover:text-[#0E100F]"
@@ -2105,10 +2357,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                       })}
                   </div>
 
-                  <span className="h-4 w-px bg-[#EFEFEE]" aria-hidden="true" />
+                  <span className="h-4 w-px bg-[#E6EAE7]" aria-hidden="true" />
 
                   {/* A4 / US Letter */}
-                  <div className="inline-flex items-center gap-0.5 rounded-[8px] bg-[#F4F4F5] p-0.5">
+                  <div className="inline-flex items-center gap-0.5 rounded-[9px] bg-[#F2F4F2] p-0.5">
                     {(["A4", "Letter"] as const).map((sz) => {
                       const active = activePageSize === sz;
                       return (
@@ -2121,7 +2373,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                             })
                           }
                           className={cn(
-                            "rounded-[6px] px-2 py-0.5 text-[11.5px] transition-colors",
+                            "cursor-pointer rounded-[7px] px-2 py-0.5 text-[11.5px] transition-colors",
                             active
                               ? "bg-white font-semibold text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
                               : "font-medium text-[#4A4F4C] hover:text-[#0E100F]"
@@ -2132,14 +2384,27 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                       );
                     })}
                   </div>
+
+                  {activeSheetTab === "resume" && (
+                    <>
+                      <span className="hidden h-4 w-px bg-[#E6EAE7] sm:inline-block" aria-hidden="true" />
+                      <span className="hidden items-center gap-1 px-1.5 text-[11.5px] font-medium text-[#22704C] sm:inline-flex">
+                        <Check strokeWidth={2} className="h-3.5 w-3.5" />
+                        Fits on {totalPages} {totalPages === 1 ? "page" : "pages"}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             )}
           </div>
         </section>
 
-        {/* PANEL 4: RIGHT OUTLINE + RESUME COMPLETENESS (260px at 1024-1279px, 280px at >=1280px) */}
-        <div className="hidden min-w-0 lg:sticky lg:top-[74px] lg:block lg:max-h-[calc(100vh-84px)] lg:overflow-y-auto scrollbar-thin">
+        {/* SPACER BETWEEN CANVAS & OUTLINE (Desktop only) */}
+        <div className="hidden lg:block" aria-hidden="true" />
+
+        {/* COLUMN 4: FLOATING WHITE RIGHT OUTLINE + COMPLETENESS (Preserved 100%) */}
+        <div className="hidden min-w-0 lg:sticky lg:top-[82px] lg:block lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto scrollbar-thin">
           <StudioOutline
             doc={doc}
             activeSection={activeSection}
