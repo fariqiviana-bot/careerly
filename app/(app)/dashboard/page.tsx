@@ -9,6 +9,7 @@ import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
 import { HeroIsland } from "@/components/dashboard/hero-island";
 import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
+import { analyzeResume } from "@/lib/server/resume-analyzer";
 import {
   FileText,
   Sparkles,
@@ -98,6 +99,8 @@ export default function Dashboard() {
 
   const [focus, setFocus] = useState<FocusTab>("resume");
   const [createOpen, setCreateOpen] = useState(false);
+  const [createInitialMode, setCreateInitialMode] = useState<"hub" | "upload" | undefined>(undefined);
+  const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [sageOpen, setSageOpen] = useState(false);
   const [sagePrompt, setSagePrompt] = useState<string | null>(null);
   const [primaryAnalysis, setPrimaryAnalysis] = useState<ResumeAnalysisReport | null>(null);
@@ -165,7 +168,18 @@ export default function Dashboard() {
         if (!cancelled) setPrimaryAnalysis(rep);
       })
       .catch(() => {
-        if (!cancelled) setPrimaryAnalysis(null);
+        if (!cancelled) {
+          try {
+            const localRep = analyzeResume({
+              content: primaryResume.content as Record<string, any>,
+              seriesId: primaryResume.series || primaryResume.template || "11",
+              settings: primaryResume.settings as Record<string, any> | undefined,
+            });
+            setPrimaryAnalysis(localRep);
+          } catch {
+            setPrimaryAnalysis(null);
+          }
+        }
       })
       .finally(() => {
         if (!cancelled) setAnalysisLoading(false);
@@ -306,7 +320,21 @@ export default function Dashboard() {
           setSagePrompt(prompt);
           setSageOpen(true);
         }}
-        onCreateResume={() => setCreateOpen(true)}
+        onCreateResume={() => {
+          setCreateInitialMode("hub");
+          setDroppedFile(null);
+          setCreateOpen(true);
+        }}
+        onImportPdf={() => {
+          setCreateInitialMode("upload");
+          setDroppedFile(null);
+          setCreateOpen(true);
+        }}
+        onDropResumeFile={(file) => {
+          setCreateInitialMode("upload");
+          setDroppedFile(file);
+          setCreateOpen(true);
+        }}
       />
       {/* PANEL B: Focus Panel (Two Columns, ~300px Desktop Height) */}
       <section className="v5-panel overflow-hidden">
@@ -772,7 +800,19 @@ export default function Dashboard() {
       </div>
 
       {/* Modals & Drawers */}
-      <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateResumeModal
+        open={createOpen}
+        onOpenChange={(v) => {
+          setCreateOpen(v);
+          if (!v) {
+            setCreateInitialMode(undefined);
+            setDroppedFile(null);
+          }
+        }}
+        initialMode={createInitialMode}
+        initialFile={droppedFile}
+        onInitialFileConsumed={() => setDroppedFile(null)}
+      />
 
       <AiAssistantDrawer
         open={sageOpen}

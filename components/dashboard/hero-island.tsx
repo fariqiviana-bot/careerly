@@ -120,6 +120,8 @@ export function HeroIsland({
   analysisLoading,
   onAskSage,
   onCreateResume,
+  onDropResumeFile,
+  onImportPdf,
 }: {
   firstName: string;
   primaryResume: Doc | null;
@@ -133,9 +135,14 @@ export function HeroIsland({
   analysisLoading: boolean;
   onAskSage: (prompt: string) => void;
   onCreateResume: () => void;
+  onDropResumeFile: (file: File) => void;
+  onImportPdf: () => void;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const onDropFileRef = useRef(onDropResumeFile);
+  onDropFileRef.current = onDropResumeFile;
 
   const [nowDate, setNowDate] = useState<Date | null>(null);
   const [askText, setAskText] = useState("");
@@ -187,6 +194,59 @@ export function HeroIsland({
     };
     window.addEventListener("farnavi:ask-sage", onAskShortcut);
     return () => window.removeEventListener("farnavi:ask-sage", onAskShortcut);
+  }, []);
+
+  // Reliable window-level file Drag & Drop (prevents browser file navigation & dragleave flicker)
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => {
+      const types = e.dataTransfer?.types;
+      if (!types) return false;
+      return Array.from(types).includes("Files");
+    };
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setDragOver(true);
+    };
+
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      setDragOver(true);
+    };
+
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setDragOver(false);
+      }
+    };
+
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setDragOver(false);
+      const file = e.dataTransfer?.files?.[0];
+      if (file) {
+        onDropFileRef.current(file);
+      }
+    };
+
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
   }, []);
 
   const greetingText = useMemo(() => {
@@ -521,22 +581,6 @@ export function HeroIsland({
     <section
       aria-label="Dashboard hero"
       className="app-island app-hero"
-      onDragOver={(e) => {
-        if (e.dataTransfer?.types?.includes("Files")) {
-          e.preventDefault();
-          setDragOver(true);
-        }
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setDragOver(false);
-        }
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-        onCreateResume();
-      }}
     >
       {/* LEFT COLUMN: Date + Greeting + Ask Sage + 4 Chips + One Next Step */}
       <div className="app-hero-left">
@@ -633,7 +677,7 @@ export function HeroIsland({
             <div
               role="listbox"
               aria-label="Sage commands"
-              className="app-ask-menu absolute inset-x-0 top-[52px] z-40"
+              className="app-ask-menu absolute left-0 top-[52px] z-40 w-full max-w-[460px]"
             >
               {visibleActions.length > 0 && (
                 <>
@@ -871,7 +915,7 @@ export function HeroIsland({
               type="button"
               variant="app-secondary"
               size="sm"
-              onClick={onCreateResume}
+              onClick={onImportPdf}
               className="mt-1 h-[30px] px-3.5 text-[12.5px]"
             >
               Import a PDF

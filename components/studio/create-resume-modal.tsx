@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useStore, templateContentForSeries } from "@/lib/store";
@@ -32,10 +32,16 @@ export function CreateResumeModal({
   open,
   onOpenChange,
   defaultSeries = "11",
+  initialMode,
+  initialFile,
+  onInitialFileConsumed,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   defaultSeries?: string;
+  initialMode?: StepMode;
+  initialFile?: File | null;
+  onInitialFileConsumed?: () => void;
 }) {
   const router = useRouter();
   const { addDoc } = useStore();
@@ -49,10 +55,69 @@ export function CreateResumeModal({
   const [liText, setLiText] = useState("");
   const [uploading, setUploading] = useState(false);
 
+  const consumedFileRef = useRef<File | null>(null);
+
   const resetAndClose = () => {
     setMode("hub");
     onOpenChange(false);
   };
+
+  const processUploadedFile = async (f: File) => {
+    if (!f || uploading) return;
+    setUploading(true);
+    try {
+      const res = await apiParseResumeFile(f);
+      const p = res.parsed;
+      const cleanName = p.name
+        ? `${p.name} (Imported)`
+        : f.name.replace(/\.[^.]+$/, "");
+      toast.success(
+        `Imported ${res.stats.experienceCount} role(s) & ${res.stats.skillCount} skill(s) (${res.stats.confidence}% confidence)`
+      );
+      launchWithSeries(selectedSeries, cleanName, {
+        content: {
+          ...(p.name ? { name: p.name } : {}),
+          ...(p.role ? { role: p.role } : {}),
+          ...(p.email ? { email: p.email } : {}),
+          ...(p.phone ? { phone: p.phone } : {}),
+          location: p.location || "",
+          ...(p.linkedin ? { linkedin: p.linkedin } : {}),
+          ...(p.website ? { website: p.website } : {}),
+          summary: p.summary || "",
+          ...(p.experience.length > 0 ? { experience: p.experience } : {}),
+          ...(p.education.length > 0 ? { education: p.education } : {}),
+          ...(p.skills.length > 0 ? { skills: p.skills, areasOfExpertise: p.skills } : {}),
+          technicalSkills: p.technicalSkills,
+          ...(p.certifications.length > 0 ? { certifications: p.certifications } : {}),
+          ...(p.courses.length > 0 ? { courses: p.courses } : {}),
+          ...(p.awards.length > 0 ? { awards: p.awards } : {}),
+          ...(p.volunteering.length > 0 ? { volunteering: p.volunteering } : {}),
+          ...(p.references.length > 0 ? { references: p.references } : {}),
+        },
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Could not parse uploaded resume");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      consumedFileRef.current = null;
+      return;
+    }
+    if (initialMode) {
+      setMode(initialMode);
+    }
+    if (initialFile && consumedFileRef.current !== initialFile) {
+      consumedFileRef.current = initialFile;
+      setMode("upload");
+      onInitialFileConsumed?.();
+      void processUploadedFile(initialFile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialMode, initialFile]);
 
   const launchWithSeries = (seriesId: string, customTitle?: string, extraOpts?: any) => {
     const tpl = TEMPLATE_CATALOG.find((t) => t.id === seriesId) || TEMPLATE_CATALOG[0];
@@ -347,7 +412,17 @@ export function CreateResumeModal({
               ))}
             </select>
           </div>
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sage-line bg-sage-mist/40 px-6 py-10 text-center transition-colors hover:bg-sage-mist">
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer?.files?.[0];
+              if (f) void processUploadedFile(f);
+            }}
+            className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sage-line bg-sage-mist/40 px-6 py-10 text-center transition-colors hover:bg-sage-mist"
+          >
             {uploading ? (
               <>
                 <Loader2 className="h-7 w-7 animate-spin text-primary" />
@@ -365,48 +440,11 @@ export function CreateResumeModal({
               className="hidden"
               accept=".pdf,.docx,.txt"
               disabled={uploading}
-              onChange={async (e) => {
+              onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (!f) return;
-                setUploading(true);
-                try {
-                  const res = await apiParseResumeFile(f);
-                  const p = res.parsed;
-                  const cleanName = p.name
-                    ? `${p.name} (Imported)`
-                    : f.name.replace(/\.[^.]+$/, "");
-                  toast.success(
-                    `Imported ${res.stats.experienceCount} role(s) & ${res.stats.skillCount} skill(s) (${res.stats.confidence}% confidence)`
-                  );
-                  launchWithSeries(selectedSeries, cleanName, {
-                    content: {
-                      ...(p.name ? { name: p.name } : {}),
-                      ...(p.role ? { role: p.role } : {}),
-                      ...(p.email ? { email: p.email } : {}),
-                      ...(p.phone ? { phone: p.phone } : {}),
-                      location: p.location || "",
-                      ...(p.linkedin ? { linkedin: p.linkedin } : {}),
-                      ...(p.website ? { website: p.website } : {}),
-                      summary: p.summary || "",
-                      ...(p.experience.length > 0 ? { experience: p.experience } : {}),
-                      ...(p.education.length > 0 ? { education: p.education } : {}),
-                      ...(p.skills.length > 0 ? { skills: p.skills, areasOfExpertise: p.skills } : {}),
-                      technicalSkills: p.technicalSkills,
-                      ...(p.certifications.length > 0 ? { certifications: p.certifications } : {}),
-                      ...(p.courses.length > 0 ? { courses: p.courses } : {}),
-                      ...(p.awards.length > 0 ? { awards: p.awards } : {}),
-                      ...(p.volunteering.length > 0 ? { volunteering: p.volunteering } : {}),
-                      ...(p.references.length > 0 ? { references: p.references } : {}),
-                    },
-                  });
-                } catch (err: any) {
-                  toast.error(err?.message || "Could not parse uploaded resume");
-                } finally {
-                  setUploading(false);
-                }
-              }}
-            />
+                if (f) void processUploadedFile(f);
+              }}            />
           </label>
         </div>
       )}
