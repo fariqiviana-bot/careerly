@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FARNAVI App UI v8 — Fonts, Page Atmosphere & Functional Glass Layer
+   FARNAVI App UI v8 — Fonts, Page Atmosphere, Functional Glass & Shell
    Imported once in app/(app)/layout.tsx after farnavi-ds.css.
    STRICT RULE: Zero hex values in this file — only var(--app-*) tokens.
    ========================================================================== */
@@ -53,7 +53,8 @@
   font-display: swap;
 }
 
-/* ---- Page background scoped to .app-v5 (--app-bg + two soft washes + faint dot grid) ---- */
+/* ---- Page background scoped to .app-v5 (--app-bg + soft washes + faint dot grid) ---- */
+.fnv-ds.app-v5,
 .app-v5 {
   font-family: var(--app-font-sans);
   color: var(--app-ink);
@@ -62,10 +63,11 @@
   background-image:
     radial-gradient(circle, var(--app-dot) 1px, transparent 1.3px),
     radial-gradient(700px 520px at 22% 8%, var(--app-bg-wash-1), transparent 65%),
+    radial-gradient(760px 560px at 88% 4%, color-mix(in srgb, var(--app-stage-recommended) 52%, transparent), transparent 62%),
     radial-gradient(640px 520px at 78% 104%, var(--app-bg-wash-2), transparent 62%);
-  background-size: 22px 22px, 100% 100%, 100% 100%;
-  background-repeat: repeat, no-repeat, no-repeat;
-  background-attachment: fixed, fixed, fixed;
+  background-size: 22px 22px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  background-attachment: fixed, fixed, fixed, fixed;
 }
 
 /* ---- Typography helpers ---- */
@@ -81,7 +83,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Glass helper (functional layer ONLY: top bar, sidebar, menus, sheets, live pill, hover action bars) ---- */
+/* ---- Glass helpers (functional layer ONLY: top bar, sidebar, menus, sheets, live pill, hover bars) ---- */
 .app-v5 .app-glass {
   background: var(--app-glass);
   backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
@@ -98,7 +100,11 @@
 
 @supports not (backdrop-filter: blur(1px)) {
   .app-v5 .app-glass,
-  .app-v5 .app-glass-strong {
+  .app-v5 .app-glass-strong,
+  .app-v5 .app-sidebar,
+  .app-v5 .app-topbar,
+  .app-v5 .app-btn-secondary,
+  .app-v5 .app-live-pill {
     background: var(--app-glass-fallback);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -107,7 +113,11 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .app-v5 .app-glass,
-  .app-v5 .app-glass-strong {
+  .app-v5 .app-glass-strong,
+  .app-v5 .app-sidebar,
+  .app-v5 .app-topbar,
+  .app-v5 .app-btn-secondary,
+  .app-v5 .app-live-pill {
     background: var(--app-glass-fallback);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -118,4 +128,426 @@
 .app-v5 .app-focus:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
+}
+
+/* ---- Approved Capsule Buttons (Primary & Secondary) ---- */
+.app-btn-primary {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--app-r-pill);
+  background: var(--app-btn-primary);
+  color: var(--app-btn-primary-ink);
+  box-shadow: var(--app-btn-primary-shadow);
+  font-size: 13px;
+  font-weight: 500;
+  transition: transform var(--app-t-hover) var(--app-ease-out), filter var(--app-t-hover) var(--app-ease-out);
+}
+
+.app-btn-primary::before {
+  content: "";
+  position: absolute;
+  left: -10%;
+  top: -60%;
+  width: 70%;
+  height: 120%;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    color-mix(in srgb, var(--app-paper) 16%, transparent),
+    transparent
+  );
+  transform: rotate(12deg);
+  pointer-events: none;
+}
+
+.app-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.app-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+  filter: brightness(0.96);
+}
+
+.app-btn-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
+}
+
+.app-btn-secondary {
+  border-radius: var(--app-r-pill);
+  background: var(--app-btn-secondary);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--app-ink);
+  box-shadow: var(--app-btn-secondary-shadow);
+  font-size: 13px;
+  font-weight: 500;
+  transition: transform var(--app-t-hover) var(--app-ease-out), background-color var(--app-t-hover) var(--app-ease-out);
+}
+
+.app-btn-secondary:hover:not(:disabled) {
+  background: var(--app-glass-strong);
+}
+
+.app-btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.app-btn-secondary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
+}
+
+/* ==========================================================================
+   TASK 2: EDGE-TO-EDGE GLASS SIDEBAR + FLOATING GLASS TOP BAR
+   ========================================================================== */
+
+.app-v5 .app-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  width: var(--app-sidebar-w);
+  flex-shrink: 0;
+  border-radius: 0;
+  padding: 16px 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-paper) 86%, var(--app-bg)),
+    color-mix(in srgb, var(--app-bg) 82%, var(--app-paper))
+  );
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: inset -1px 0 0 var(--app-hair);
+  transition: width 240ms var(--app-ease-out);
+}
+
+.app-v5 .app-sidebar[data-collapsed="true"] {
+  width: 76px;
+  padding: 16px 10px;
+}
+
+.app-v5 .app-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--app-r-sm);
+  background: var(--app-obsidian);
+  color: var(--app-sage-200);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.app-v5 .app-brand-wordmark {
+  font-family: var(--app-font-serif);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--app-ink);
+  letter-spacing: -0.01em;
+}
+
+.app-v5 .app-nav-group-label {
+  padding: 10px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--app-ink-3);
+}
+
+.app-v5 .app-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 8px 0 6px;
+  border-radius: 10px;
+  font-size: var(--app-fs-body);
+  font-weight: 500;
+  color: var(--app-ink-2);
+  text-decoration: none;
+  transition:
+    background-color var(--app-t-hover) ease,
+    color var(--app-t-hover) ease,
+    transform var(--app-t-hover) ease,
+    box-shadow var(--app-t-hover) ease;
+}
+
+.app-v5 .app-nav-item:hover {
+  background: var(--app-fill-1);
+  color: var(--app-ink);
+}
+
+.app-v5 .app-nav-item:active {
+  background: var(--app-fill-3);
+  transform: scale(0.985);
+}
+
+.app-v5 .app-nav-item[data-active="true"] {
+  background: var(--app-tile-sage);
+  color: var(--app-forest);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--app-paper) 90%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--app-forest) 18%, transparent),
+    0 6px 14px -10px color-mix(in srgb, var(--app-forest) 35%, transparent);
+}
+
+.app-v5 .app-nav-item[data-active="true"]:hover {
+  filter: brightness(1.02);
+  color: var(--app-forest);
+}
+
+.app-v5 .app-nav-icon-slot {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--app-r-sm);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--app-ink-3);
+  transition: color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-nav-item[data-active="true"] .app-nav-icon-slot {
+  color: var(--app-forest);
+}
+
+.app-v5 .app-nav-item:hover .app-nav-icon-slot {
+  color: var(--app-ink-2);
+}
+
+.app-v5 .app-nav-item[data-active="true"]:hover .app-nav-icon-slot {
+  color: var(--app-forest);
+}
+
+.app-v5 .app-nav-count {
+  margin-left: auto;
+  font-size: var(--app-fs-small);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-ink-3);
+  padding-right: 4px;
+}
+
+.app-v5 .app-nav-kbd {
+  margin-left: auto;
+  font-family: var(--app-font-mono);
+  font-size: 10.5px;
+  color: var(--app-ink-3);
+  padding-right: 4px;
+}
+
+.app-v5 .app-pro-card {
+  margin: 8px 0 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--app-paper) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--app-paper), 0 0 0 1px var(--app-hair);
+}
+
+.app-v5 .app-user-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-tile-sage);
+  color: var(--app-forest-2);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* ---- Floating Glass Top Bar (54px, radius 16px, 12px outer gap) ---- */
+.app-v5 .app-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 40;
+  height: var(--app-topbar-h);
+  border-radius: var(--app-r-lg);
+  padding: 0 8px 0 18px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-paper) 82%, transparent),
+    color-mix(in srgb, var(--app-paper) 64%, transparent)
+  );
+  backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  -webkit-backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  border: 1px solid color-mix(in srgb, var(--app-paper) 90%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--app-paper),
+    0 1px 2px color-mix(in srgb, var(--app-ink) 4%, transparent),
+    0 18px 40px -22px color-mix(in srgb, var(--app-ink) 25%, transparent);
+  transition: box-shadow var(--app-t-slide) var(--app-ease-out);
+}
+
+.app-v5 .app-topbar[data-scrolled="true"] {
+  box-shadow:
+    inset 0 1px 0 var(--app-paper),
+    0 2px 6px color-mix(in srgb, var(--app-ink) 6%, transparent),
+    0 22px 44px -20px color-mix(in srgb, var(--app-ink) 32%, transparent);
+}
+
+.app-v5 .app-search-trigger {
+  width: 240px;
+  height: 36px;
+  border-radius: 11px;
+  padding: 0 10px;
+  background: var(--app-fill-2);
+  color: var(--app-ink-3);
+  font-size: 13px;
+  transition: background-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-search-trigger:hover {
+  background: var(--app-fill-3);
+  color: var(--app-ink-2);
+}
+
+.app-v5 .app-kbd-chip {
+  margin-left: auto;
+  font-family: var(--app-font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--app-paper);
+  color: var(--app-ink-3);
+  box-shadow: 0 0 0 1px var(--app-hair);
+}
+
+.app-v5 .app-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--app-ink-2);
+  transition: background-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-icon-btn:hover {
+  background: var(--app-fill-2);
+  color: var(--app-ink);
+}
+
+.app-v5 .app-bell-dot {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-design);
+  box-shadow: 0 0 0 1.5px var(--app-paper);
+}
+
+/* ---- Light Glass Live Pill (34px capsule, 20px conic-gradient ring) ---- */
+.app-v5 .app-live-pill {
+  height: 34px;
+  border-radius: var(--app-r-pill);
+  padding: 0 6px 0 8px;
+  font-size: var(--app-fs-meta);
+  color: var(--app-ink);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-paper) 88%, transparent),
+    color-mix(in srgb, var(--app-paper) 72%, transparent)
+  );
+  backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  -webkit-backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  box-shadow: var(--app-glass-edge), 0 10px 24px -14px color-mix(in srgb, var(--app-ink) 35%, transparent);
+}
+
+.app-v5 .app-live-pill[data-status="done"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-sage-50) 94%, var(--app-paper)),
+    color-mix(in srgb, var(--app-sage-100) 82%, transparent)
+  );
+}
+
+.app-v5 .app-live-pill[data-status="need"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-need-bg) 70%, var(--app-paper)),
+    color-mix(in srgb, var(--app-need-bg) 90%, var(--app-paper))
+  );
+}
+
+.app-v5 .app-live-pill[data-status="error"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-stop-bg) 70%, var(--app-paper)),
+    color-mix(in srgb, var(--app-stop-bg) 90%, var(--app-paper))
+  );
+}
+
+.app-v5 .app-live-ring {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--app-r-pill);
+  flex-shrink: 0;
+  background: conic-gradient(
+    from 0deg,
+    var(--app-forest) var(--live-pct, 64%),
+    color-mix(in srgb, var(--app-forest) 14%, transparent) 0
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--app-ink) calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--app-ink) calc(100% - 2.5px));
+}
+
+.app-v5 .app-live-view-chip {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--app-r-md);
+  background: var(--app-fill-3);
+  color: var(--app-ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.app-v5 .app-ctx-menu {
+  width: 224px;
+  border-radius: 14px;
+  padding: 6px;
+}
+
+.app-v5 .app-ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--app-r-sm);
+  font-size: 13px;
+  color: var(--app-ink);
+  transition: background-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-ctx-item:hover {
+  background: color-mix(in srgb, var(--app-forest) 10%, transparent);
+  color: var(--app-forest);
+}
+
+/* ---- Mobile bottom bar glass ---- */
+.app-v5 .app-mobile-nav {
+  background: var(--app-glass-strong);
+  backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  -webkit-backdrop-filter: blur(var(--app-glass-blur)) saturate(var(--app-glass-sat));
+  border-top: 1px solid var(--app-hair);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-v5 .app-sidebar,
+  .app-v5 .app-nav-item,
+  .app-btn-primary,
+  .app-btn-secondary {
+    transition: opacity var(--app-t-hover) ease !important;
+    transform: none !important;
+  }
 }
