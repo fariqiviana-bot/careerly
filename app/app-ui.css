@@ -243,9 +243,23 @@
   transition: width 240ms var(--app-ease-out), padding 240ms var(--app-ease-out);
 }
 
+/* 64px total width with 4px horizontal padding -> 56px inner track, leaving 7px clearance on both sides of 42px tiles */
 .app-v5 .app-sidebar[data-collapsed="true"] {
   width: 64px;
-  padding: 16px 10px;
+  padding: 16px 4px;
+}
+
+/* Nav scroll container: 6px breathing room on all 4 sides so active ring & 4px focus ring NEVER clip */
+.app-v5 .app-nav-scroll {
+  flex: 1;
+  overflow-y: auto;
+  margin-inline: -6px;
+  padding: 6px;
+}
+
+.app-v5 .app-sidebar[data-collapsed="true"] .app-nav-scroll {
+  margin-inline: 0;
+  padding: 6px 0;
 }
 
 .app-v5 .app-brand-mark {
@@ -322,9 +336,9 @@
   color: var(--app-forest);
 }
 
-/* Collapsed 64px icon-rail tile (.ci: 44x40px centered square-ish tile) */
+/* Collapsed 64px icon-rail tile (42x40px centered inside 56px track -> 7px clearance left/right for 4px focus ring) */
 .app-v5 .app-nav-item[data-collapsed="true"] {
-  width: 44px;
+  width: 42px;
   height: 40px;
   padding: 0;
   gap: 0;
@@ -342,6 +356,16 @@
 .app-v5 .app-nav-item[data-collapsed="true"][data-active="true"] {
   background: var(--app-tile-sage);
   color: var(--app-forest);
+}
+
+/* Keyboard focus ring ALWAYS stays intact & unclipped (even on active tiles) */
+.app-v5 .app-nav-item:focus-visible,
+.app-v5 .app-nav-item[data-active="true"]:focus-visible,
+.app-v5 .app-nav-item[data-collapsed="true"]:focus-visible,
+.app-v5 .app-nav-item[data-collapsed="true"][data-active="true"]:focus-visible {
+  outline: none;
+  z-index: 2;
+  box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
 }
 
 .app-v5 .app-nav-icon-slot {
@@ -370,7 +394,7 @@
 .app-v5 .app-nav-dot {
   position: absolute;
   top: 7px;
-  right: 8px;
+  right: 7px;
   width: 6px;
   height: 6px;
   border-radius: var(--app-r-pill);
@@ -394,7 +418,7 @@
   padding-right: 4px;
 }
 
-/* Dark obsidian tooltip matching gallery 1 collapsed rail */
+/* Dark obsidian tooltip matching gallery 1 & 2 (clean floating pill, arrow matched/hidden) */
 .app-rail-tooltip {
   border: 0;
   border-radius: 8px;
@@ -404,6 +428,10 @@
   background: color-mix(in srgb, var(--app-obsidian) 94%, transparent);
   color: var(--app-paper);
   box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--app-ink) 45%, transparent);
+}
+
+.app-rail-tooltip > span > svg {
+  display: none;
 }
 
 .app-v5 .app-pro-card {
@@ -505,15 +533,28 @@
   color: var(--app-ink);
 }
 
-.app-v5 .app-bell-dot {
+.app-v5 .app-icon-btn[data-open="true"] {
+  background: color-mix(in srgb, var(--app-forest) 10%, transparent);
+  color: var(--app-forest);
+}
+
+/* Forest unread count pill on notification bell (gallery 2: hidden at 0, 9+ above nine) */
+.app-v5 .app-bell-count {
   position: absolute;
-  right: 9px;
-  top: 9px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--app-r-pill);
-  background: var(--app-design);
-  box-shadow: 0 0 0 1.5px var(--app-paper);
+  right: 3px;
+  top: 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--app-paper);
 }
 
 /* ---- Light Glass Live Pill (34px capsule, 20px conic-gradient ring) ---- */

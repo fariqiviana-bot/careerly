@@ -82,6 +82,7 @@ type LiveJobState = {
 
 const SIDEBAR_COLLAPSE_KEY = "farnavi.app.sidebarCollapsed";
 const SIDEBAR_PINNED_KEY = "farnavi.app.pinnedNav";
+const FREE_DOC_LIMIT = 3;
 
 /**
  * Keep ALL existing product sections intact (Templates, ATS Checker, Apply Assistant,
@@ -166,8 +167,8 @@ function SidebarBrand({
 }) {
   if (collapsed) {
     return (
-      <div className="mb-3.5 flex justify-center">
-        <Tooltip delayDuration={300}>
+      <div className="mb-2.5 flex justify-center">
+        <Tooltip delayDuration={350}>
           <TooltipTrigger asChild>
             <button
               type="button"
@@ -195,7 +196,7 @@ function SidebarBrand({
   }
 
   return (
-    <div className="flex items-center gap-2.5 px-1.5 pb-4">
+    <div className="flex items-center gap-2.5 px-1.5 pb-3">
       <Link
         href="/dashboard"
         aria-label="Farnavi Home"
@@ -276,7 +277,7 @@ function NavLinks({
 
     if (collapsed) {
       return (
-        <Tooltip key={it.href} delayDuration={300}>
+        <Tooltip key={it.href} delayDuration={350}>
           <TooltipTrigger asChild>
             <Link
               href={it.href}
@@ -341,8 +342,8 @@ function NavLinks({
       onKeyDown={handleNavKeyDown}
       aria-label="Workspace navigation"
       className={cn(
-        "flex-1 overflow-y-auto scrollbar-thin",
-        collapsed ? "flex flex-col items-center gap-1" : "pr-0.5"
+        "app-nav-scroll scrollbar-thin",
+        collapsed && "flex flex-col items-center gap-1"
       )}
     >
       {pinnedItems.length > 0 && !collapsed && (
@@ -447,7 +448,7 @@ function SidebarFooter({
   if (collapsed) {
     return (
       <div className="mt-auto flex shrink-0 flex-col items-center gap-1.5 pt-2">
-        <Tooltip delayDuration={300}>
+        <Tooltip delayDuration={350}>
           <TooltipTrigger asChild>
             <Link
               href="/help"
@@ -470,7 +471,7 @@ function SidebarFooter({
             <button
               type="button"
               aria-label="Account menu"
-              className="app-focus grid h-10 w-11 cursor-pointer place-items-center rounded-[10px] transition-colors hover:bg-[var(--app-fill-2)]"
+              className="app-focus grid h-10 w-[42px] cursor-pointer place-items-center rounded-[10px] transition-colors hover:bg-[var(--app-fill-2)]"
             >
               <span className="app-user-avatar" data-size="sm">
                 {initials}
@@ -553,7 +554,7 @@ function SidebarFooter({
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { docs, tracker } = useStore();
+  const { docs, tracker, user } = useStore();
   const isEditorRoute = path.startsWith("/editor");
 
   const [collapsed, setCollapsed] = useState(false);
@@ -562,6 +563,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [cmd, setCmd] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [liveJob, setLiveJob] = useState<LiveJobState | null>(null);
   const [liveSheetOpen, setLiveSheetOpen] = useState(false);
@@ -644,7 +646,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
       if (e.altKey && !mod && key === "n") {
         e.preventDefault();
-        setNotifOpen((v) => !v);
+        setNotifOpen((prev) => {
+          const next = !prev;
+          if (next) setUnreadCount(0);
+          return next;
+        });
         return;
       }
       if (e.key === "Escape") {
@@ -656,7 +662,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [path, router, toggleCollapsed]);
 
-  // Background live pill listener (auto-hides 4s after done)
+  // Background live pill & notification count listeners
   useEffect(() => {
     let hideTimer: ReturnType<typeof setTimeout> | null = null;
     const onLiveJob = (e: Event) => {
@@ -670,18 +676,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }, 4000);
       }
     };
+    const onNotifCount = (e: Event) => {
+      const count = Number((e as CustomEvent<number>).detail);
+      if (Number.isFinite(count) && count >= 0) {
+        setUnreadCount(Math.floor(count));
+      }
+    };
     window.addEventListener("farnavi:live-job", onLiveJob);
+    window.addEventListener("farnavi:notifications-unread", onNotifCount);
     return () => {
       window.removeEventListener("farnavi:live-job", onLiveJob);
+      window.removeEventListener("farnavi:notifications-unread", onNotifCount);
       if (hideTimer) clearTimeout(hideTimer);
     };
   }, []);
 
   const title = TITLES[path] ?? (isEditorRoute ? "Resume Studio" : "Farnavi");
-  const counts = useMemo(
-    () => ({ docs: docs.length, tracker: tracker.length }),
-    [docs.length, tracker.length]
+  const activeDocsCount = useMemo(
+    () => docs.filter((d) => !(d as { deletedAt?: string | null }).deletedAt).length,
+    [docs]
   );
+  const counts = useMemo(
+    () => ({ docs: activeDocsCount, tracker: tracker.length }),
+    [activeDocsCount, tracker.length]
+  );
+  const isFreePlan = (user.plan || "free").trim().toLowerCase() === "free";
+  const atDocLimit = isFreePlan && activeDocsCount >= FREE_DOC_LIMIT;
 
   // Studio Editor route retains its full-bleed Studio atmosphere shell untouched
   if (isEditorRoute) {
@@ -865,7 +885,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            {/* Right: Search 240x36 + Bell + Primary Capsule New document */}
+            {/* Right: Search 240x36 + Bell (nothing-new / count / open + ⌥N tooltip) + New document */}
             <div className="ml-auto flex items-center gap-2">
               <button
                 type="button"
@@ -887,17 +907,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Search strokeWidth={1.7} className="h-4 w-4" />
               </button>
 
-              <DropdownMenu open={notifOpen} onOpenChange={setNotifOpen}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="Notifications"
-                    className="app-icon-btn app-focus relative grid place-items-center cursor-pointer"
+              <DropdownMenu
+                open={notifOpen}
+                onOpenChange={(next) => {
+                  setNotifOpen(next);
+                  if (next) setUnreadCount(0);
+                }}
+              >
+                <Tooltip delayDuration={400}>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        data-open={notifOpen ? "true" : "false"}
+                        aria-label={
+                          unreadCount > 0
+                            ? `Notifications (${unreadCount} unread)`
+                            : "Notifications"
+                        }
+                        className="app-icon-btn app-focus relative grid place-items-center cursor-pointer"
+                      >
+                        <Bell strokeWidth={1.7} className="h-4 w-4" />
+                        {unreadCount > 0 && (
+                          <span className="app-bell-count" aria-hidden="true">
+                            {unreadCount > 9 ? "9+" : unreadCount}
+                          </span>
+                        )}
+                      </button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent
+                    side="bottom"
+                    sideOffset={8}
+                    className="app-rail-tooltip flex items-center gap-2"
                   >
-                    <Bell strokeWidth={1.7} className="h-4 w-4" />
-                    <span className="app-bell-dot" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
+                    <span>Notifications</span>
+                    <span className="app-mono opacity-70">{"\u2325N"}</span>
+                  </TooltipContent>
+                </Tooltip>
                 <DropdownMenuContent
                   align="end"
                   className="app-glass-strong w-80 rounded-[20px] border-0 p-3"
@@ -917,18 +964,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              {!((path ?? "") === "/documents" || (path ?? "").startsWith("/documents/")) && (
-                <Button
-                  type="button"
-                  variant="app-primary"
-                  onClick={() => setCreateOpen(true)}
-                  className="h-9 shrink-0 gap-1.5 px-4"
-                >
-                  <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
-                  <span className="hidden sm:inline">New document</span>
-                  <span className="sm:hidden">New</span>
-                </Button>
-              )}
+              {!((path ?? "") === "/documents" || (path ?? "").startsWith("/documents/")) &&
+                (atDocLimit ? (
+                  <Tooltip delayDuration={350}>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="app-secondary"
+                        onClick={() => router.push("/pricing")}
+                        className="h-9 shrink-0 gap-1.5 px-4 text-[var(--app-ink-2)]"
+                      >
+                        <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                        <span className="hidden sm:inline">
+                          New document &middot; {FREE_DOC_LIMIT} of {FREE_DOC_LIMIT} used
+                        </span>
+                        <span className="sm:hidden">
+                          {FREE_DOC_LIMIT} of {FREE_DOC_LIMIT} used
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="bottom"
+                      sideOffset={8}
+                      className="app-rail-tooltip"
+                    >
+                      Free plan limit reached &middot; click to see plans
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="app-primary"
+                    onClick={() => setCreateOpen(true)}
+                    className="h-9 shrink-0 gap-1.5 px-4"
+                  >
+                    <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                    <span className="hidden sm:inline">New document</span>
+                    <span className="sm:hidden">New</span>
+                  </Button>
+                ))}
             </div>
           </header>
 
