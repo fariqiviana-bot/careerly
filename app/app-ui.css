@@ -1416,9 +1416,15 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 76px);
+  max-width: 100%;
   font-size: var(--app-fs-meta);
   color: var(--app-ink-3);
+  transition: max-width var(--app-t-hover) ease;
+}
+
+.app-v5 .app-kpi-cell:hover .app-kpi-label,
+.app-v5 .app-kpi-cell:focus-visible .app-kpi-label {
+  max-width: calc(100% - 82px);
 }
 
 .app-v5 .app-kpi-label-tip {
@@ -1522,23 +1528,68 @@
   animation: appShimmer 1.2s ease-in-out infinite;
 }
 
-/* Glass tooltip for KPI label explanation (500ms delay) */
-.app-kpi-tooltip {
-  max-width: 260px;
-  border: 0;
-  border-radius: 12px;
-  padding: 9px 11px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--app-ink-2);
-  background: var(--app-glass-strong);
-  backdrop-filter: blur(20px) saturate(1.4);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: var(--app-glass-edge), var(--app-shadow-pop);
+/* True frosted-glass KPI tooltip inside .app-v5 (500ms delay, zero arrow, matching gallery 4) */
+@keyframes appKpiTipIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-.app-kpi-tooltip > span > svg {
-  display: none;
+.app-v5 .app-kpi-tip-pop {
+  position: absolute;
+  left: 14px;
+  bottom: calc(100% + 6px);
+  z-index: 35;
+  width: 256px;
+  max-width: calc(100vw - 40px);
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--app-ink-2);
+  white-space: normal;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-paper) 78%, transparent),
+    color-mix(in srgb, var(--app-paper) 58%, transparent)
+  );
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  box-shadow:
+    inset 0 1px 0 var(--app-paper),
+    0 0 0 1px var(--app-hair),
+    0 16px 34px -16px color-mix(in srgb, var(--app-ink) 42%, transparent);
+  animation: appKpiTipIn 150ms var(--app-ease-out);
+}
+
+@media (min-width: 1024px) {
+  .app-v5 .app-kpi-tip-pop[data-align="end"] {
+    left: auto;
+    right: 14px;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .app-v5 .app-kpi-tip-pop {
+    background: var(--app-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-v5 .app-kpi-tip-pop {
+    background: var(--app-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /* Right-click dim backdrop (Telegram lift pattern) */

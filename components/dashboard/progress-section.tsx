@@ -4,11 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useRouter } from "next/navigation";
 import { type Doc, type Interview, type TrackItem } from "@/lib/store";
 import { type ResumeAnalysisReport } from "@/lib/api/analyze-client";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+
 import {
   ArrowRight,
   Check,
@@ -193,6 +189,29 @@ export function ProgressSection({
     y: number;
   } | null>(null);
   const [goalPickerOpen, setGoalPickerOpen] = useState(false);
+  const [activeTipId, setActiveTipId] = useState<string | null>(null);
+  const tipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleTip = useCallback((id: string) => {
+    if (tipTimerRef.current) clearTimeout(tipTimerRef.current);
+    tipTimerRef.current = setTimeout(() => {
+      setActiveTipId(id);
+    }, 500);
+  }, []);
+
+  const clearTip = useCallback(() => {
+    if (tipTimerRef.current) {
+      clearTimeout(tipTimerRef.current);
+      tipTimerRef.current = null;
+    }
+    setActiveTipId(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (tipTimerRef.current) clearTimeout(tipTimerRef.current);
+    };
+  }, []);
 
   // Sliding thumb measurement for segmented tabs
   const tabListRef = useRef<HTMLDivElement | null>(null);
@@ -760,7 +779,7 @@ export function ProgressSection({
         onTouchEnd={handleTouchEnd}
         className="app-kpi-strip"
       >
-        {(visibleCells.length > 0 ? visibleCells : currentCells).map((cell) => {
+        {(visibleCells.length > 0 ? visibleCells : currentCells).map((cell, idx, arr) => {
           const isLifted = ctxState?.cell.id === cell.id;
           return (
             <div
@@ -769,6 +788,7 @@ export function ProgressSection({
               tabIndex={0}
               data-lifted={isLifted ? "true" : "false"}
               onClick={cell.onOpen}
+              onMouseLeave={clearTip}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
@@ -777,6 +797,7 @@ export function ProgressSection({
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
+                clearTip();
                 setCtxState({ cell, x: e.clientX, y: e.clientY });
               }}
               className="app-kpi-cell app-focus cursor-pointer"
@@ -787,17 +808,24 @@ export function ProgressSection({
                 <ArrowRight strokeWidth={1.7} className="h-3 w-3" />
               </span>
 
-              {/* Label with 500ms explanation tooltip */}
-              <Tooltip delayDuration={500}>
-                <TooltipTrigger asChild>
-                  <div className="app-kpi-label">
-                    <span className="app-kpi-label-tip truncate">{cell.label}</span>
-                  </div>
-                </TooltipTrigger>
-                <TooltipContent side="top" align="start" sideOffset={8} className="app-kpi-tooltip">
+              {/* Label with 500ms native frosted-glass tooltip (zero arrow, inside .app-v5) */}
+              <div
+                className="app-kpi-label"
+                onMouseEnter={() => scheduleTip(cell.id)}
+                onMouseLeave={clearTip}
+              >
+                <span className="app-kpi-label-tip truncate">{cell.label}</span>
+              </div>
+
+              {activeTipId === cell.id && !ctxState && (
+                <div
+                  role="tooltip"
+                  data-align={idx === arr.length - 1 ? "end" : "start"}
+                  className="app-kpi-tip-pop"
+                >
                   {cell.info}
-                </TooltipContent>
-              </Tooltip>
+                </div>
+              )}
 
               {/* Value or loading shimmer */}
               {cell.loading ? (
