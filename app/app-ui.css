@@ -4517,3 +4517,132 @@
   }
 }
 /* ==== END TASK 8 ==== */
+
+/* ==== TASK 9: PAGE STATES (FIRST VISIT, SKELETON, ISLAND ERROR, PLAN LIMIT) ==== */
+.app-v5 .app-first-visit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.app-v5 .app-first-visit-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-ink);
+  margin: 0;
+}
+
+.app-v5 .app-first-visit-sub {
+  font-size: 12.5px;
+  color: var(--app-ink-3);
+  margin: 3px 0 0;
+}
+
+.app-v5 .app-limit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.app-v5 .app-limit-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--app-tile-gold);
+  color: var(--app-tailor);
+}
+
+.app-v5 .app-limit-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--app-ink);
+}
+
+.app-v5 .app-limit-sub {
+  font-size: 12px;
+  color: var(--app-ink-3);
+  margin-top: 2px;
+}
+
+.app-v5 .app-isl-err {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.app-v5 .app-isl-err-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-v5 .app-isl-err-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--app-fill-2);
+  color: var(--app-ink-2);
+}
+
+.app-v5 .app-isl-err-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--app-ink);
+}
+
+.app-v5 .app-isl-err-sub {
+  font-size: 12px;
+  color: var(--app-ink-3);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-v5 .app-isl-err-acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* Gallery 9 Loading Skeleton (1.4s linear shimmer, static grey on reduced motion) */
+.app-v5 .app-sk-cell {
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--app-fill-1);
+}
+
+.app-v5 .app-sk-bar {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--app-fill-2) 0%,
+    var(--app-fill-3) 50%,
+    var(--app-fill-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: appSkShimmer 1.4s linear infinite;
+}
+
+@keyframes appSkShimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-v5 .app-sk-bar {
+    animation: none !important;
+    background: var(--app-fill-2);
+  }
+}
+/* ==== END TASK 9 ==== */

@@ -1147,6 +1147,66 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [path, router, toggleCollapsed]);
 
+  // Network status in Live pill (Gallery 9 / Telegram: Waiting for network -> Connecting -> Updating)
+  useEffect(() => {
+    const setNetPill = (job: LiveJobState | null) => {
+      setLiveJobs((prev) => {
+        const rest = prev.filter((j) => j.id !== "farnavi-net-status");
+        return job ? [job, ...rest] : rest;
+      });
+    };
+
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let clearTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleOffline = () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (clearTimer) clearTimeout(clearTimer);
+      setNetPill({
+        id: "farnavi-net-status",
+        status: "need",
+        title: "Waiting for network?",
+        progressLabel: "Edits saved on this device",
+      });
+      setLiveAnnouncement("Offline. Waiting for network.");
+    };
+
+    const handleOnline = () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (clearTimer) clearTimeout(clearTimer);
+      setNetPill({
+        id: "farnavi-net-status",
+        status: "running",
+        title: "Connecting?",
+        percent: 45,
+      });
+      reconnectTimer = setTimeout(() => {
+        setNetPill({
+          id: "farnavi-net-status",
+          status: "running",
+          title: "Updating?",
+          percent: 82,
+        });
+        clearTimer = setTimeout(() => {
+          setNetPill(null);
+          setLiveAnnouncement("Back online and synced.");
+        }, 900);
+      }, 650);
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      handleOffline();
+    }
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (clearTimer) clearTimeout(clearTimer);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, []);
+
   // Background live pill (single or multi-task), creating state, nav activity, & notification listeners
   useEffect(() => {
     const doneTimers = new Map<string, ReturnType<typeof setTimeout>>();

@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Leaf, ScanSearch } from "lucide-react";
 import { toast } from "sonner";
 import { useStore, baseContent, calculateDocScore } from "@/lib/store";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
@@ -18,6 +20,7 @@ import {
   type ClippedDashboardJob,
 } from "@/components/dashboard/job-matches-section";
 import { ComingUpSection } from "@/components/dashboard/coming-up-section";
+import { IslandErrorBoundary } from "@/components/dashboard/island-error-boundary";
 import {
   apiAnalyzeResume,
   type ResumeAnalysisReport,
@@ -53,6 +56,25 @@ export default function Dashboard() {
   const [primaryAnalysis, setPrimaryAnalysis] =
     useState<ResumeAnalysisReport | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [monthlyChecksUsed, setMonthlyChecksUsed] = useState(0);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("farnavi.checks.usedThisMonth");
+      if (raw) {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n >= 0) setMonthlyChecksUsed(Math.floor(n));
+      }
+    } catch {}
+  }, []);
+
+  const isFreePlan = (user?.plan || "free").trim().toLowerCase() === "free";
+  const atCheckLimit = isFreePlan && monthlyChecksUsed >= 3;
+  const nextResetLabel = useMemo(() => {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    return next.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }, []);
 
   const firstName = useMemo(() => {
     const n = (user.name || "").trim();
@@ -258,78 +280,131 @@ export default function Dashboard() {
         }}
       />
 
-      {/* TASK 4 + TASK 5: SHARED ISLAND (Your progress + Recent documents) */}
-      <section aria-label="Progress and recent documents" className="app-sec">
-        <ProgressSection
-          embedded
-          userKey={user?.email || "guest"}
-          resumes={resumes}
-          tailoredDocs={tailoredDocs}
-          coverDocs={coverDocs}
-          primaryResume={primaryResume}
-          primaryAnalysis={primaryAnalysis}
-          analysisLoading={analysisLoading}
-          tracker={tracker}
-          interviews={interviews}
-          onCreateResume={() => {
-            setCreateInitialMode("hub");
-            setDroppedFile(null);
-            setCreateOpen(true);
-          }}
-          onAskSage={(prompt) => {
-            setSagePrompt(prompt);
-            setSageOpen(true);
-          }}
-        />
+      {/* GALLERY 9: Free plan monthly check limit notice (only when 3 of 3 checks reached) */}
+      {atCheckLimit && (
+        <section aria-label="Monthly check limit" className="app-sec app-limit-banner">
+          <span className="app-limit-ic" aria-hidden="true">
+            <ScanSearch className="h-4 w-4" strokeWidth={1.7} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="app-limit-title">
+              You&apos;ve used 3 of 3 checks this month
+            </div>
+            <div className="app-limit-sub">
+              Resets {nextResetLabel}. Writing, editing and PDF downloads still work.
+            </div>
+          </div>
+          <Link href="/pricing" className="app-btn-secondary app-jm-act-sm app-focus">
+            See plans
+          </Link>
+        </section>
+      )}
 
-        <RecentDocsSection
-          embedded
-          atDocLimit={
-            (user?.plan || "free").trim().toLowerCase() === "free" &&
-            docs.length >= 3
-          }
-          docLimit={3}
-          docs={sortedDocs}
-          onCreateResume={() => {
-            setCreateInitialMode("hub");
-            setDroppedFile(null);
-            setCreateOpen(true);
-          }}
-          onAskSage={(prompt) => {
-            setSagePrompt(prompt);
-            setSageOpen(true);
-          }}
-          onRenameDoc={renameDoc}
-          onDuplicateDoc={duplicateDoc}
-          onRemoveDoc={removeDoc}
-        />
-      </section>
+      {/* GALLERY 9: First visit (no documents) hides empty sections; otherwise renders full dashboard */}
+      {docs.length === 0 ? (
+        <section aria-label="Getting started" className="app-sec app-first-visit">
+          <Leaf
+            strokeWidth={1.4}
+            className="h-12 w-12 shrink-0 text-[var(--app-sage-600)]"
+            aria-hidden="true"
+          />
+          <div className="min-w-0 flex-1">
+            <h2 className="app-first-visit-title">Your documents will live here</h2>
+            <p className="app-first-visit-sub">
+              Progress, job matches and dates appear once you have a resume. Nothing to fill in yet.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCreateInitialMode("upload");
+              setDroppedFile(null);
+              setCreateOpen(true);
+            }}
+            className="app-btn-secondary app-jm-btn app-focus shrink-0"
+          >
+            Import a PDF
+          </button>
+        </section>
+      ) : (
+        <>
+          {/* TASK 4 + TASK 5: SHARED ISLAND (Your progress + Recent documents) */}
+          <IslandErrorBoundary sectionName="Your progress" sourceLabel="Workspace storage">
+            <section aria-label="Progress and recent documents" className="app-sec">
+              <ProgressSection
+                embedded
+                userKey={user?.email || "guest"}
+                resumes={resumes}
+                tailoredDocs={tailoredDocs}
+                coverDocs={coverDocs}
+                primaryResume={primaryResume}
+                primaryAnalysis={primaryAnalysis}
+                analysisLoading={analysisLoading}
+                tracker={tracker}
+                interviews={interviews}
+                onCreateResume={() => {
+                  setCreateInitialMode("hub");
+                  setDroppedFile(null);
+                  setCreateOpen(true);
+                }}
+                onAskSage={(prompt) => {
+                  setSagePrompt(prompt);
+                  setSageOpen(true);
+                }}
+              />
 
-      {/* TASK 6: BOTTOM ROW — 2 ISLANDS (1.1fr Job matches | 1fr Coming up + Job tracker) */}
-      <div className="app-duo">
-        <JobMatchesSection
-          targetRole={targetRole}
-          jobs={combinedJobs}
-          savedJobs={savedJobs}
-          tracker={tracker}
-          primaryResume={primaryResume}
-          onToggleSaveJob={handleToggleSaveJob}
-          onOpenClipper={() => setClipperOpen(true)}
-          onAskSage={(prompt) => {
-            setSagePrompt(prompt);
-            setSageOpen(true);
-          }}
-        />
+              <RecentDocsSection
+                embedded
+                atDocLimit={isFreePlan && docs.length >= 3}
+                docLimit={3}
+                docs={sortedDocs}
+                onCreateResume={() => {
+                  setCreateInitialMode("hub");
+                  setDroppedFile(null);
+                  setCreateOpen(true);
+                }}
+                onAskSage={(prompt) => {
+                  setSagePrompt(prompt);
+                  setSageOpen(true);
+                }}
+                onRenameDoc={renameDoc}
+                onDuplicateDoc={duplicateDoc}
+                onRemoveDoc={removeDoc}
+              />
+            </section>
+          </IslandErrorBoundary>
 
-        <ComingUpSection
-          interviews={interviews}
-          tracker={tracker}
-          onAskSage={(prompt) => {
-            setSagePrompt(prompt);
-            setSageOpen(true);
-          }}
-        />
-      </div>
+          {/* TASK 6: BOTTOM ROW ? 2 ISLANDS (1.1fr Job matches | 1fr Coming up + Job tracker) */}
+          <div className="app-duo">
+            <IslandErrorBoundary sectionName="Job matches" sourceLabel="The job boards">
+              <JobMatchesSection
+                targetRole={targetRole}
+                jobs={combinedJobs}
+                savedJobs={savedJobs}
+                tracker={tracker}
+                primaryResume={primaryResume}
+                onToggleSaveJob={handleToggleSaveJob}
+                onOpenClipper={() => setClipperOpen(true)}
+                onAskSage={(prompt) => {
+                  setSagePrompt(prompt);
+                  setSageOpen(true);
+                }}
+              />
+            </IslandErrorBoundary>
+
+            <IslandErrorBoundary sectionName="Coming up" sourceLabel="Your schedule">
+              <ComingUpSection
+                interviews={interviews}
+                tracker={tracker}
+                onAskSage={(prompt) => {
+                  setSagePrompt(prompt);
+                  setSageOpen(true);
+                }}
+              />
+            </IslandErrorBoundary>
+          </div>
+        </>
+      )}
 
       {/* Modals & Drawers */}
       <CreateResumeModal
