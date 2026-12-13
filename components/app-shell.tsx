@@ -713,7 +713,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* MAIN COLUMN (12px outer padding, 14px vertical rhythm; capped 1480px & centered > 1600px) */}
         <div className="flex min-w-0 flex-1 justify-center">
-          <div className="app-main-col flex flex-col gap-[var(--app-gap)] p-[12px]">
+          <div className="app-main-col flex flex-col gap-[var(--app-gap)]">
           {/* FLOATING GLASS TOP BAR (54px, radius 16px) */}
           <header
             data-scrolled={scrolled ? "true" : "false"}
