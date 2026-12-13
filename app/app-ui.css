@@ -2087,3 +2087,18 @@
 .app-v5 .app-split-arrow {
   border-left: 1px solid color-mix(in srgb, var(--app-paper) 22%, transparent);
 }
+
+/* Proportional Recent documents cards on viewports > 1440px (matches gallery 5 / golden 268:168 ratio) */
+@media (min-width: 1441px) {
+  .app-v5 .app-doc-thumb,
+  .app-v5 .app-doc-new {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 268 / 168;
+  }
+  .app-v5 .app-doc-mini {
+    width: 44%;
+    height: 95.24%;
+    top: 11.9%;
+  }
+}
