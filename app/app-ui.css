@@ -63,11 +63,10 @@
   background-image:
     radial-gradient(circle, var(--app-dot) 1px, transparent 1.3px),
     radial-gradient(700px 520px at 22% 8%, var(--app-bg-wash-1), transparent 65%),
-    radial-gradient(760px 560px at 88% 4%, color-mix(in srgb, var(--app-stage-recommended) 52%, transparent), transparent 62%),
-    radial-gradient(640px 520px at 78% 104%, var(--app-bg-wash-2), transparent 62%);
-  background-size: 22px 22px, 100% 100%, 100% 100%, 100% 100%;
-  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
-  background-attachment: fixed, fixed, fixed, fixed;
+    radial-gradient(760px 560px at 88% 4%, var(--app-bg-wash-2), transparent 65%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-attachment: fixed, fixed, fixed;
 }
 
 /* ---- Typography helpers ---- */
@@ -4651,3 +4650,270 @@
   }
 }
 /* ==== END TASK 9 ==== */
+
+/* === FRAME V10 FLAT REFRESH (F2-F7, DOT-GRID PRESERVED) === */
+
+/* F2: Transparent sidebar & top bar, flat active nav & Go Pro */
+.app-v5 .app-sidebar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+  z-index: 21;
+  transition: width var(--app-t-slide) var(--app-spring), padding var(--app-t-slide) var(--app-spring);
+}
+
+.app-v5 .app-nav-active-pill,
+.app-v5 .app-nav-item[data-active="true"],
+.app-v5 .app-nav-item[aria-current="page"] {
+  background: var(--app-active);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-nav-item:hover:not([data-active="true"]):not([aria-current="page"]) {
+  background: var(--app-nav-hover);
+  box-shadow: none;
+}
+
+.app-v5 .app-pro-card {
+  background: var(--app-pro-bg);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* F3: Flat solid-white islands (radius 24px, no border/shadow/blur) */
+.app-v5 .app-island,
+.app-v5 .app-hero,
+.app-v5 .app-sec,
+.app-v5 .app-jm-island,
+.app-v5 .app-cu-island {
+  background: var(--app-island);
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: var(--app-r-island);
+}
+
+/* F4: Inside islands ? flat wells, no 1px rings, floating glass hover bar */
+.app-v5 .app-kpi-strip {
+  background: var(--app-well);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-doc-thumb {
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-doc-card:hover .app-doc-thumb {
+  transform: translateY(-2px);
+  box-shadow: var(--app-lift-shadow);
+}
+
+.app-v5 .app-doc-new {
+  background: var(--app-well);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-doc-ov {
+  border-radius: var(--app-r-pill);
+  background: var(--app-glass);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: var(--app-float-shadow);
+  border: 0;
+}
+
+.app-v5 .app-doc-ov-btn {
+  border-radius: var(--app-r-pill);
+}
+
+.app-v5 .app-jm-row:hover,
+.app-v5 .app-cu-ag:hover {
+  background: var(--app-well);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-seg-thumb,
+.app-v5 .app-seg-tab[aria-selected="true"] {
+  box-shadow: none;
+}
+
+.app-v5 .app-cu-day[data-selected="true"] {
+  box-shadow: none;
+}
+
+/* F5: Controls ? all pill (999px), solid forest primary, flat secondary, flat Ask Sage */
+.fnv-ds.app-v5 .app-btn-primary,
+.app-v5 .app-btn-primary,
+.app-btn-primary,
+.app-v5 .app-split-main,
+.app-v5 .app-split-arrow {
+  border-radius: var(--app-r-pill);
+  background: var(--app-forest);
+  color: var(--app-paper);
+  box-shadow: none;
+  border: 0;
+}
+
+.fnv-ds.app-v5 .app-btn-primary::before,
+.app-v5 .app-btn-primary::before,
+.app-btn-primary::before {
+  display: none;
+}
+
+.fnv-ds.app-v5 .app-btn-secondary,
+.app-v5 .app-btn-secondary,
+.app-btn-secondary,
+.app-v5 .app-sug-chip,
+.app-v5 .app-jm-act-sm,
+.app-v5 .app-jm-btn,
+.app-v5 .app-cu-cal-btn {
+  border-radius: var(--app-r-pill);
+  background: var(--app-btn-sec-flat);
+  color: var(--app-ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+}
+
+.fnv-ds.app-v5 .app-btn-secondary:hover:not(:disabled),
+.app-v5 .app-btn-secondary:hover:not(:disabled),
+.app-btn-secondary:hover:not(:disabled),
+.app-v5 .app-sug-chip:hover {
+  background: var(--app-fill-3);
+}
+
+.app-v5 .app-icon-btn,
+.app-v5 .app-jm-ib,
+.app-v5 .app-range-btn {
+  border-radius: var(--app-r-pill);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-ask {
+  background: var(--app-field);
+  border-radius: var(--app-r-pill);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-ask-go {
+  background: var(--app-forest);
+  box-shadow: none;
+}
+
+.app-v5 .app-search-trigger {
+  border-radius: var(--app-r-pill);
+  box-shadow: none;
+  border: 0;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.app-v5 .app-kbd-chip,
+.app-v5 .app-nav-kbd {
+  background: var(--app-fill-3);
+  box-shadow: none;
+  border: 0;
+}
+
+.app-v5 .app-live-pill {
+  border-radius: var(--app-r-pill);
+  box-shadow: var(--app-float-shadow);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Keyboard focus ring (WCAG 2.2 AA ? the ONE place a ring is allowed) */
+.app-v5 .app-focus:focus-visible,
+.fnv-ds.app-v5 .app-btn-primary:focus-visible,
+.fnv-ds.app-v5 .app-btn-secondary:focus-visible {
+  outline: 2px solid var(--app-forest);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* F6: Scroll state ? progressive 96px blur band + floating glass Search & Live Pill */
+.app-v5 .app-topbar[data-scrolled="true"]::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: -12px;
+  height: 96px;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  background: linear-gradient(
+    180deg,
+    var(--app-scroll-band-1),
+    var(--app-scroll-band-2) 70%,
+    var(--app-scroll-band-3)
+  );
+  -webkit-mask-image: linear-gradient(180deg, rgb(0 0 0) 55%, transparent);
+  mask-image: linear-gradient(180deg, rgb(0 0 0) 55%, transparent);
+}
+
+.app-v5 .app-topbar[data-scrolled="true"] .app-search-trigger,
+.app-v5 .app-topbar[data-scrolled="true"] .app-live-pill {
+  background: var(--app-glass);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--app-float-shadow);
+}
+
+.app-v5 .app-topbar[data-scrolled="true"] nav {
+  font-weight: 600;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .app-v5 .app-topbar[data-scrolled="true"] .app-search-trigger,
+  .app-v5 .app-topbar[data-scrolled="true"] .app-live-pill,
+  .app-v5 .app-doc-ov {
+    background: var(--app-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* F7: Collapsed sidebar active tile */
+.app-v5 .app-sidebar[data-collapsed="true"] .app-nav-active-pill,
+.app-v5 .app-sidebar[data-collapsed="true"] .app-nav-item[data-active="true"],
+.app-v5 .app-sidebar[data-collapsed="true"] .app-nav-item[aria-current="page"] {
+  background: var(--app-active-strong);
+  box-shadow: none;
+}
+
+/* Reduced motion: no lift/translate, instant transitions */
+@media (prefers-reduced-motion: reduce) {
+  .app-v5 .app-sidebar,
+  .app-v5 .app-topbar,
+  .app-v5 .app-search-trigger,
+  .app-v5 .app-live-pill {
+    transition: none;
+  }
+  .app-v5 .app-doc-card:hover .app-doc-thumb,
+  .fnv-ds.app-v5 .app-btn-primary:hover:not(:disabled) {
+    transform: none;
+  }
+}
