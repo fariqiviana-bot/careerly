@@ -7,7 +7,7 @@
 /* ---- Self-hosted UI fonts (Fraunces 400/500, Inter 400/500/600, JetBrains Mono 500) ---- */
 @font-face {
   font-family: "Fraunces";
-  src: url("/fonts/app-ui/fraunces_latest_latin-400-normal.woff2") format("woff2");
+  src: url("/fonts/fraunces_latest_latin-400-normal.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -15,7 +15,7 @@
 
 @font-face {
   font-family: "Fraunces";
-  src: url("/fonts/app-ui/fraunces_latest_latin-500-normal.woff2") format("woff2");
+  src: url("/fonts/fraunces_latest_latin-500-normal.woff2") format("woff2");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -23,7 +23,7 @@
 
 @font-face {
   font-family: "Inter";
-  src: url("/fonts/app-ui/inter-400.woff2") format("woff2");
+  src: url("/fonts/inter-400.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -31,7 +31,7 @@
 
 @font-face {
   font-family: "Inter";
-  src: url("/fonts/app-ui/inter-500.woff2") format("woff2");
+  src: url("/fonts/inter-500.woff2") format("woff2");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -39,7 +39,7 @@
 
 @font-face {
   font-family: "Inter";
-  src: url("/fonts/app-ui/inter-600.woff2") format("woff2");
+  src: url("/fonts/inter-600.woff2") format("woff2");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
@@ -47,7 +47,7 @@
 
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("/fonts/app-ui/jetbrains-mono_latest_latin-500-normal.woff2") format("woff2");
+  src: url("/fonts/jetbrains-mono_latest_latin-500-normal.woff2") format("woff2");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -273,6 +273,7 @@
   flex-shrink: 0;
 }
 
+.fnv-ds.app-v5 .app-brand-wordmark,
 .app-v5 .app-brand-wordmark {
   font-family: var(--app-font-serif);
   font-size: 18px;
@@ -763,6 +764,8 @@
   color: var(--app-ink-3);
 }
 
+.fnv-ds.app-v5 h1.app-hero-title,
+.fnv-ds.app-v5 .app-hero-title,
 .app-v5 .app-hero-title {
   font-family: var(--app-font-serif);
   font-weight: 400;
@@ -774,6 +777,8 @@
 }
 
 @media (min-width: 640px) {
+  .fnv-ds.app-v5 h1.app-hero-title,
+  .fnv-ds.app-v5 .app-hero-title,
   .app-v5 .app-hero-title {
     font-size: var(--app-fs-h1);
   }
@@ -1200,6 +1205,10 @@
   margin-bottom: 14px;
 }
 
+.fnv-ds.app-v5 h2.app-sec-title,
+.fnv-ds.app-v5 .app-sec-title,
+.fnv-ds.app-v5 h2.v5-section-title,
+.fnv-ds.app-v5 .v5-section-title,
 .app-v5 .app-sec-title {
   font-family: var(--app-font-serif);
   font-weight: 400;
@@ -2024,5 +2033,20 @@
   .app-v5 .app-doc-new {
     transition: opacity var(--app-t-hover) ease !important;
     transform: none !important;
+  }
+}
+
+/* ==========================================================================
+   FIX ROUND 1 (ITEM 1): WIDE SCREENS (> 1600px -> 1480px centered main col)
+   ========================================================================== */
+.app-v5 .app-main-col {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 1601px) {
+  .app-v5 .app-main-col {
+    max-width: 1480px;
+    margin-inline: auto;
   }
 }
