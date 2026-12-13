@@ -25,7 +25,7 @@ async function shot(target, file) {
   await page.screenshot({ path: path.join(out, file), fullPage: true });
 }
 
-await shot(pathToFileURL(path.join(kit, "golden", "dashboard-v8.html")).href, "golden.png");
+await shot(pathToFileURL(path.join(kit, "golden", "dashboard-v10.html")).href, "golden.png");
 await shot(url, "app.png");
 
 // pixel diff inside the browser (no extra packages)
