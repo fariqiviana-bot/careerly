@@ -1856,7 +1856,11 @@
 }
 
 .app-v5 .app-doc-ov-btn[data-primary="true"] {
-  border-radius: var(--app-r-pill);
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
   background: var(--app-btn-primary);
   color: var(--app-btn-primary-ink);
   box-shadow: var(--app-btn-primary-shadow);
