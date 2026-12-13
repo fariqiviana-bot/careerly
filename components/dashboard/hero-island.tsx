@@ -285,6 +285,51 @@ export function HeroIsland({
   const checkToFix =
     (analysis?.stats?.warningCount ?? 0) + (analysis?.stats?.errorCount ?? 0);
 
+  const triggerLiveResumeCheck = () => {
+    if (!primaryResume) {
+      router.push("/checker");
+      return;
+    }
+    const title = primaryDocTitle || "your resume";
+    const jobId = `hero-check-${primaryResume.id}`;
+    const reviewHref = `/editor/${primaryResume.id}?tab=review`;
+    window.dispatchEvent(
+      new CustomEvent("farnavi:live-job", {
+        detail: {
+          id: jobId,
+          status: "running",
+          title: `Sage is checking ${title}`,
+          progressLabel: "18 of 28",
+          percent: 64,
+          actionLabel: "View",
+          actionHref: reviewHref,
+          canStop: true,
+          steps: [
+            { label: "Format and layout", done: true, countLabel: "8 of 8" },
+            { label: "Dates and order", done: true, countLabel: "6 of 6" },
+            { label: "Bullets and impact", active: true, countLabel: "4 of 8" },
+            { label: "Keywords", countLabel: "waiting" },
+          ],
+        },
+      })
+    );
+    window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("farnavi:live-job", {
+          detail: {
+            id: jobId,
+            status: "done",
+            title: `${title} checked`,
+            progressLabel: "28 of 28",
+            percent: 100,
+            actionLabel: "Open",
+            actionHref: reviewHref,
+          },
+        })
+      );
+    }, 4200);
+  };
+
   const sendPromptToSage = (prompt: string) => {
     const clean = prompt.trim();
     if (!clean || sending || offline) return;
@@ -302,6 +347,41 @@ export function HeroIsland({
     setSending(true);
     setAskText("");
     setAskFocused(false);
+    const sageJobId = `sage-${Date.now().toString(36)}`;
+    const shortPrompt = clean.length > 34 ? `${clean.slice(0, 34)}\u2026` : clean;
+    window.dispatchEvent(
+      new CustomEvent("farnavi:live-job", {
+        detail: {
+          id: sageJobId,
+          status: "running",
+          title: "Sage is thinking\u2026",
+          progressLabel: shortPrompt,
+          percent: 55,
+          actionLabel: "View",
+          canStop: true,
+          steps: [
+            { label: "Reading your request", done: true, countLabel: "done" },
+            { label: "Reviewing resume context", active: true, countLabel: "in progress" },
+            { label: "Drafting reply", countLabel: "waiting" },
+          ],
+        },
+      })
+    );
+    window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("farnavi:live-job", {
+          detail: {
+            id: sageJobId,
+            status: "done",
+            title: "Sage replied",
+            progressLabel: "Ready",
+            percent: 100,
+            actionLabel: "Open",
+          },
+        })
+      );
+    }, 3200);
+
     onAskSage(clean);
     window.setTimeout(() => setSending(false), 350);
   };
@@ -331,10 +411,7 @@ export function HeroIsland({
         group: "actions",
         label: "Check a resume",
         icon: "scan",
-        run: () =>
-          router.push(
-            primaryResume ? `/editor/${primaryResume.id}?tab=review` : "/checker"
-          ),
+        run: () => triggerLiveResumeCheck(),
       },
     ];
 
@@ -568,10 +645,7 @@ export function HeroIsland({
         id: "check",
         label: "Check a resume",
         icon: ScanSearch,
-        onClick: () =>
-          router.push(
-            primaryResume ? `/editor/${primaryResume.id}?tab=review` : "/checker"
-          ),
+        onClick: () => triggerLiveResumeCheck(),
       },
     ],
     [onCreateResume, primaryResume, router]

@@ -1491,7 +1491,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
 
                 {liveSheetOpen && (
-                  <div className="app-glass-strong absolute left-1/2 top-[42px] z-50 w-[390px] -translate-x-1/2 rounded-[22px] p-4 text-[12.5px]">
+                  <div className="app-live-sheet app-glass-strong absolute left-1/2 top-[42px] z-50 w-[390px] -translate-x-1/2 rounded-[22px] p-4 text-[12.5px]">
                     <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--app-hair)]">
                       <div className="flex min-w-0 items-center gap-2">
                         {liveJob.status === "running" && (

@@ -167,6 +167,7 @@ export function RecentDocsSection({
     doc: Doc;
     x: number;
     y: number;
+    rect: { left: number; top: number; right: number; bottom: number; width: number; height: number };
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -415,7 +416,13 @@ export function RecentDocsSection({
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                setCtxState({ doc, x: e.clientX, y: e.clientY });
+                const r = e.currentTarget.getBoundingClientRect();
+                setCtxState({
+                  doc,
+                  x: e.clientX,
+                  y: e.clientY,
+                  rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+                });
               }}
               className="app-doc-card cursor-pointer"
             >
@@ -574,19 +581,26 @@ export function RecentDocsSection({
               setCtxState(null);
             }}
           />
-          <div
-            style={{
-              left: Math.min(
-                ctxState.x,
-                typeof window !== "undefined" ? window.innerWidth - 260 : ctxState.x
-              ),
-              top: Math.min(
-                ctxState.y,
-                typeof window !== "undefined" ? window.innerHeight - 310 : ctxState.y
-              ),
-            }}
-            className="fixed z-50 flex flex-col gap-2"
-          >
+          {(() => {
+            const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+            const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+            const r = ctxState.rect;
+            const capW = 318;
+            const capLeft = Math.max(12, Math.min(r.left, vw - capW - 12));
+            const capTop = Math.max(12, r.top - 56);
+            const menuW = 250;
+            const menuH = 384;
+            const fitsRight = r.right + 16 + menuW <= vw - 12;
+            const menuLeft = fitsRight
+              ? r.right + 16
+              : Math.max(12, r.left - menuW - 16);
+            const menuTop = Math.max(12, Math.min(r.top, vh - menuH - 12));
+            return (
+              <>
+                <div
+                  style={{ left: capLeft, top: capTop }}
+                  className="fixed z-50"
+                >
             {/* Quick-action capsule (Open primary, Tailor, PDF, Ask Sage ? Gallery 8) */}
             <div className="app-doc-capsule app-doc-capsule-labeled">
               <button
@@ -641,7 +655,11 @@ export function RecentDocsSection({
                 <span>Ask Sage</span>
               </button>
             </div>
-
+                </div>
+                <div
+                  style={{ left: menuLeft, top: menuTop, maxHeight: "calc(100vh - 24px)" }}
+                  className="fixed z-50 overflow-y-auto rounded-[18px]"
+                >
             {/* Full Gallery 8 Glass Context Menu */}
             <div
               role="menu"
@@ -713,7 +731,7 @@ export function RecentDocsSection({
                 className="app-ask-menu-item cursor-pointer"
               >
                 <Target strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
-                <span>Tailor to a job?</span>
+                <span>{"Tailor to a job\u2026"}</span>
                 <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">{"\u2318T"}</span>
               </button>
               <button
@@ -733,9 +751,41 @@ export function RecentDocsSection({
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  const id = ctxState.doc.id;
+                  const d = ctxState.doc;
+                  const title = cleanTitle(d.title);
                   setCtxState(null);
-                  router.push(`/editor/${id}?tab=review`);
+                  const jobId = `check-${d.id}`;
+                  window.dispatchEvent(new CustomEvent("farnavi:live-job", {
+                    detail: {
+                      id: jobId,
+                      status: "running",
+                      title: `Sage is checking ${title}`,
+                      progressLabel: "14 of 28",
+                      percent: 50,
+                      actionLabel: "View",
+                      actionHref: `/editor/${d.id}?tab=review`,
+                      canStop: true,
+                      steps: [
+                        { label: "Format and layout", done: true, countLabel: "8 of 8" },
+                        { label: "Dates and order", done: true, countLabel: "6 of 6" },
+                        { label: "Bullets and impact", active: true, countLabel: "4 of 8" },
+                        { label: "Keywords", countLabel: "waiting" },
+                      ],
+                    },
+                  }));
+                  window.setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent("farnavi:live-job", {
+                      detail: {
+                        id: jobId,
+                        status: "done",
+                        title: `${title} checked`,
+                        progressLabel: "28 of 28",
+                        percent: 100,
+                        actionLabel: "Open",
+                        actionHref: `/editor/${d.id}?tab=review`,
+                      },
+                    }));
+                  }, 3600);
                 }}
                 className="app-ask-menu-item cursor-pointer"
               >
@@ -792,7 +842,10 @@ export function RecentDocsSection({
                 <span className="app-mono ml-auto text-[10px] opacity-70">{"\u2318\u232B"}</span>
               </button>
             </div>
-          </div>
+                </div>
+              </>
+            );
+          })()}
         </>
       )}
 

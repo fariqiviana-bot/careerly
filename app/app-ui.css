@@ -1687,7 +1687,12 @@
 
 .app-v5 .app-doc-card[data-lifted="true"] {
   z-index: 45;
-  transform: scale(1.03);
+  transform: scale(1.04);
+}
+
+.app-v5 .app-doc-card[data-lifted="true"] .app-doc-ov {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .app-v5 .app-doc-thumb {
@@ -1743,7 +1748,7 @@
 }
 
 .app-v5 .app-doc-badge[data-tone="warn"] {
-  color: var(--app-need-ink);
+  color: var(--app-ink);
 }
 
 .app-v5 .app-doc-badge[data-tone="muted"] {
