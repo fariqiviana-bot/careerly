@@ -25,6 +25,8 @@ import {
 
 const DISMISS_STORAGE_KEY = "farnavi.dashboard.dismissedNextSteps";
 const RECENT_SAGE_KEY = "farnavi.sage.recentPrompts";
+const LAST_VISIT_STORAGE_KEY = "farnavi.dashboard.lastVisitAt";
+const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface DismissRecord {
   until: number;
@@ -145,6 +147,7 @@ export function HeroIsland({
   onDropFileRef.current = onDropResumeFile;
 
   const [nowDate, setNowDate] = useState<Date | null>(null);
+  const [returningAfterGap, setReturningAfterGap] = useState(false);
   const [askText, setAskText] = useState("");
   const [askFocused, setAskFocused] = useState(false);
   const [sending, setSending] = useState(false);
@@ -156,7 +159,20 @@ export function HeroIsland({
   const [dismissMenuOpen, setDismissMenuOpen] = useState(false);
 
   useEffect(() => {
-    setNowDate(new Date());
+    const now = new Date();
+    setNowDate(now);
+    try {
+      const prevRaw = window.localStorage.getItem(LAST_VISIT_STORAGE_KEY);
+      if (prevRaw) {
+        const prevMs = Number(prevRaw);
+        if (Number.isFinite(prevMs) && now.getTime() - prevMs >= FOURTEEN_DAYS_MS) {
+          setReturningAfterGap(true);
+        }
+      }
+      window.localStorage.setItem(LAST_VISIT_STORAGE_KEY, String(now.getTime()));
+    } catch {
+      // Ignore storage errors
+    }
     setOffline(typeof navigator !== "undefined" ? !navigator.onLine : false);
 
     try {
@@ -250,10 +266,13 @@ export function HeroIsland({
   }, []);
 
   const greetingText = useMemo(() => {
+    if (docsCount === 0 || returningAfterGap) {
+      return `Welcome, ${firstName}`;
+    }
     const hour = nowDate ? nowDate.getHours() : 14;
-    const prefix = getGreetingForHour(hour, docsCount > 0);
+    const prefix = getGreetingForHour(hour, true);
     return `${prefix}, ${firstName}`;
-  }, [nowDate, docsCount, firstName]);
+  }, [nowDate, docsCount, returningAfterGap, firstName]);
 
   const dateText = useMemo(
     () => (nowDate ? formatHeroDate(nowDate) : ""),

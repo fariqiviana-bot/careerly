@@ -364,6 +364,8 @@ export default function Dashboard() {
 
         <RecentDocsSection
           embedded
+          atDocLimit={((user?.plan || "free").trim().toLowerCase() === "free") && docs.length >= 3}
+          docLimit={3}
           docs={sortedDocs}
           onCreateResume={() => {
             setCreateInitialMode("hub");

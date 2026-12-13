@@ -21,6 +21,7 @@ import {
   Copy,
   Trash2,
   X,
+  Check,
 } from "lucide-react";
 
 function cleanTitle(title: string): string {
@@ -75,6 +76,37 @@ function computeDocBadge(doc: Doc): DocCheckBadge {
   return { tone: "muted", text: "Not checked" };
 }
 
+
+function CoverLetterMini({ doc }: { doc: Doc }) {
+  const c: any = doc.content || {};
+  const letter = c.coverLetter || c.letter || {};
+  const sender = c.name || "Cover Letter";
+  const company = letter.companyName || letter.company || "";
+  return (
+    <div className="app-cover-mini">
+      <div className="app-cover-mini-head">{sender}</div>
+      {company ? (
+        <div className="app-cover-mini-sub">{company}</div>
+      ) : (
+        <div className="app-cover-mini-line" style={{ width: "42%" }} />
+      )}
+      <div className="app-cover-mini-gap" />
+      <div className="app-cover-mini-line" style={{ width: "55%" }} />
+      <div className="app-cover-mini-gap" />
+      <div className="app-cover-mini-line" style={{ width: "100%" }} />
+      <div className="app-cover-mini-line" style={{ width: "96%" }} />
+      <div className="app-cover-mini-line" style={{ width: "84%" }} />
+      <div className="app-cover-mini-gap" />
+      <div className="app-cover-mini-line" style={{ width: "100%" }} />
+      <div className="app-cover-mini-line" style={{ width: "92%" }} />
+      <div className="app-cover-mini-line" style={{ width: "70%" }} />
+      <div className="app-cover-mini-gap" />
+      <div className="app-cover-mini-line" style={{ width: "36%" }} />
+      <div className="app-cover-mini-line app-cover-mini-sig" style={{ width: "48%" }} />
+    </div>
+  );
+}
+
 export function RecentDocsSection({
   docs,
   onCreateResume,
@@ -82,6 +114,9 @@ export function RecentDocsSection({
   onRenameDoc,
   onDuplicateDoc,
   onRemoveDoc,
+  loading = false,
+  atDocLimit = false,
+  docLimit = 3,
   embedded = false,
 }: {
   docs: Doc[];
@@ -90,10 +125,31 @@ export function RecentDocsSection({
   onRenameDoc: (id: string, title: string) => Promise<boolean>;
   onDuplicateDoc: (id: string) => Promise<string | null>;
   onRemoveDoc: (id: string) => Promise<boolean>;
+  loading?: boolean;
+  atDocLimit?: boolean;
+  docLimit?: number;
   embedded?: boolean;
 }) {
   const router = useRouter();
-  const recentDocs = useMemo(() => docs.slice(0, 3), [docs]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingTrash, setPendingTrash] = useState<{
+    ids: string[];
+    label: string;
+    startedAt: number;
+  } | null>(null);
+  const trashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingTrashRef = useRef<{ ids: string[]; label: string; startedAt: number } | null>(null);
+  pendingTrashRef.current = pendingTrash;
+
+  const visibleDocs = useMemo(
+    () =>
+      pendingTrash
+        ? docs.filter((d) => !pendingTrash.ids.includes(d.id))
+        : docs,
+    [docs, pendingTrash]
+  );
+
+  const recentDocs = useMemo(() => visibleDocs.slice(0, 3), [visibleDocs]);
 
   const badgesById = useMemo(() => {
     const map: Record<string, DocCheckBadge> = {};
@@ -146,6 +202,7 @@ export function RecentDocsSection({
       if (e.key === "Escape") {
         setCtxState(null);
         setRenamingId(null);
+        setSelectedIds([]);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -166,10 +223,62 @@ export function RecentDocsSection({
     if (newId) toast.success("Document duplicated");
   };
 
-  const handleTrash = async (doc: Doc) => {
+  const commitPendingTrash = async (ids: string[]) => {
+    for (const id of ids) {
+      await onRemoveDoc(id);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (trashTimerRef.current) clearTimeout(trashTimerRef.current);
+      const pending = pendingTrashRef.current;
+      if (pending && pending.ids.length > 0) {
+        void commitPendingTrash(pending.ids);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const queueTrash = (targetDocs: Doc[]) => {
+    if (targetDocs.length === 0) return;
     setCtxState(null);
-    const ok = await onRemoveDoc(doc.id);
-    if (ok) toast.success(`Moved "${cleanTitle(doc.title)}" to Trash`);
+    setSelectedIds([]);
+    if (trashTimerRef.current) {
+      clearTimeout(trashTimerRef.current);
+      if (pendingTrashRef.current) {
+        void commitPendingTrash(pendingTrashRef.current.ids);
+      }
+    }
+    const ids = targetDocs.map((d) => d.id);
+    const label =
+      targetDocs.length === 1
+        ? `Moved "${cleanTitle(targetDocs[0].title)}" to Trash`
+        : `Moved ${targetDocs.length} documents to Trash`;
+    setPendingTrash({ ids, label, startedAt: Date.now() });
+    trashTimerRef.current = setTimeout(() => {
+      setPendingTrash(null);
+      trashTimerRef.current = null;
+      void commitPendingTrash(ids);
+    }, 5000);
+  };
+
+  const handleUndoTrash = () => {
+    if (trashTimerRef.current) {
+      clearTimeout(trashTimerRef.current);
+      trashTimerRef.current = null;
+    }
+    setPendingTrash(null);
+  };
+
+  const handleTrash = async (doc: Doc) => {
+    queueTrash([doc]);
+  };
+
+  const toggleSelect = (docId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    );
   };
 
   const quickLookDoc = quickLookIdx !== null ? recentDocs[quickLookIdx] ?? null : null;
@@ -177,22 +286,77 @@ export function RecentDocsSection({
   const content = (
     <>
       <div className="app-docs-head">
-        <h2 className="app-sec-title">Recent documents</h2>
-        <span className="app-docs-count app-tnum">
-          {docs.length} {docs.length === 1 ? "document" : "documents"}
-        </span>
-        <Link href="/documents" className="app-docs-all app-focus rounded-[8px] px-1.5 py-0.5">
-          <span>All documents</span>
-          <ArrowRight strokeWidth={1.7} className="h-[13px] w-[13px]" />
-        </Link>
+        {selectedIds.length > 0 ? (
+          <div className="app-docs-selbar" role="region" aria-label="Selected documents actions">
+            <span className="app-tnum text-[13px] font-semibold text-[var(--app-ink)]">
+              {selectedIds.length} selected
+            </span>
+            <div className="ml-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Download selected PDFs"
+                onClick={() => {
+                  const first = recentDocs.find((d) => selectedIds.includes(d.id));
+                  if (first) router.push(`/editor/${first.id}?export=pdf`);
+                  setSelectedIds([]);
+                }}
+                className="app-doc-selbar-btn app-focus cursor-pointer"
+              >
+                <Download strokeWidth={1.7} className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Download</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Move selected to Trash"
+                onClick={() => {
+                  const picked = recentDocs.filter((d) => selectedIds.includes(d.id));
+                  queueTrash(picked);
+                }}
+                className="app-doc-selbar-btn app-focus cursor-pointer"
+                data-danger="true"
+              >
+                <Trash2 strokeWidth={1.7} className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Trash</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="app-doc-selbar-btn app-focus cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <h2 className="app-sec-title">Recent documents</h2>
+            <span className="app-docs-count app-tnum">
+              {visibleDocs.length} {visibleDocs.length === 1 ? "document" : "documents"}
+            </span>
+            <Link href="/documents" className="app-docs-all app-focus rounded-[8px] px-1.5 py-0.5">
+              <span>All documents</span>
+              <ArrowRight strokeWidth={1.7} className="h-[13px] w-[13px]" />
+            </Link>
+          </>
+        )}
       </div>
 
       <div className="app-docs-grid">
-        {recentDocs.map((doc, idx) => {
+        {loading ? (
+          [0, 1, 2].map((sk) => (
+            <div key={sk} className="app-doc-card" aria-busy="true">
+              <div className="app-doc-thumb app-kpi-shimmer" />
+              <div className="app-kpi-shimmer mt-2.5 h-[14px] w-[62%]" />
+              <div className="app-kpi-shimmer mt-1.5 h-[12px] w-[44%]" />
+            </div>
+          ))
+        ) : (
+          recentDocs.map((doc, idx) => {
           const badge = badgesById[doc.id] ?? { tone: "muted", text: "Not checked" };
           const title = cleanTitle(doc.title);
           const isLifted = ctxState?.doc.id === doc.id;
           const isRenaming = renamingId === doc.id;
+          const isSelected = selectedIds.includes(doc.id);
 
           return (
             <div
@@ -200,9 +364,14 @@ export function RecentDocsSection({
               role="button"
               tabIndex={0}
               data-lifted={isLifted ? "true" : "false"}
+              data-selected={isSelected ? "true" : "false"}
               aria-label={`Open ${title}`}
               onClick={() => {
                 if (isRenaming) return;
+                if (selectedIds.length > 0) {
+                  toggleSelect(doc.id);
+                  return;
+                }
                 router.push(`/editor/${doc.id}`);
               }}
               onKeyDown={(e) => {
@@ -248,9 +417,29 @@ export function RecentDocsSection({
                   </span>
                 )}
 
-                {/* Live first-page thumbnail */}
+                {/* Telegram/Photos select circle */}
+                <button
+                  type="button"
+                  aria-label={isSelected ? `Deselect ${title}` : `Select ${title}`}
+                  aria-pressed={isSelected}
+                  data-selected={isSelected ? "true" : "false"}
+                  data-select-mode={selectedIds.length > 0 ? "true" : "false"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleSelect(doc.id);
+                  }}
+                  className="app-doc-sel app-focus cursor-pointer"
+                >
+                  {isSelected && <Check strokeWidth={2.5} className="h-3 w-3" />}
+                </button>
+
+                {/* Live first-page thumbnail (or Cover Letter layout) */}
                 <div className="app-doc-mini" aria-hidden="true">
-                  <LiveDocThumb doc={doc} />
+                  {doc.type === "cover" ? (
+                    <CoverLetterMini doc={doc} />
+                  ) : (
+                    <LiveDocThumb doc={doc} />
+                  )}
                 </div>
 
                 {/* Desktop hover glass action bar */}
@@ -314,22 +503,39 @@ export function RecentDocsSection({
               </div>
             </div>
           );
-        })}
+        })
+        )}
 
-        {/* 4th Slot: New document tile */}
-        <button
-          type="button"
-          onClick={onCreateResume}
-          className="app-doc-new app-focus cursor-pointer"
-        >
-          <span className="app-tile app-tile-sage h-[34px] w-[34px] rounded-[11px]" aria-hidden="true">
-            <Plus strokeWidth={1.8} className="h-4 w-4" />
-          </span>
-          <span>New document</span>
-          <span className="text-[12px] font-normal text-[var(--app-ink-3)]">
-            Resume or cover letter
-          </span>
-        </button>
+        {/* 4th Slot: New document tile (Free plan limit-reached variant matches gallery 5) */}
+        {atDocLimit ? (
+          <button
+            type="button"
+            onClick={() => router.push("/pricing")}
+            className="app-doc-new app-focus cursor-pointer"
+            data-limit="true"
+          >
+            <span>
+              New document &middot; {docLimit} of {docLimit} used
+            </span>
+            <span className="text-[12px] font-medium text-[var(--app-forest)]">
+              See plans
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onCreateResume}
+            className="app-doc-new app-focus cursor-pointer"
+          >
+            <span className="app-tile app-tile-sage h-[34px] w-[34px] rounded-[11px]" aria-hidden="true">
+              <Plus strokeWidth={1.8} className="h-4 w-4" />
+            </span>
+            <span>New document</span>
+            <span className="text-[12px] font-normal text-[var(--app-ink-3)]">
+              Resume or cover letter
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Telegram-style right-click lift + quick capsule + glass context menu */}
@@ -519,6 +725,31 @@ export function RecentDocsSection({
           </div>
         </div>
       )}
+      {/* 5-second Undo countdown ring toast (matches gallery 5 "Delete with undo") */}
+      {pendingTrash && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="app-undo-toast app-glass-strong"
+        >
+          <span
+            key={pendingTrash.startedAt}
+            className="app-undo-ring"
+            aria-hidden="true"
+          />
+          <span className="text-[13px] font-medium text-[var(--app-ink)]">
+            {pendingTrash.label}
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoTrash}
+            className="app-undo-btn app-focus cursor-pointer"
+          >
+            Undo
+          </button>
+        </div>
+      )}
+
     </>
   );
 

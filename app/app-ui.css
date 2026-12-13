@@ -2102,3 +2102,231 @@
     top: 11.9%;
   }
 }
+
+/* ==========================================================================
+   GALLERY 4 & 5 PARITY: ROLLING DIGITS, COVER MINI, SELECT MODE, 5s UNDO TOAST
+   (ZERO hex values)
+   ========================================================================== */
+.app-v5 .app-kpi-num-wrap {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: baseline;
+}
+
+.app-v5 .app-kpi-num-wrap > span {
+  grid-area: 1 / 1;
+}
+
+@keyframes appRollOutUp {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-100%); opacity: 0; }
+}
+@keyframes appRollInUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes appRollOutDown {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(100%); opacity: 0; }
+}
+@keyframes appRollInDown {
+  from { transform: translateY(-100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.app-v5 .app-kpi-num-wrap[data-roll="up"] .app-kpi-num-out {
+  animation: appRollOutUp var(--app-t-digits) var(--app-spring) forwards;
+}
+.app-v5 .app-kpi-num-wrap[data-roll="up"] .app-kpi-num-in {
+  animation: appRollInUp var(--app-t-digits) var(--app-spring) forwards;
+}
+.app-v5 .app-kpi-num-wrap[data-roll="down"] .app-kpi-num-out {
+  animation: appRollOutDown var(--app-t-digits) var(--app-spring) forwards;
+}
+.app-v5 .app-kpi-num-wrap[data-roll="down"] .app-kpi-num-in {
+  animation: appRollInDown var(--app-t-digits) var(--app-spring) forwards;
+}
+
+/* Cover letter mini layout inside Recent docs card */
+.app-v5 .app-cover-mini {
+  width: 100%;
+  height: 100%;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--app-paper);
+}
+
+.app-v5 .app-cover-mini-head {
+  font-family: var(--app-font-serif);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-v5 .app-cover-mini-sub {
+  font-size: 5.5px;
+  color: var(--app-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-v5 .app-cover-mini-gap {
+  height: 4px;
+}
+
+.app-v5 .app-cover-mini-line {
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--app-ink) 12%, transparent);
+}
+
+.app-v5 .app-cover-mini-sig {
+  background: color-mix(in srgb, var(--app-forest) 30%, transparent);
+}
+
+/* Telegram/Photos Select mode on Recent docs cards */
+.app-v5 .app-docs-selbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 28px;
+}
+
+.app-v5 .app-doc-selbar-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--app-ink-2);
+  background: var(--app-fill-2);
+  transition: background-color var(--app-t-hover) ease, color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-doc-selbar-btn:hover {
+  background: var(--app-fill-3);
+  color: var(--app-ink);
+}
+
+.app-v5 .app-doc-selbar-btn[data-danger="true"]:hover {
+  background: var(--app-stop-bg);
+  color: var(--app-stop);
+}
+
+.app-v5 .app-doc-sel {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 5;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--app-r-pill);
+  display: grid;
+  place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--app-ink) 26%, transparent);
+  background: color-mix(in srgb, var(--app-paper) 84%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--app-paper);
+  opacity: 0;
+  transition: opacity var(--app-t-hover) ease, background-color var(--app-t-hover) ease, transform var(--app-t-hover) ease;
+}
+
+.app-v5 .app-doc-card:hover .app-doc-sel,
+.app-v5 .app-doc-card:focus-within .app-doc-sel,
+.app-v5 .app-doc-sel[data-selected="true"],
+.app-v5 .app-doc-sel[data-select-mode="true"] {
+  opacity: 1;
+}
+
+.app-v5 .app-doc-card:hover .app-doc-tag,
+.app-v5 .app-doc-card[data-selected="true"] .app-doc-tag {
+  opacity: 0;
+}
+
+.app-v5 .app-doc-sel[data-selected="true"] {
+  border-color: var(--app-forest);
+  background: var(--app-forest);
+  color: var(--app-paper);
+}
+
+.app-v5 .app-doc-card[data-selected="true"] .app-doc-thumb {
+  box-shadow:
+    0 0 0 2px var(--app-forest),
+    0 12px 24px -16px color-mix(in srgb, var(--app-forest-2) 45%, transparent);
+}
+
+/* 5-second Undo countdown ring toast */
+@keyframes appUndoSlideUp {
+  from { opacity: 0; transform: translate(-50%, 14px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes appUndoSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.app-v5 .app-undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 80;
+  transform: translateX(-50%);
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border-radius: var(--app-r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: var(--app-glass-edge), var(--app-shadow-pop);
+  animation: appUndoSlideUp 200ms var(--app-ease-out);
+}
+
+.app-v5 .app-undo-ring {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--app-r-pill);
+  flex-shrink: 0;
+  background: conic-gradient(var(--app-forest) 0 75%, color-mix(in srgb, var(--app-forest) 16%, transparent) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), var(--app-ink) calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), var(--app-ink) calc(100% - 2px));
+  animation: appUndoSpin 5s linear 1;
+}
+
+.app-v5 .app-undo-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-fill-2);
+  color: var(--app-forest);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-undo-btn:hover {
+  background: color-mix(in srgb, var(--app-forest) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-v5 .app-kpi-num-wrap[data-roll] .app-kpi-num-out,
+  .app-v5 .app-kpi-num-wrap[data-roll] .app-kpi-num-in,
+  .app-v5 .app-undo-toast,
+  .app-v5 .app-undo-ring {
+    animation: none !important;
+  }
+}

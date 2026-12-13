@@ -150,6 +150,37 @@ function isInWindow(rawDate: string | undefined, win: RangeWindow): boolean {
   return ts >= win.startMs && ts <= win.endMs;
 }
 
+
+function RollingNumber({ value }: { value: number }) {
+  const prevRef = useRef<number>(value);
+  const [anim, setAnim] = useState<{ from: number; to: number; dir: "up" | "down"; seq: number } | null>(null);
+
+  useEffect(() => {
+    if (prevRef.current === value) return;
+    const prev = prevRef.current;
+    prevRef.current = value;
+    setAnim((cur) => ({
+      from: prev,
+      to: value,
+      dir: value > prev ? "up" : "down",
+      seq: (cur?.seq ?? 0) + 1,
+    }));
+    const timer = setTimeout(() => setAnim(null), 280);
+    return () => clearTimeout(timer);
+  }, [value]);
+
+  if (!anim) {
+    return <span className="app-kpi-num-wrap"><span>{value}</span></span>;
+  }
+
+  return (
+    <span key={anim.seq} className="app-kpi-num-wrap" data-roll={anim.dir}>
+      <span className="app-kpi-num-out" aria-hidden="true">{anim.from}</span>
+      <span className="app-kpi-num-in">{anim.to}</span>
+    </span>
+  );
+}
+
 export function ProgressSection({
   resumes,
   tailoredDocs,
@@ -477,6 +508,42 @@ export function ProgressSection({
       },
     ];
 
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const prevWeekStart = activeWin.startMs - weekMs;
+    const prevWeekEnd = activeWin.startMs;
+    const extractTrackMs = (item: TrackItem): number => {
+      const rec = item as unknown as Record<string, unknown>;
+      const raw = rec.updatedAt ?? rec.createdAt ?? rec.appliedAt ?? rec.savedAt ?? rec.date ?? 0;
+      if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+      if (typeof raw === "string") {
+        const s = raw.trim();
+        const agoDays = s.match(/^(\d+)\s*d(?:ays?)?\s*ago$/i);
+        if (agoDays) return Date.now() - Number(agoDays[1]) * 86400000;
+        const agoHours = s.match(/^(\d+)\s*h(?:ours?)?\s*ago$/i);
+        if (agoHours) return Date.now() - Number(agoHours[1]) * 3600000;
+        if (/^today$/i.test(s)) return Date.now();
+        if (/^yesterday$/i.test(s)) return Date.now() - 86400000;
+        const direct = Date.parse(s);
+        if (Number.isFinite(direct)) return direct;
+        const withYear = Date.parse(`${s}, ${new Date().getFullYear()}`);
+        if (Number.isFinite(withYear)) return withYear;
+      }
+      return 0;
+    };
+    const appliedPrevWeek = tracker.filter((t) => {
+      if (!/applied|interview|offer/i.test(t.status || "")) return false;
+      const ms = extractTrackMs(t);
+      return Number.isFinite(ms) && ms >= prevWeekStart && ms < prevWeekEnd;
+    }).length;
+    const prevWeekFmt = (d: Date) =>
+      d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const prevWeekSpan = `${prevWeekFmt(new Date(prevWeekStart))} – ${prevWeekFmt(new Date(prevWeekEnd - 1))}`;
+    const appliedDelta = appliedInRange - appliedPrevWeek;
+    const appliedDeltaText =
+      rangeKey === "this-week"
+        ? `${appliedDelta > 0 ? `+${appliedDelta}` : appliedDelta} vs last week (${appliedPrevWeek}, ${prevWeekSpan})`
+        : undefined;
+
     const goalReached = weeklyGoal !== null && appliedInRange >= weeklyGoal;
     const jobCells: KpiCellModel[] = [
       {
@@ -490,7 +557,7 @@ export function ProgressSection({
           weeklyGoal !== null
             ? Math.min(100, Math.round((appliedInRange / weeklyGoal) * 100))
             : null,
-        subText: weeklyGoal === null ? undefined : undefined,
+        subText: weeklyGoal === null ? undefined : appliedDeltaText,
         inlineActionLabel: weeklyGoal === null ? "Set a weekly goal" : undefined,
         onInlineAction:
           weeklyGoal === null
@@ -558,13 +625,41 @@ export function ProgressSection({
         onOpen: () => router.push("/interviews"),
       },
       {
-        id: "iv-active-roles",
-        label: "Interviewing roles",
-        info: "Jobs in your Job Tracker currently in the Interviewing or Offer stage.",
-        value: repliesItems.length,
-        subText: repliesItems[0] ? repliesItems[0].title : "None in pipeline yet",
-        destLabel: "Tracker",
-        onOpen: () => router.push("/tracker"),
+        id: "iv-questions",
+        label: "Questions prepared",
+        info: "Interview questions you have drafted answers for across your upcoming interviews.",
+        value: interviews.reduce((acc, iv: any) => {
+          const qs = Array.isArray(iv?.questions) ? iv.questions : [];
+          return acc + qs.filter((q: any) => Boolean(q?.answer || q?.prepared)).length;
+        }, 0),
+        totalSuffix: ` of ${Math.max(
+          10,
+          interviews.reduce((acc, iv: any) => acc + (Array.isArray(iv?.questions) ? iv.questions.length : 0), 0)
+        )}`,
+        progressPct: (() => {
+          const total = Math.max(
+            10,
+            interviews.reduce((acc, iv: any) => acc + (Array.isArray(iv?.questions) ? iv.questions.length : 0), 0)
+          );
+          const done = interviews.reduce((acc, iv: any) => {
+            const qs = Array.isArray(iv?.questions) ? iv.questions : [];
+            return acc + qs.filter((q: any) => Boolean(q?.answer || q?.prepared)).length;
+          }, 0);
+          return Math.min(100, Math.round((done / total) * 100));
+        })(),
+        complete: (() => {
+          const total = Math.max(
+            10,
+            interviews.reduce((acc, iv: any) => acc + (Array.isArray(iv?.questions) ? iv.questions.length : 0), 0)
+          );
+          const done = interviews.reduce((acc, iv: any) => {
+            const qs = Array.isArray(iv?.questions) ? iv.questions : [];
+            return acc + qs.filter((q: any) => Boolean(q?.answer || q?.prepared)).length;
+          }, 0);
+          return done >= total && total > 0;
+        })(),
+        destLabel: "Interviews",
+        onOpen: () => router.push("/interviews"),
       },
       {
         id: "iv-practice",
@@ -840,7 +935,7 @@ export function ProgressSection({
               ) : (
                 <>
                   <div className="app-kpi-val">
-                    <span>{cell.value}</span>
+                    <RollingNumber value={cell.value} />
                     {cell.totalSuffix && <small>{cell.totalSuffix}</small>}
                     {cell.complete && (
                       <span className="app-kpi-check" aria-label="Complete">
