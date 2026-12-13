@@ -21,15 +21,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
+import { CommandPalette } from "@/components/overlays/command-palette";
+import { NotificationSheet } from "@/components/overlays/notification-sheet";
 import {
   House,
   FileText,
@@ -955,7 +949,7 @@ function SidebarFooter({
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { docs, tracker, user } = useStore();
+  const { docs, tracker, jobs, interviews, user } = useStore();
   const isEditorRoute = path.startsWith("/editor");
 
   const [collapsed, setCollapsed] = useState(false);
@@ -1599,62 +1593,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Search strokeWidth={1.7} className="h-4 w-4" />
               </button>
 
-              <DropdownMenu
-                open={notifOpen}
-                onOpenChange={(next) => {
-                  setNotifOpen(next);
-                  if (next) setUnreadCount(0);
-                }}
-              >
-                <Tooltip delayDuration={400}>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        data-open={notifOpen ? "true" : "false"}
-                        aria-label={
-                          unreadCount > 0
-                            ? `Notifications (${unreadCount} unread)`
-                            : "Notifications"
-                        }
-                        className="app-icon-btn app-focus relative grid place-items-center cursor-pointer"
-                      >
-                        <Bell strokeWidth={1.7} className="h-4 w-4" />
-                        {unreadCount > 0 && (
-                          <span className="app-bell-count" aria-hidden="true">
-                            {unreadCount > 9 ? "9+" : unreadCount}
-                          </span>
-                        )}
-                      </button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="bottom"
-                    sideOffset={8}
-                    className="app-rail-tooltip flex items-center gap-2"
+              <Tooltip delayDuration={400}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    data-open={notifOpen ? "true" : "false"}
+                    aria-expanded={notifOpen}
+                    aria-label={
+                      unreadCount > 0
+                        ? `Notifications (${unreadCount} unread)`
+                        : "Notifications"
+                    }
+                    onClick={() => setNotifOpen((prev) => !prev)}
+                    className="app-icon-btn app-focus relative grid place-items-center cursor-pointer"
                   >
-                    <span>Notifications</span>
-                    <span className="app-mono opacity-70">{"\u2325N"}</span>
-                  </TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent
-                  align="end"
-                  className="app-glass-strong w-80 rounded-[20px] border-0 p-3"
+                    <Bell strokeWidth={1.7} className="h-4 w-4" />
+                    {unreadCount > 0 && (
+                      <span className="app-bell-count" aria-hidden="true">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="bottom"
+                  sideOffset={8}
+                  className="app-rail-tooltip flex items-center gap-2"
                 >
-                  <DropdownMenuLabel className="flex items-center justify-between px-1.5 py-1">
-                    <span className="app-serif text-[18px] font-normal text-[var(--app-ink)]">
-                      Notifications
-                    </span>
-                    <span className="app-mono text-[10px] text-[var(--app-ink-3)]">
-                      {"\u2325N"}
-                    </span>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator className="my-1.5 bg-[var(--app-hair)]" />
-                  <div className="px-2 py-5 text-center text-[12.5px] text-[var(--app-ink-3)]">
-                    You&apos;re all caught up.
-                  </div>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                  <span>Notifications</span>
+                  <span className="app-mono opacity-70">{"\u2325N"}</span>
+                </TooltipContent>
+              </Tooltip>
 
               {!((path ?? "") === "/documents" || (path ?? "").startsWith("/documents/")) &&
                 (atDocLimit ? (
@@ -1908,47 +1877,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* GLOBAL NEW DOCUMENT MODAL */}
         <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} initialMode={createInitialMode} />
 
-        {/* COMMAND PALETTE (Cmd/Ctrl + K) */}
-        <CommandDialog open={cmd} onOpenChange={setCmd}>
-          <CommandInput placeholder="Search pages, documents, actions..." />
-          <CommandList>
-            <CommandEmpty>No results.</CommandEmpty>
-            <CommandGroup heading="Pages">
-              {ALL_NAV_ITEMS.map((it) => (
-                <CommandItem
-                  key={it.href}
-                  onSelect={() => {
-                    router.push(it.href);
-                    setCmd(false);
-                  }}
-                >
-                  <it.icon
-                    strokeWidth={1.7}
-                    className="mr-2 h-4 w-4 text-[var(--app-forest)]"
-                  />
-                  {it.label}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-            <CommandGroup heading="Documents">
-              {docs.map((d) => (
-                <CommandItem
-                  key={d.id}
-                  onSelect={() => {
-                    router.push(`/editor/${d.id}`);
-                    setCmd(false);
-                  }}
-                >
-                  <FileText
-                    strokeWidth={1.7}
-                    className="mr-2 h-4 w-4 text-[var(--app-forest)]"
-                  />
-                  {d.title}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </CommandDialog>
+        {/* GALLERY 8 OVERLAYS: COMMAND PALETTE (Cmd/Ctrl + K) & NOTIFICATION SHEET (Alt + N) */}
+        <CommandPalette
+          open={cmd}
+          onOpenChange={setCmd}
+          navItems={ALL_NAV_ITEMS}
+          hiddenHrefs={hiddenHrefs}
+          docs={docs}
+          tracker={tracker}
+          jobs={jobs}
+          atDocLimit={atDocLimit}
+          onNewDocument={() => {
+            setCreateInitialMode("hub");
+            setCreateOpen(true);
+          }}
+          onAskSage={(prompt) => {
+            const ev = new CustomEvent("farnavi:ask-sage", {
+              cancelable: true,
+              detail: prompt || null,
+            });
+            const notCancelled = window.dispatchEvent(ev);
+            if (notCancelled) {
+              router.push(prompt ? `/ai?q=${encodeURIComponent(prompt)}` : "/ai");
+            }
+          }}
+        />
+
+        <NotificationSheet
+          open={notifOpen}
+          onOpenChange={setNotifOpen}
+          docs={docs}
+          tracker={tracker}
+          interviews={interviews}
+          onUnreadCountChange={setUnreadCount}
+          onAskSage={(prompt) => {
+            const ev = new CustomEvent("farnavi:ask-sage", {
+              cancelable: true,
+              detail: prompt || null,
+            });
+            const notCancelled = window.dispatchEvent(ev);
+            if (notCancelled) {
+              router.push(prompt ? `/ai?q=${encodeURIComponent(prompt)}` : "/ai");
+            }
+          }}
+        />
       </div>
     </TooltipProvider>
   );

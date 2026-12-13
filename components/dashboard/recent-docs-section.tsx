@@ -2,9 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {
+  useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { type Doc } from "@/lib/store";
+import { Doc } from "@/lib/store";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
 import { LiveDocThumb } from "@/components/render/live-thumb";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,8 @@ import {
   Trash2,
   X,
   Check,
+  ScanSearch,
+  Palette
 } from "lucide-react";
 
 function cleanTitle(title: string): string {
@@ -584,8 +587,20 @@ export function RecentDocsSection({
             }}
             className="fixed z-50 flex flex-col gap-2"
           >
-            {/* Quick-action capsule (Tailor, PDF, Ask Sage) */}
-            <div className="app-doc-capsule">
+            {/* Quick-action capsule (Open primary, Tailor, PDF, Ask Sage ? Gallery 8) */}
+            <div className="app-doc-capsule app-doc-capsule-labeled">
+              <button
+                type="button"
+                onClick={() => {
+                  const id = ctxState.doc.id;
+                  setCtxState(null);
+                  router.push(`/editor/${id}`);
+                }}
+                className="app-doc-capsule-pill app-focus cursor-pointer"
+                data-primary="true"
+              >
+                <span>Open</span>
+              </button>
               <button
                 type="button"
                 title="Tailor to a job"
@@ -594,9 +609,10 @@ export function RecentDocsSection({
                   setCtxState(null);
                   router.push(`/editor/${id}?tab=tailor`);
                 }}
-                className="app-doc-capsule-btn app-focus cursor-pointer"
+                className="app-doc-capsule-pill app-focus cursor-pointer"
               >
-                <Target strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                <Target strokeWidth={1.7} className="h-[14px] w-[14px]" />
+                <span>Tailor</span>
               </button>
               <button
                 type="button"
@@ -606,9 +622,10 @@ export function RecentDocsSection({
                   setCtxState(null);
                   router.push(`/editor/${id}?export=pdf`);
                 }}
-                className="app-doc-capsule-btn app-focus cursor-pointer"
+                className="app-doc-capsule-pill app-focus cursor-pointer"
               >
-                <Download strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                <Download strokeWidth={1.7} className="h-[14px] w-[14px]" />
+                <span>PDF</span>
               </button>
               <button
                 type="button"
@@ -618,14 +635,32 @@ export function RecentDocsSection({
                   setCtxState(null);
                   onAskSage(`Review ${t} and suggest the highest-impact improvements`);
                 }}
-                className="app-doc-capsule-btn app-focus cursor-pointer"
+                className="app-doc-capsule-pill app-focus cursor-pointer"
               >
-                <Sparkles strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                <Sparkles strokeWidth={1.7} className="h-[14px] w-[14px]" />
+                <span>Ask Sage</span>
               </button>
             </div>
 
-            {/* Glass menu */}
-            <div role="menu" className="app-ask-menu w-[240px]">
+            {/* Full Gallery 8 Glass Context Menu */}
+            <div
+              role="menu"
+              className="app-ask-menu w-[250px]"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const items = Array.from(
+                    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+                  );
+                  const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+                  const next =
+                    e.key === "ArrowDown"
+                      ? (idx + 1) % items.length
+                      : (idx - 1 + items.length) % items.length;
+                  items[next]?.focus();
+                }
+              }}
+            >
               <button
                 type="button"
                 role="menuitem"
@@ -670,11 +705,53 @@ export function RecentDocsSection({
               <button
                 type="button"
                 role="menuitem"
+                onClick={() => {
+                  const id = ctxState.doc.id;
+                  setCtxState(null);
+                  router.push(`/editor/${id}?tab=tailor`);
+                }}
+                className="app-ask-menu-item cursor-pointer"
+              >
+                <Target strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
+                <span>Tailor to a job?</span>
+                <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">{"\u2318T"}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const t = cleanTitle(ctxState.doc.title);
+                  setCtxState(null);
+                  onAskSage(`Write a tailored cover letter based on ${t}`);
+                }}
+                className="app-ask-menu-item cursor-pointer"
+              >
+                <Mail strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
+                <span>Write a cover letter from this</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = ctxState.doc.id;
+                  setCtxState(null);
+                  router.push(`/editor/${id}?tab=review`);
+                }}
+                className="app-ask-menu-item cursor-pointer"
+              >
+                <ScanSearch strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
+                <span>Run checks again</span>
+              </button>
+              <div className="my-1 h-px bg-[var(--app-hair)]" />
+              <button
+                type="button"
+                role="menuitem"
                 onClick={() => void handleDuplicate(ctxState.doc)}
                 className="app-ask-menu-item cursor-pointer"
               >
                 <Copy strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
                 <span>Duplicate</span>
+                <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">{"\u2318D"}</span>
               </button>
               <button
                 type="button"
@@ -689,6 +766,19 @@ export function RecentDocsSection({
                 <Download strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
                 <span>Download PDF</span>
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = ctxState.doc.id;
+                  setCtxState(null);
+                  router.push(`/editor/${id}?tab=design`);
+                }}
+                className="app-ask-menu-item cursor-pointer"
+              >
+                <Palette strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-ink-3)]" />
+                <span>Change template</span>
+              </button>
               <div className="my-1 h-px bg-[var(--app-hair)]" />
               <button
                 type="button"
@@ -699,6 +789,7 @@ export function RecentDocsSection({
               >
                 <Trash2 strokeWidth={1.7} className="h-[15px] w-[15px]" />
                 <span>Move to Trash</span>
+                <span className="app-mono ml-auto text-[10px] opacity-70">{"\u2318\u232B"}</span>
               </button>
             </div>
           </div>
