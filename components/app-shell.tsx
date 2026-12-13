@@ -88,25 +88,40 @@ const SIDEBAR_PINNED_KEY = "farnavi.app.pinnedNav";
 const FREE_DOC_LIMIT = 3;
 
 /**
- * Exact 6-item primary sidebar navigation (matches golden/dashboard-v8.html).
- * Secondary tools remain reachable via Cmd+K (and Templates via New document).
+ * Keep ALL existing product sections intact (Templates, ATS Checker, Apply Assistant,
+ * LinkedIn Coach, Salary Insights) organized in the Main / Jobs / AI groups.
  */
-const PRIMARY_NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Home", icon: House },
-  { href: "/documents", label: "Documents", icon: FileText, countKey: "docs" },
-  { href: "/jobs", label: "Find jobs", icon: Search },
-  { href: "/tracker", label: "Job tracker", icon: SquareKanban, countKey: "tracker" },
-  { href: "/interviews", label: "Interviews", icon: MessagesSquare },
-  { href: "/ai", label: "Sage", icon: Sparkles, kbd: "\u2318J" },
+const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
+  {
+    group: "Main",
+    items: [
+      { href: "/dashboard", label: "Home", icon: House },
+      { href: "/documents", label: "Documents", icon: FileText, countKey: "docs" },
+      { href: "/templates", label: "Templates", icon: LayoutTemplate },
+      { href: "/checker", label: "ATS Checker", icon: ScanSearch },
+    ],
+  },
+  {
+    group: "Jobs",
+    items: [
+      { href: "/jobs", label: "Find jobs", icon: Search },
+      { href: "/tracker", label: "Job tracker", icon: SquareKanban, countKey: "tracker" },
+      { href: "/auto-apply", label: "Apply Assistant", icon: Send },
+      { href: "/interviews", label: "Interviews", icon: MessagesSquare },
+    ],
+  },
+  {
+    group: "AI",
+    items: [
+      { href: "/ai", label: "Sage", icon: Sparkles, kbd: "\u2318J" },
+      { href: "/ai/linkedin", label: "LinkedIn Coach", icon: Linkedin },
+      { href: "/tools", label: "Salary Insights", icon: CircleDollarSign },
+    ],
+  },
 ];
 
 const ALL_NAV_ITEMS: NavItem[] = [
-  ...PRIMARY_NAV_ITEMS,
-  { href: "/templates", label: "Templates", icon: LayoutTemplate },
-  { href: "/checker", label: "ATS Checker", icon: ScanSearch },
-  { href: "/auto-apply", label: "Apply Assistant", icon: Send },
-  { href: "/ai/linkedin", label: "LinkedIn Coach", icon: Linkedin },
-  { href: "/tools", label: "Salary Insights", icon: CircleDollarSign },
+  ...NAV_GROUPS.flatMap((g) => g.items),
   { href: "/pricing", label: "Plans & Pricing", icon: Crown },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/help", label: "Help", icon: CircleHelp },
@@ -255,7 +270,7 @@ function NavLinks({
   const pinnedItems = useMemo(
     () =>
       pinnedHrefs
-        .map((href) => PRIMARY_NAV_ITEMS.find((i) => i.href === href))
+        .map((href) => ALL_NAV_ITEMS.find((i) => i.href === href))
         .filter((x): x is NavItem => Boolean(x)),
     [pinnedHrefs]
   );
@@ -345,11 +360,28 @@ function NavLinks({
 
       {collapsed ? (
         <div className="flex w-full flex-col items-center gap-1">
-          {PRIMARY_NAV_ITEMS.map((it) => renderLink(it))}
+          {NAV_GROUPS.map((g, gIdx) => (
+            <React.Fragment key={g.group}>
+              {gIdx > 0 && (
+                <div
+                  className="my-1 h-px w-5 shrink-0 bg-[var(--app-hair)]"
+                  aria-hidden="true"
+                />
+              )}
+              {g.items.map((it) => renderLink(it))}
+            </React.Fragment>
+          ))}
         </div>
       ) : (
-        <div className="space-y-0.5">
-          {PRIMARY_NAV_ITEMS.map((it) => renderLink(it))}
+        <div className="space-y-2">
+          {NAV_GROUPS.map((g, gIdx) => (
+            <div key={g.group}>
+              <div className={cn("app-nav-group-label", gIdx === 0 && "pt-0")}>
+                {g.group}
+              </div>
+              <div className="space-y-0.5">{g.items.map((it) => renderLink(it))}</div>
+            </div>
+          ))}
         </div>
       )}
     </nav>
