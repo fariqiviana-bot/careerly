@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -61,6 +61,14 @@ import {
   ChevronDown,
   Mail,
   Upload,
+  GripVertical,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  User,
+  CreditCard,
+  ChevronRight,
+  Loader2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -78,9 +86,16 @@ type LiveJobState = {
   title: string;
   progressLabel?: string;
   percent?: number;
-  actionHref?: string;
   actionLabel?: string;
-  steps?: Array<{ label: string; done: boolean }>;
+  actionHref?: string;
+  steps?: {
+    label: string;
+    done?: boolean;
+    active?: boolean;
+    countLabel?: string;
+  }[];
+  canStop?: boolean;
+  retryEvent?: string;
 };
 
 const SIDEBAR_COLLAPSE_KEY = "farnavi.app.sidebarCollapsed";
@@ -146,6 +161,58 @@ const TITLES: Record<string, string> = {
   "/help": "Help",
 };
 
+const SIDEBAR_ORDER_KEY = "farnavi.sidebar.order";
+const SIDEBAR_HIDDEN_KEY = "farnavi.sidebar.hidden";
+const MONTHLY_CHECKS_KEY = "farnavi.checks.usedThisMonth";
+const FREE_MONTHLY_CHECK_LIMIT = 3;
+
+function getNextMonthResetLabel(): string {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  return next.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function getTwoLevelBreadcrumb(
+  path: string,
+  docs: { id: string; title?: string }[],
+  fallbackTitle: string
+): { parent?: { label: string; href: string }; current: string } {
+  if (!path || path === "/" || path === "/dashboard") {
+    return { current: "Home" };
+  }
+  if (path === "/ai/linkedin") {
+    return { parent: { label: "Sage", href: "/ai" }, current: "LinkedIn Coach" };
+  }
+  const docMatch = path.match(new RegExp("^/(?:documents|editor)/([^/?#]+)"));
+  if (docMatch) {
+    const found = docs.find((d) => d.id === docMatch[1]);
+    const clean = (found?.title || "Document").replace(/\s*\(Copy\)$/i, "").trim();
+    return { parent: { label: "Documents", href: "/documents" }, current: clean };
+  }
+  const segs = path.split("/").filter(Boolean);
+  if (segs.length >= 2) {
+    const parentHref = `/${segs[0]}`;
+    const parentNav = ALL_NAV_ITEMS.find((i) => i.href === parentHref);
+    if (parentNav) {
+      const subLabel =
+        fallbackTitle !== "Farnavi" && fallbackTitle !== parentNav.label
+          ? fallbackTitle
+          : segs[1]
+              .replace(/[-_]+/g, " ")
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+      return {
+        parent: { label: parentNav.label, href: parentNav.href },
+        current: subLabel,
+      };
+    }
+  }
+  return { current: fallbackTitle };
+}
+
 function getInitials(name?: string | null): string {
   const clean = (name || "").trim();
   if (!clean) return "FN";
@@ -173,7 +240,7 @@ function SidebarBrand({
   if (collapsed) {
     return (
       <div className="mb-2.5 flex justify-center">
-        <Tooltip delayDuration={350}>
+        <Tooltip delayDuration={400}>
           <TooltipTrigger asChild>
             <button
               type="button"
@@ -214,7 +281,7 @@ function SidebarBrand({
       </Link>
 
       {showCollapseBtn && onToggleCollapse && (
-        <Tooltip delayDuration={350}>
+        <Tooltip delayDuration={400}>
           <TooltipTrigger asChild>
             <button
               type="button"
@@ -238,18 +305,92 @@ function SidebarBrand({
 function NavLinks({
   collapsed,
   counts,
+  newCounts,
+  countsLoading,
+  activityHrefs,
   pinnedHrefs,
+  navOrder,
+  hiddenHrefs,
+  editMode,
+  onReorderNav,
+  onToggleHideNav,
+  onResetSidebar,
+  onDoneEditSidebar,
   onNavigate,
   onContextMenuItem,
 }: {
   collapsed?: boolean;
   counts: { docs: number; tracker: number };
+  newCounts?: Partial<Record<string, number>>;
+  countsLoading?: boolean;
+  activityHrefs?: string[];
   pinnedHrefs: string[];
+  navOrder: string[];
+  hiddenHrefs: string[];
+  editMode?: boolean;
+  onReorderNav?: (fromHref: string, toHref: string) => void;
+  onToggleHideNav?: (href: string) => void;
+  onResetSidebar?: () => void;
+  onDoneEditSidebar?: () => void;
   onNavigate?: () => void;
   onContextMenuItem?: (e: React.MouseEvent, item: NavItem) => void;
 }) {
   const path = usePathname();
   const navRef = useRef<HTMLElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [activePill, setActivePill] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [dragHref, setDragHref] = useState<string | null>(null);
+  const [dropHref, setDropHref] = useState<string | null>(null);
+
+  const defaultItems = useMemo(() => NAV_GROUPS.flatMap((g) => g.items), []);
+
+  const orderedItems = useMemo(() => {
+    if (navOrder.length === 0) return defaultItems;
+    const byHref = new Map(defaultItems.map((i) => [i.href, i]));
+    const result: NavItem[] = [];
+    for (const h of navOrder) {
+      const found = byHref.get(h);
+      if (found) {
+        result.push(found);
+        byHref.delete(h);
+      }
+    }
+    for (const rem of byHref.values()) result.push(rem);
+    return result;
+  }, [defaultItems, navOrder]);
+
+  const hasCustomOrder = navOrder.length > 0;
+
+  // Measure active nav link for 220ms spring sliding active tile (Gallery 1)
+  useLayoutEffect(() => {
+    if (editMode) {
+      setActivePill(null);
+      return;
+    }
+    const container = innerRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>(
+      'a[data-nav-link="true"][data-active="true"]'
+    );
+    if (!activeEl) {
+      setActivePill(null);
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const aRect = activeEl.getBoundingClientRect();
+    setActivePill({
+      top: aRect.top - cRect.top,
+      left: aRect.left - cRect.left,
+      width: aRect.width,
+      height: aRect.height,
+    });
+  }, [path, collapsed, editMode, navOrder, hiddenHrefs, pinnedHrefs]);
 
   const handleNavKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -270,33 +411,70 @@ function NavLinks({
   const pinnedItems = useMemo(
     () =>
       pinnedHrefs
+        .filter((href) => !hiddenHrefs.includes(href))
         .map((href) => ALL_NAV_ITEMS.find((i) => i.href === href))
         .filter((x): x is NavItem => Boolean(x)),
-    [pinnedHrefs]
+    [pinnedHrefs, hiddenHrefs]
   );
+
+  const startLongPress = (e: React.TouchEvent, item: NavItem) => {
+    if (!onContextMenuItem) return;
+    const t = e.touches[0];
+    if (!t) return;
+    const x = t.clientX;
+    const y = t.clientY;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      onContextMenuItem(
+        {
+          preventDefault: () => {},
+          clientX: x,
+          clientY: y,
+        } as unknown as React.MouseEvent,
+        item
+      );
+    }, 500);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
 
   const renderLink = (it: NavItem) => {
     const active = path === it.href || (it.href === "/dashboard" && path === "/");
-    const badgeCount = it.countKey ? counts[it.countKey] : 0;
+    const totalCount = it.countKey ? counts[it.countKey] : 0;
+    const newCount = newCounts?.[it.href] ?? 0;
+    const hasActivity = Boolean(activityHrefs?.includes(it.href)) && !active;
     const isPinned = pinnedHrefs.includes(it.href);
 
     if (collapsed) {
+      const tipCount = newCount > 0 ? newCount : totalCount;
       return (
-        <Tooltip key={it.href} delayDuration={350}>
+        <Tooltip key={it.href} delayDuration={400}>
           <TooltipTrigger asChild>
             <Link
               href={it.href}
               data-nav-link="true"
               data-active={active ? "true" : "false"}
               data-collapsed="true"
-              aria-label={badgeCount > 0 ? `${it.label} (${badgeCount})` : it.label}
+              aria-label={tipCount > 0 ? `${it.label} (${tipCount})` : it.label}
               onClick={onNavigate}
               onContextMenu={(e) => onContextMenuItem?.(e, it)}
+              onTouchStart={(e) => startLongPress(e, it)}
+              onTouchEnd={cancelLongPress}
+              onTouchMove={cancelLongPress}
               className="app-nav-item app-focus"
             >
               <it.icon strokeWidth={1.7} className="h-[17px] w-[17px] shrink-0" />
-              {badgeCount > 0 && !active && (
-                <span className="app-nav-dot" aria-hidden="true" />
+              {(hasActivity || newCount > 0 || (totalCount > 0 && !active)) && (
+                <span
+                  className="app-nav-dot"
+                  data-kind={newCount > 0 ? "forest" : "heather"}
+                  aria-hidden="true"
+                />
               )}
             </Link>
           </TooltipTrigger>
@@ -306,8 +484,8 @@ function NavLinks({
             className="app-rail-tooltip flex items-center gap-2"
           >
             <span>{it.label}</span>
-            {badgeCount > 0 && <span className="app-tnum opacity-70">{badgeCount}</span>}
-            {!badgeCount && it.kbd && <span className="app-mono opacity-70">{it.kbd}</span>}
+            {tipCount > 0 && <span className="app-tnum opacity-70">{tipCount}</span>}
+            {!tipCount && it.kbd && <span className="app-mono opacity-70">{it.kbd}</span>}
           </TooltipContent>
         </Tooltip>
       );
@@ -322,6 +500,9 @@ function NavLinks({
         data-collapsed="false"
         onClick={onNavigate}
         onContextMenu={(e) => onContextMenuItem?.(e, it)}
+        onTouchStart={(e) => startLongPress(e, it)}
+        onTouchEnd={cancelLongPress}
+        onTouchMove={cancelLongPress}
         className="app-nav-item app-focus"
       >
         <span className="app-nav-icon-slot">
@@ -335,11 +516,148 @@ function NavLinks({
             className="h-3 w-3 shrink-0 text-[var(--app-ink-3)] opacity-70"
           />
         )}
-        {badgeCount > 0 && <span className="app-nav-count">{badgeCount}</span>}
-        {!badgeCount && it.kbd && <span className="app-nav-kbd">{it.kbd}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {hasActivity && <span className="app-nav-activity-dot" aria-hidden="true" />}
+          {countsLoading && it.countKey ? (
+            <span className="app-nav-count-shimmer" aria-hidden="true" />
+          ) : newCount > 0 ? (
+            <span className="app-nav-pill app-tnum">{newCount}</span>
+          ) : totalCount > 0 ? (
+            <span className="app-nav-count">{totalCount}</span>
+          ) : it.kbd ? (
+            <span className="app-nav-kbd">{it.kbd}</span>
+          ) : null}
+        </span>
       </Link>
     );
   };
+
+  // Telegram/Finder Edit Sidebar mode (reorder + hide, Home locked Always shown)
+  if (editMode && !collapsed) {
+    return (
+      <nav
+        ref={navRef}
+        aria-label="Edit sidebar"
+        className="app-nav-scroll scrollbar-thin flex flex-col"
+      >
+        <div className="mb-1.5 px-2 text-[11px] font-medium text-[var(--app-ink-3)]">
+          Drag to reorder &middot; eye to hide
+        </div>
+        <div className="space-y-0.5">
+          {orderedItems.map((it) => {
+            const isHome = it.href === "/dashboard";
+            const isHidden = !isHome && hiddenHrefs.includes(it.href);
+            const isDragging = dragHref === it.href;
+            const isDropTarget = dropHref === it.href && dragHref !== it.href;
+
+            return (
+              <React.Fragment key={it.href}>
+                {isDropTarget && <div className="app-edit-slot" aria-hidden="true" />}
+                <div
+                  draggable={!isHome}
+                  onDragStart={(e) => {
+                    if (isHome) {
+                      e.preventDefault();
+                      return;
+                    }
+                    setDragHref(it.href);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    if (isHome) return;
+                    e.preventDefault();
+                    setDropHref(it.href);
+                  }}
+                  onDragLeave={() => {
+                    if (dropHref === it.href) setDropHref(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragHref && !isHome && dragHref !== it.href) {
+                      onReorderNav?.(dragHref, it.href);
+                    }
+                    setDragHref(null);
+                    setDropHref(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragHref(null);
+                    setDropHref(null);
+                  }}
+                  data-dragging={isDragging ? "true" : "false"}
+                  data-hidden={isHidden ? "true" : "false"}
+                  className="app-edit-row"
+                >
+                  <span
+                    className={cn(
+                      "grid h-6 w-5 shrink-0 place-items-center text-[var(--app-ink-3)]",
+                      isHome ? "opacity-30" : "cursor-grab"
+                    )}
+                    aria-hidden="true"
+                  >
+                    <GripVertical strokeWidth={1.7} className="h-3.5 w-3.5" />
+                  </span>
+                  <it.icon strokeWidth={1.7} className="h-4 w-4 shrink-0 text-[var(--app-ink-2)]" />
+                  <span className="truncate text-[13px] font-medium text-[var(--app-ink)]">
+                    {it.label}
+                  </span>
+                  {isHome ? (
+                    <span className="ml-auto text-[10.5px] text-[var(--app-ink-3)]">
+                      Always shown
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onToggleHideNav?.(it.href)}
+                      aria-label={isHidden ? `Show ${it.label}` : `Hide ${it.label}`}
+                      className="app-focus ml-auto inline-flex h-7 items-center gap-1 rounded-[7px] px-1.5 text-[11px] text-[var(--app-ink-3)] hover:bg-[var(--app-fill-2)] hover:text-[var(--app-ink)] cursor-pointer"
+                    >
+                      {isHidden && <span>Hidden</span>}
+                      {isHidden ? (
+                        <EyeOff strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex items-center gap-2 px-1 pt-2 border-t border-[var(--app-hair)]">
+          <Button
+            type="button"
+            variant="app-secondary"
+            size="sm"
+            onClick={onResetSidebar}
+            className="h-8 flex-1 justify-center gap-1.5 text-[12px]"
+          >
+            <RotateCcw strokeWidth={1.7} className="h-3.5 w-3.5" />
+            <span>Reset</span>
+          </Button>
+          <Button
+            type="button"
+            variant="app-primary"
+            size="sm"
+            onClick={onDoneEditSidebar}
+            className="h-8 flex-1 justify-center text-[12px]"
+          >
+            Done
+          </Button>
+        </div>
+      </nav>
+    );
+  }
+
+  const visibleGroups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((it) => it.href === "/dashboard" || !hiddenHrefs.includes(it.href)),
+  })).filter((g) => g.items.length > 0);
+
+  const visibleOrdered = orderedItems.filter(
+    (it) => it.href === "/dashboard" || !hiddenHrefs.includes(it.href)
+  );
 
   return (
     <nav
@@ -351,48 +669,74 @@ function NavLinks({
         collapsed && "flex flex-col items-center gap-1"
       )}
     >
-      {pinnedItems.length > 0 && !collapsed && (
-        <div className="mb-2">
-          <div className="app-nav-group-label">Pinned</div>
-          <div className="space-y-0.5">{pinnedItems.map((it) => renderLink(it))}</div>
-        </div>
-      )}
+      <div
+        ref={innerRef}
+        data-has-sliding-pill={activePill ? "true" : "false"}
+        className={cn("relative", collapsed && "flex w-full flex-col items-center gap-1")}
+      >
+        {activePill && (
+          <div
+            className="app-nav-active-pill"
+            aria-hidden="true"
+            style={{
+              transform: `translate3d(${activePill.left}px, ${activePill.top}px, 0)`,
+              width: `${activePill.width}px`,
+              height: `${activePill.height}px`,
+            }}
+          />
+        )}
 
-      {collapsed ? (
-        <div className="flex w-full flex-col items-center gap-1">
-          {NAV_GROUPS.map((g, gIdx) => (
-            <React.Fragment key={g.group}>
-              {gIdx > 0 && (
-                <div
-                  className="my-1 h-px w-5 shrink-0 bg-[var(--app-hair)]"
-                  aria-hidden="true"
-                />
-              )}
-              {g.items.map((it) => renderLink(it))}
-            </React.Fragment>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {NAV_GROUPS.map((g, gIdx) => (
-            <div key={g.group}>
-              <div className={cn("app-nav-group-label", gIdx === 0 && "pt-0")}>
-                {g.group}
+        {pinnedItems.length > 0 && !collapsed && (
+          <div className="mb-2">
+            <div className="app-nav-group-label">Pinned</div>
+            <div className="space-y-0.5">{pinnedItems.map((it) => renderLink(it))}</div>
+          </div>
+        )}
+
+        {collapsed ? (
+          <div className="flex w-full flex-col items-center gap-1">
+            {hasCustomOrder ? (
+              visibleOrdered.map((it) => renderLink(it))
+            ) : (
+              visibleGroups.map((g, gIdx) => (
+                <React.Fragment key={g.group}>
+                  {gIdx > 0 && (
+                    <div
+                      className="my-1 h-px w-5 shrink-0 bg-[var(--app-hair)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {g.items.map((it) => renderLink(it))}
+                </React.Fragment>
+              ))
+            )}
+          </div>
+        ) : hasCustomOrder ? (
+          <div className="space-y-0.5">{visibleOrdered.map((it) => renderLink(it))}</div>
+        ) : (
+          <div className="space-y-2">
+            {visibleGroups.map((g, gIdx) => (
+              <div key={g.group}>
+                <div className={cn("app-nav-group-label", gIdx === 0 && "pt-0")}>
+                  {g.group}
+                </div>
+                <div className="space-y-0.5">{g.items.map((it) => renderLink(it))}</div>
               </div>
-              <div className="space-y-0.5">{g.items.map((it) => renderLink(it))}</div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </nav>
   );
 }
 
 function SidebarFooter({
   collapsed,
+  monthlyChecksUsed = 0,
   onNavigate,
 }: {
   collapsed?: boolean;
+  monthlyChecksUsed?: number;
   onNavigate?: () => void;
 }) {
   const path = usePathname();
@@ -400,6 +744,9 @@ function SidebarFooter({
   const { user, authenticated, signOut } = useStore();
   const initials = useMemo(() => getInitials(user.name), [user.name]);
   const planLabel = useMemo(() => formatPlanLabel(user.plan), [user.plan]);
+  const isFreePlan = (user.plan || "free").trim().toLowerCase() === "free";
+  const nearCheckLimit = isFreePlan && monthlyChecksUsed >= FREE_MONTHLY_CHECK_LIMIT - 1;
+  const resetDateLabel = useMemo(() => getNextMonthResetLabel(), []);
   const helpActive = path === "/help";
 
   const accountMenuContent = (
@@ -407,7 +754,7 @@ function SidebarFooter({
       align={collapsed ? "end" : "start"}
       side={collapsed ? "right" : "top"}
       sideOffset={collapsed ? 10 : 6}
-      className="app-glass-strong w-56 rounded-[14px] border-0 p-1.5"
+      className="app-glass-strong w-60 rounded-[16px] border-0 p-1.5"
     >
       <DropdownMenuLabel className="px-2.5 py-2">
         <div className="truncate text-[13px] font-semibold text-[var(--app-ink)]">
@@ -419,33 +766,55 @@ function SidebarFooter({
       </DropdownMenuLabel>
       <DropdownMenuSeparator className="bg-[var(--app-hair)]" />
       <DropdownMenuItem
-        className="rounded-[8px] px-2.5 py-1.5 text-[13px]"
+        className="cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13px]"
         onClick={() => {
           onNavigate?.();
           router.push("/settings");
         }}
       >
-        Profile &amp; Settings
+        <User strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-ink-2)]" />
+        <span>Profile</span>
       </DropdownMenuItem>
       <DropdownMenuItem
-        className="rounded-[8px] px-2.5 py-1.5 text-[13px]"
+        className="cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13px]"
+        onClick={() => {
+          onNavigate?.();
+          router.push("/settings");
+        }}
+      >
+        <Settings strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-ink-2)]" />
+        <span>Settings</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        className="cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13px]"
         onClick={() => {
           onNavigate?.();
           router.push("/pricing");
         }}
       >
-        <span>Plans</span>
+        <CreditCard strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-ink-2)]" />
+        <span>Plan and billing</span>
         <span className="ml-auto rounded-[6px] bg-[var(--app-sage-100)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--app-forest)]">
           {user.plan || "Free"}
         </span>
       </DropdownMenuItem>
       <DropdownMenuSeparator className="bg-[var(--app-hair)]" />
       <DropdownMenuItem
-        className="rounded-[8px] px-2.5 py-1.5 text-[13px] text-[var(--app-stop-ink)] focus:text-[var(--app-stop-ink)]"
+        className="cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13px]"
+        onClick={() => {
+          onNavigate?.();
+          router.push("/help");
+        }}
+      >
+        <CircleHelp strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-ink-2)]" />
+        <span>Help and feedback</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        className="cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13px] text-[var(--app-stop-ink)] focus:text-[var(--app-stop-ink)]"
         onClick={() => (authenticated ? signOut() : router.push("/login"))}
       >
         <LogOut strokeWidth={1.7} className="mr-2 h-4 w-4" />
-        Log out
+        <span>Sign out</span>
       </DropdownMenuItem>
     </DropdownMenuContent>
   );
@@ -453,7 +822,7 @@ function SidebarFooter({
   if (collapsed) {
     return (
       <div className="mt-auto flex shrink-0 flex-col items-center gap-1.5 pt-2">
-        <Tooltip delayDuration={350}>
+        <Tooltip delayDuration={400}>
           <TooltipTrigger asChild>
             <Link
               href="/help"
@@ -505,21 +874,48 @@ function SidebarFooter({
         <span className="truncate">Help</span>
       </Link>
 
-      {/* Go Pro card */}
-      <div className="app-pro-card">
-        <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--app-ink)]">
-          <Crown strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-design)]" />
-          <span>Go Pro</span>
+      {/* Plan card: default Go Pro OR near-limit with denominator + progress bar + reset date (Gallery 1) */}
+      {nearCheckLimit ? (
+        <div className="app-pro-card">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--app-ink)]">
+            <Crown strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-design)]" />
+            <span>Free plan</span>
+          </div>
+          <p className="app-tnum mt-1 text-[12px] leading-snug text-[var(--app-ink-2)]">
+            {Math.min(monthlyChecksUsed, FREE_MONTHLY_CHECK_LIMIT)} of {FREE_MONTHLY_CHECK_LIMIT} checks used this month
+          </p>
+          <div className="app-plan-bar" aria-hidden="true">
+            <i
+              style={{
+                width: `${Math.min(100, Math.round((monthlyChecksUsed / FREE_MONTHLY_CHECK_LIMIT) * 100))}%`,
+              }}
+            />
+          </div>
+          <p className="mt-1 mb-2.5 text-[11px] text-[var(--app-ink-3)]">
+            Resets {resetDateLabel}
+          </p>
+          <Button asChild variant="app-secondary" size="sm" className="h-[30px] w-full justify-center text-[12px]">
+            <Link href="/pricing" onClick={onNavigate}>
+              See plans &middot; unlimited checks
+            </Link>
+          </Button>
         </div>
-        <p className="mt-1 mb-2.5 text-[12px] leading-snug text-[var(--app-ink-2)]">
-          8 more templates and unlimited checks
-        </p>
-        <Button asChild variant="app-secondary" size="sm" className="h-[30px] w-full justify-center">
-          <Link href="/pricing" onClick={onNavigate}>
-            See plans
-          </Link>
-        </Button>
-      </div>
+      ) : (
+        <div className="app-pro-card">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--app-ink)]">
+            <Crown strokeWidth={1.7} className="h-[15px] w-[15px] text-[var(--app-design)]" />
+            <span>Go Pro</span>
+          </div>
+          <p className="mt-1 mb-2.5 text-[12px] leading-snug text-[var(--app-ink-2)]">
+            8 more templates and unlimited checks
+          </p>
+          <Button asChild variant="app-secondary" size="sm" className="h-[30px] w-full justify-center">
+            <Link href="/pricing" onClick={onNavigate}>
+              See plans
+            </Link>
+          </Button>
+        </div>
+      )}
 
       {/* User row */}
       <div className="flex items-center gap-2.5 px-1.5 pt-1">
@@ -571,12 +967,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [scrolled, setScrolled] = useState(false);
-  const [liveJob, setLiveJob] = useState<LiveJobState | null>(null);
+  const [liveJobs, setLiveJobs] = useState<LiveJobState[]>([]);
   const [liveSheetOpen, setLiveSheetOpen] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; item: NavItem } | null>(null);
+  const [editSidebar, setEditSidebar] = useState(false);
+  const [navOrder, setNavOrder] = useState<string[]>([]);
+  const [hiddenHrefs, setHiddenHrefs] = useState<string[]>([]);
+  const [newNavCounts, setNewNavCounts] = useState<Partial<Record<string, number>>>({});
+  const [activityHrefs, setActivityHrefs] = useState<string[]>([]);
+  const [mounted, setMounted] = useState(false);
+  const [creatingDoc, setCreatingDoc] = useState(false);
+  const [monthlyChecksUsed, setMonthlyChecksUsed] = useState(0);
+  const userKey = user.email || "guest";
 
-  // Restore sidebar collapsed + pinned state per device
+  // Restore sidebar collapsed + pinned + custom order/hidden per account
   useEffect(() => {
+    setMounted(true);
     try {
       if (window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "true") {
         setCollapsed(true);
@@ -588,10 +995,88 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           setPinnedHrefs(parsed.filter((x): x is string => typeof x === "string"));
         }
       }
+      const rawOrder = window.localStorage.getItem(`${SIDEBAR_ORDER_KEY}.${userKey}`);
+      if (rawOrder) {
+        const parsed = JSON.parse(rawOrder);
+        if (Array.isArray(parsed)) {
+          setNavOrder(parsed.filter((x): x is string => typeof x === "string"));
+        }
+      }
+      const rawHidden = window.localStorage.getItem(`${SIDEBAR_HIDDEN_KEY}.${userKey}`);
+      if (rawHidden) {
+        const parsed = JSON.parse(rawHidden);
+        if (Array.isArray(parsed)) {
+          setHiddenHrefs(
+            parsed.filter((x): x is string => typeof x === "string" && x !== "/dashboard")
+          );
+        }
+      }
+      const rawChecks = window.localStorage.getItem(MONTHLY_CHECKS_KEY);
+      if (rawChecks) {
+        const n = Number(rawChecks);
+        if (Number.isFinite(n) && n >= 0) setMonthlyChecksUsed(Math.floor(n));
+      }
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [userKey]);
+
+  // Clear unread forest pill / heather activity dot when user opens that page (Telegram rule)
+  useEffect(() => {
+    setNewNavCounts((prev) => {
+      if (!prev[path]) return prev;
+      const next = { ...prev };
+      delete next[path];
+      return next;
+    });
+    setActivityHrefs((prev) => (prev.includes(path) ? prev.filter((h) => h !== path) : prev));
+  }, [path]);
+
+  const reorderNav = useCallback(
+    (fromHref: string, toHref: string) => {
+      const base =
+        navOrder.length > 0 ? [...navOrder] : NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
+      const fromIdx = base.indexOf(fromHref);
+      const toIdx = base.indexOf(toHref);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+      const [moved] = base.splice(fromIdx, 1);
+      base.splice(toIdx, 0, moved);
+      setNavOrder(base);
+      try {
+        window.localStorage.setItem(`${SIDEBAR_ORDER_KEY}.${userKey}`, JSON.stringify(base));
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [navOrder, userKey]
+  );
+
+  const toggleHideNav = useCallback(
+    (href: string) => {
+      if (href === "/dashboard") return;
+      setHiddenHrefs((prev) => {
+        const next = prev.includes(href) ? prev.filter((h) => h !== href) : [...prev, href];
+        try {
+          window.localStorage.setItem(`${SIDEBAR_HIDDEN_KEY}.${userKey}`, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+    },
+    [userKey]
+  );
+
+  const resetSidebarCustomization = useCallback(() => {
+    setNavOrder([]);
+    setHiddenHrefs([]);
+    try {
+      window.localStorage.removeItem(`${SIDEBAR_ORDER_KEY}.${userKey}`);
+      window.localStorage.removeItem(`${SIDEBAR_HIDDEN_KEY}.${userKey}`);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userKey]);
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
@@ -668,36 +1153,99 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [path, router, toggleCollapsed]);
 
-  // Background live pill & notification count listeners
+  // Background live pill (single or multi-task), creating state, nav activity, & notification listeners
   useEffect(() => {
-    let hideTimer: ReturnType<typeof setTimeout> | null = null;
-    const onLiveJob = (e: Event) => {
-      const detail = (e as CustomEvent<LiveJobState | null>).detail;
-      if (hideTimer) clearTimeout(hideTimer);
-      setLiveJob(detail);
-      if (detail?.status === "done") {
-        hideTimer = setTimeout(() => {
-          setLiveJob(null);
-          setLiveSheetOpen(false);
-        }, 4000);
+    const doneTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    const scheduleDoneCleanup = (job: LiveJobState) => {
+      const prev = doneTimers.get(job.id);
+      if (prev) clearTimeout(prev);
+      if (job.status === "done") {
+        doneTimers.set(
+          job.id,
+          setTimeout(() => {
+            setLiveJobs((list) => list.filter((j) => j.id !== job.id));
+            doneTimers.delete(job.id);
+          }, 4000)
+        );
       }
     };
+
+    const announceIfTerminal = (job: LiveJobState) => {
+      if (job.status === "done" || job.status === "need" || job.status === "error") {
+        setLiveAnnouncement(
+          `${job.title}${job.progressLabel ? `, ${job.progressLabel}` : ""}`
+        );
+      }
+    };
+
+    const onLiveJob = (e: Event) => {
+      const detail = (e as CustomEvent<LiveJobState | LiveJobState[] | null>).detail;
+      if (detail === null) {
+        doneTimers.forEach((t) => clearTimeout(t));
+        doneTimers.clear();
+        setLiveJobs([]);
+        setLiveSheetOpen(false);
+        return;
+      }
+      if (Array.isArray(detail)) {
+        setLiveJobs(detail);
+        detail.forEach((j) => {
+          scheduleDoneCleanup(j);
+          announceIfTerminal(j);
+        });
+        return;
+      }
+      setLiveJobs((prev) => {
+        const rest = prev.filter((j) => j.id !== detail.id);
+        return [detail, ...rest];
+      });
+      scheduleDoneCleanup(detail);
+      announceIfTerminal(detail);
+    };
+
     const onNotifCount = (e: Event) => {
       const count = Number((e as CustomEvent<number>).detail);
       if (Number.isFinite(count) && count >= 0) {
         setUnreadCount(Math.floor(count));
       }
     };
+
+    const onCreatingDoc = (e: Event) => {
+      setCreatingDoc(Boolean((e as CustomEvent<boolean>).detail));
+    };
+
+    const onNavActivity = (e: Event) => {
+      const detail = (e as CustomEvent<{ href: string; newCount?: number; dot?: boolean }>).detail;
+      if (!detail?.href) return;
+      if (typeof detail.newCount === "number") {
+        setNewNavCounts((prev) => ({ ...prev, [detail.href]: Math.max(0, Math.floor(detail.newCount!)) }));
+      }
+      if (detail.dot) {
+        setActivityHrefs((prev) => (prev.includes(detail.href) ? prev : [...prev, detail.href]));
+      }
+    };
+
     window.addEventListener("farnavi:live-job", onLiveJob);
     window.addEventListener("farnavi:notifications-unread", onNotifCount);
+    window.addEventListener("farnavi:creating-doc", onCreatingDoc);
+    window.addEventListener("farnavi:nav-activity", onNavActivity);
     return () => {
       window.removeEventListener("farnavi:live-job", onLiveJob);
       window.removeEventListener("farnavi:notifications-unread", onNotifCount);
-      if (hideTimer) clearTimeout(hideTimer);
+      window.removeEventListener("farnavi:creating-doc", onCreatingDoc);
+      window.removeEventListener("farnavi:nav-activity", onNavActivity);
+      doneTimers.forEach((t) => clearTimeout(t));
     };
   }, []);
 
   const title = TITLES[path] ?? (isEditorRoute ? "Resume Studio" : "Farnavi");
+  const breadcrumb = useMemo(
+    () => getTwoLevelBreadcrumb(path, docs, title),
+    [path, docs, title]
+  );
+  const liveJob = liveJobs[0] ?? null;
+  const extraLiveCount = Math.max(0, liveJobs.length - 1);
   const activeDocsCount = useMemo(
     () => docs.filter((d) => !(d as { deletedAt?: string | null }).deletedAt).length,
     [docs]
@@ -733,14 +1281,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NavLinks
             collapsed={collapsed}
             counts={counts}
+            newCounts={newNavCounts}
+            countsLoading={!mounted}
+            activityHrefs={activityHrefs}
             pinnedHrefs={pinnedHrefs}
+            navOrder={navOrder}
+            hiddenHrefs={hiddenHrefs}
+            editMode={editSidebar}
+            onReorderNav={reorderNav}
+            onToggleHideNav={toggleHideNav}
+            onResetSidebar={resetSidebarCustomization}
+            onDoneEditSidebar={() => setEditSidebar(false)}
             onContextMenuItem={(e, item) => {
               e.preventDefault();
               setCtxMenu({ x: e.clientX, y: e.clientY, item });
             }}
           />
 
-          <SidebarFooter collapsed={collapsed} />
+          <SidebarFooter collapsed={collapsed} monthlyChecksUsed={monthlyChecksUsed} />
         </aside>
 
         {/* MAIN COLUMN (12px outer padding, 14px vertical rhythm; capped 1480px & centered > 1600px) */}
@@ -770,19 +1328,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <SidebarBrand showCollapseBtn={false} />
                 <NavLinks
                   counts={counts}
+                  newCounts={newNavCounts}
+                  countsLoading={!mounted}
+                  activityHrefs={activityHrefs}
                   pinnedHrefs={pinnedHrefs}
+                  navOrder={navOrder}
+                  hiddenHrefs={hiddenHrefs}
                   onNavigate={() => setMobileNav(false)}
                 />
-                <SidebarFooter onNavigate={() => setMobileNav(false)} />
+                <SidebarFooter
+                  monthlyChecksUsed={monthlyChecksUsed}
+                  onNavigate={() => setMobileNav(false)}
+                />
               </SheetContent>
             </Sheet>
 
-            {/* Left: Breadcrumb */}
-            <div className="truncate text-[13px] font-medium text-[var(--app-ink)]">
-              {title}
-            </div>
+            {/* Left: Breadcrumb (max 2 levels: parent in ink-3, current in ink) */}
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+              {breadcrumb.parent ? (
+                <>
+                  <Link
+                    href={breadcrumb.parent.href}
+                    className="app-focus shrink-0 rounded-[6px] text-[var(--app-ink-3)] transition-colors hover:text-[var(--app-ink)]"
+                  >
+                    {breadcrumb.parent.label}
+                  </Link>
+                  <ChevronRight
+                    strokeWidth={1.7}
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--app-ink-3)]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium text-[var(--app-ink)]">
+                    {breadcrumb.current}
+                  </span>
+                </>
+              ) : (
+                <span className="truncate font-medium text-[var(--app-ink)]">
+                  {breadcrumb.current}
+                </span>
+              )}
+            </nav>
 
-            {/* Center: Light Glass Live Pill (only visible while a background job runs) */}
+            {/* Screen-reader polite announcement (Done, Needs you, Stopped only) */}
+            <span className="sr-only" aria-live="polite" aria-atomic="true">
+              {liveAnnouncement}
+            </span>
+
+            {/* Center: Light Glass Live Pill (hidden when nothing is running; +N for concurrent tasks) */}
             {liveJob && (
               <div className="relative mx-auto hidden lg:block">
                 <button
@@ -823,70 +1415,163 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {liveJob.progressLabel}
                     </span>
                   )}
-                  <span className="app-live-view-chip">
-                    {liveJob.actionLabel || "View"}
+                  {extraLiveCount > 0 && (
+                    <span className="app-live-extra app-tnum">+{extraLiveCount}</span>
+                  )}
+                  <span
+                    className={
+                      liveJob.status === "need"
+                        ? "app-live-view-chip app-live-view-forest"
+                        : "app-live-view-chip"
+                    }
+                  >
+                    {liveJob.actionLabel ||
+                      (liveJob.status === "done"
+                        ? "Open"
+                        : liveJob.status === "need"
+                          ? "Answer"
+                          : liveJob.status === "error"
+                            ? "Retry"
+                            : "View")}
                   </span>
                 </button>
 
                 {liveSheetOpen && (
-                  <div className="app-glass-strong absolute left-1/2 top-[42px] z-50 w-[380px] -translate-x-1/2 rounded-[22px] p-4 text-[12.5px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--app-ink)]">
-                        {liveJob.title}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setLiveSheetOpen(false)}
-                        aria-label="Close live status"
-                        className="app-focus grid h-6 w-6 cursor-pointer place-items-center rounded-full text-[var(--app-ink-3)] hover:bg-[var(--app-fill-2)]"
-                      >
-                        <X strokeWidth={1.7} className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    {typeof liveJob.percent === "number" && (
-                      <div className="my-2.5 h-1 overflow-hidden rounded-full bg-[var(--app-fill-3)]">
-                        <div
-                          className="h-full rounded-full bg-[var(--app-forest)] transition-all"
-                          style={{ width: `${Math.min(100, Math.max(0, liveJob.percent))}%` }}
-                        />
+                  <div className="app-glass-strong absolute left-1/2 top-[42px] z-50 w-[390px] -translate-x-1/2 rounded-[22px] p-4 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--app-hair)]">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {liveJob.status === "running" && (
+                          <span
+                            className="app-live-ring"
+                            style={
+                              {
+                                "--live-pct": `${Math.min(100, Math.max(0, liveJob.percent ?? 60))}%`,
+                              } as React.CSSProperties
+                            }
+                          />
+                        )}
+                        <span className="truncate font-semibold text-[var(--app-ink)]">
+                          {liveJob.title}
+                        </span>
                       </div>
-                    )}
+                      <div className="flex items-center gap-2">
+                        {liveJob.progressLabel && (
+                          <span className="app-tnum text-[12px] text-[var(--app-ink-3)]">
+                            {liveJob.progressLabel}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setLiveSheetOpen(false)}
+                          aria-label="Close live status"
+                          className="app-focus grid h-6 w-6 cursor-pointer place-items-center rounded-full text-[var(--app-ink-3)] hover:bg-[var(--app-fill-2)]"
+                        >
+                          <X strokeWidth={1.7} className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
                     {liveJob.steps && liveJob.steps.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
+                      <div className="space-y-2 py-3">
                         {liveJob.steps.map((st, idx) => (
                           <div
                             key={idx}
-                            className="flex items-center gap-2 text-[var(--app-ink-2)]"
+                            className="flex items-center gap-2.5 text-[var(--app-ink-2)]"
                           >
                             <span
                               className={cn(
                                 "grid h-4 w-4 shrink-0 place-items-center rounded-full",
                                 st.done
-                                  ? "bg-[var(--app-ok-bg)] text-[var(--app-ok-ink)]"
-                                  : "bg-[var(--app-fill-2)] text-[var(--app-ink-3)]"
+                                  ? "bg-[var(--app-ok-ink)] text-[var(--app-paper)]"
+                                  : st.active
+                                    ? "border-2 border-[var(--app-forest)] bg-transparent"
+                                    : "border border-[var(--app-hair-2)] bg-transparent"
                               )}
                             >
-                              {st.done && <Check strokeWidth={2.2} className="h-2.5 w-2.5" />}
+                              {st.done && <Check strokeWidth={2.4} className="h-2.5 w-2.5" />}
                             </span>
                             <span className="truncate">{st.label}</span>
+                            {st.countLabel && (
+                              <span className="app-tnum ml-auto text-[11.5px] text-[var(--app-ink-3)]">
+                                {st.countLabel}
+                              </span>
+                            )}
                           </div>
                         ))}
                       </div>
                     )}
-                    {liveJob.actionHref && (
-                      <div className="mt-3 flex justify-end">
+
+                    {/* Extra concurrent tasks list (Gallery 2: +1 expanded view lists both) */}
+                    {liveJobs.length > 1 && (
+                      <div className="mt-2 space-y-1.5 border-t border-[var(--app-hair)] pt-2.5">
+                        <div className="text-[11px] font-medium text-[var(--app-ink-3)]">
+                          Also running
+                        </div>
+                        {liveJobs.slice(1).map((other) => (
+                          <div
+                            key={other.id}
+                            className="flex items-center justify-between gap-2 rounded-[10px] bg-[var(--app-fill-1)] px-2.5 py-1.5"
+                          >
+                            <span className="truncate font-medium text-[var(--app-ink)]">
+                              {other.title}
+                            </span>
+                            {other.progressLabel && (
+                              <span className="app-tnum shrink-0 text-[11.5px] text-[var(--app-ink-3)]">
+                                {other.progressLabel}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[var(--app-hair)]">
+                      {liveJob.status === "error" ? (
                         <Button
+                          type="button"
                           variant="app-secondary"
                           size="sm"
                           onClick={() => {
+                            if (liveJob.retryEvent) {
+                              window.dispatchEvent(new CustomEvent(liveJob.retryEvent));
+                            }
                             setLiveSheetOpen(false);
-                            router.push(liveJob.actionHref!);
                           }}
                         >
-                          {liveJob.actionLabel || "Open"}
+                          Retry
                         </Button>
-                      </div>
-                    )}
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="app-secondary"
+                          size="sm"
+                          onClick={() => {
+                            window.dispatchEvent(
+                              new CustomEvent("farnavi:live-job-stop", { detail: liveJob.id })
+                            );
+                            setLiveJobs((list) => list.filter((j) => j.id !== liveJob.id));
+                            setLiveSheetOpen(false);
+                          }}
+                        >
+                          Stop
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="app-primary"
+                        size="sm"
+                        onClick={() => {
+                          setLiveSheetOpen(false);
+                          if (liveJob.actionHref) router.push(liveJob.actionHref);
+                        }}
+                      >
+                        {liveJob.status === "need"
+                          ? "Answer"
+                          : liveJob.actionLabel && liveJob.actionLabel !== "View"
+                            ? liveJob.actionLabel
+                            : "Open resume"}
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -973,7 +1658,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {!((path ?? "") === "/documents" || (path ?? "").startsWith("/documents/")) &&
                 (atDocLimit ? (
-                  <Tooltip delayDuration={350}>
+                  <Tooltip delayDuration={400}>
                     <TooltipTrigger asChild>
                       <Button
                         type="button"
@@ -1002,15 +1687,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="app-split-btn inline-flex h-9 shrink-0 items-stretch">
                     <button
                       type="button"
+                      disabled={creatingDoc}
                       onClick={() => {
+                        if (creatingDoc) return;
                         setCreateInitialMode("hub");
                         setCreateOpen(true);
                       }}
-                      className="app-split-main app-focus inline-flex cursor-pointer items-center gap-1.5 pl-3.5 pr-3 text-[13px] font-medium"
+                      className="app-split-main app-focus inline-flex cursor-pointer items-center gap-1.5 pl-3.5 pr-3 text-[13px] font-medium disabled:cursor-default disabled:opacity-80"
                     >
-                      <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
-                      <span className="hidden sm:inline">New document</span>
-                      <span className="sm:hidden">New</span>
+                      {creatingDoc ? (
+                        <>
+                          <Loader2 strokeWidth={1.8} className="h-[15px] w-[15px] animate-spin" />
+                          <span className="hidden sm:inline">Creating...</span>
+                          <span className="sm:hidden">Creating</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                          <span className="hidden sm:inline">New document</span>
+                          <span className="sm:hidden">New</span>
+                        </>
+                      )}
                     </button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -1036,6 +1733,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <FileText strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-forest)]" />
                           <span>Resume</span>
+                          <span className="app-mono ml-auto text-[10.5px] text-[var(--app-ink-3)]">{"\u2318N"}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           className="cursor-pointer rounded-[9px] px-2.5 py-2 text-[13px]"
@@ -1068,7 +1766,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* SIDEBAR ITEM RIGHT-CLICK GLASS MENU */}
+        {/* SIDEBAR ITEM RIGHT-CLICK / LONG-PRESS GLASS MENU (Gallery 1) */}
         {ctxMenu && (
           <>
             <div
@@ -1084,6 +1782,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               style={{ left: ctxMenu.x, top: ctxMenu.y }}
               className="app-glass-strong app-ctx-menu fixed z-[60]"
             >
+              {ctxMenu.item.href === "/documents" && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="app-ctx-item cursor-pointer"
+                  onClick={() => {
+                    setCtxMenu(null);
+                    if (atDocLimit) {
+                      router.push("/pricing");
+                    } else {
+                      setCreateInitialMode("hub");
+                      setCreateOpen(true);
+                    }
+                  }}
+                >
+                  <Plus strokeWidth={1.7} className="h-4 w-4 text-[var(--app-forest)]" />
+                  <span>New document</span>
+                  <span className="app-mono ml-auto text-[10px] text-[var(--app-ink-3)]">{"\u2318N"}</span>
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -1116,6 +1834,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <span>Pin to top</span>
                   </>
                 )}
+              </button>
+              <div className="my-1 h-px bg-[var(--app-hair)]" role="separator" />
+              {ctxMenu.item.href !== "/dashboard" && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="app-ctx-item cursor-pointer"
+                  onClick={() => {
+                    toggleHideNav(ctxMenu.item.href);
+                    setCtxMenu(null);
+                  }}
+                >
+                  <EyeOff strokeWidth={1.7} className="h-4 w-4 text-[var(--app-ink-2)]" />
+                  <span>Hide from sidebar</span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="app-ctx-item cursor-pointer"
+                onClick={() => {
+                  setCtxMenu(null);
+                  setCollapsed(false);
+                  setEditSidebar(true);
+                }}
+              >
+                <GripVertical strokeWidth={1.7} className="h-4 w-4 text-[var(--app-ink-2)]" />
+                <span>Edit sidebar...</span>
               </button>
             </div>
           </>

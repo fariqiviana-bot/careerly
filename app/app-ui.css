@@ -319,7 +319,7 @@
 
 .app-v5 .app-nav-item:active {
   background: var(--app-fill-3);
-  transform: scale(0.985);
+  transform: scale(0.98);
 }
 
 .app-v5 .app-nav-item[data-active="true"] {
@@ -333,7 +333,7 @@
 }
 
 .app-v5 .app-nav-item[data-active="true"]:hover {
-  filter: brightness(1.02);
+  filter: brightness(1.04);
   color: var(--app-forest);
 }
 
@@ -2328,5 +2328,169 @@
   .app-v5 .app-undo-toast,
   .app-v5 .app-undo-ring {
     animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   GALLERY 1 & 2 PARITY: SLIDING ACTIVE TILE, TWO-KIND COUNTS, EDIT SIDEBAR,
+   PLAN LIMIT BAR, LIVE PILL EXTRAS (ZERO hex values)
+   ========================================================================== */
+.app-v5 .app-nav-active-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 10px;
+  background: var(--app-tile-sage);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--app-paper) 90%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--app-forest) 18%, transparent),
+    0 6px 14px -10px color-mix(in srgb, var(--app-forest) 35%, transparent);
+  pointer-events: none;
+  transition:
+    transform var(--app-t-slide) var(--app-spring),
+    width var(--app-t-slide) var(--app-spring),
+    height var(--app-t-slide) var(--app-spring);
+}
+
+.app-v5 [data-has-sliding-pill="true"] .app-nav-item {
+  z-index: 1;
+}
+
+.app-v5 [data-has-sliding-pill="true"] .app-nav-item[data-active="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-v5 [data-has-sliding-pill="true"] .app-nav-item[data-active="true"]:hover {
+  background: color-mix(in srgb, var(--app-paper) 14%, transparent);
+  filter: brightness(1.04);
+}
+
+.app-v5 [data-has-sliding-pill="true"] .app-nav-item[data-active="true"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--app-paper), 0 0 0 4px var(--app-forest);
+}
+
+/* Telegram-rule forest pill for new / needs-you counts */
+.app-v5 .app-nav-pill {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--app-r-pill);
+  display: inline-grid;
+  place-items: center;
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* 6px heather new-activity dot next to count */
+.app-v5 .app-nav-activity-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--app-r-pill);
+  background: var(--app-design);
+  flex-shrink: 0;
+}
+
+.app-v5 .app-nav-dot[data-kind="forest"] {
+  background: var(--app-forest);
+}
+
+/* 12px count shimmer while loading (never fake 0) */
+.app-v5 .app-nav-count-shimmer {
+  width: 16px;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--app-fill-2) 25%,
+    var(--app-fill-3) 50%,
+    var(--app-fill-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: appShimmer 1.3s ease-in-out infinite;
+}
+
+/* Edit sidebar mode rows & soft forest drop slot */
+.app-v5 .app-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: 10px;
+  transition:
+    transform var(--app-t-hover) ease,
+    box-shadow var(--app-t-hover) ease,
+    opacity var(--app-t-hover) ease,
+    background-color var(--app-t-hover) ease;
+}
+
+.app-v5 .app-edit-row:hover {
+  background: var(--app-fill-1);
+}
+
+.app-v5 .app-edit-row[data-dragging="true"] {
+  transform: scale(1.02);
+  background: var(--app-paper);
+  box-shadow: var(--app-glass-edge), var(--app-shadow-island);
+}
+
+.app-v5 .app-edit-row[data-hidden="true"] {
+  opacity: 0.35;
+}
+
+.app-v5 .app-edit-slot {
+  height: 32px;
+  margin: 2px 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--app-forest) 8%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--app-forest) 35%, transparent);
+}
+
+/* Plan card near-limit progress bar */
+.app-v5 .app-plan-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--app-fill-3);
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.app-v5 .app-plan-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--app-forest);
+}
+
+/* Live pill multi-task +N chip & forest Answer chip */
+.app-v5 .app-live-extra {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--app-r-pill);
+  display: inline-flex;
+  align-items: center;
+  background: var(--app-fill-2);
+  color: var(--app-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.app-v5 .app-live-view-forest {
+  background: var(--app-btn-primary);
+  color: var(--app-btn-primary-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-v5 .app-nav-active-pill,
+  .app-v5 .app-nav-count-shimmer,
+  .app-v5 .app-edit-row {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
   }
 }
