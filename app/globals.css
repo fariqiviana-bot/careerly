@@ -169,6 +169,27 @@
   --app-lift-scale: 1.04;
   --app-dim: rgba(16, 24, 19, .12);
   --app-dim-blur: 2.5px;
+
+  /* ---- Frame v10 tokens ---- */
+  --app-bg: #F1F3F0;
+  --app-bg-wash-1: rgba(188, 214, 195, .55);
+  --app-bg-wash-2: rgba(204, 222, 232, .45);
+  --app-island: #FFFFFF;
+  --app-active: #E2EBE4;
+  --app-active-strong: #D9E6DC;
+  --app-well: #F5F6F4;
+  --app-field: #F1F3F1;
+  --app-pro-bg: #E9EFEA;
+  --app-nav-hover: rgba(16, 24, 19, .035);
+  --app-btn-sec-flat: rgba(16, 24, 19, .055);
+  --app-glass: rgba(255, 255, 255, .72);
+  --app-glass-fallback: rgba(255, 255, 255, .94);
+  --app-float-shadow: 0 10px 26px -14px rgba(16, 24, 19, .35), 0 1px 2px rgba(16, 24, 19, .05);
+  --app-lift-shadow: 0 14px 30px -18px rgba(16, 24, 19, .35);
+  --app-scroll-band-1: rgba(232, 240, 235, .85);
+  --app-scroll-band-2: rgba(232, 240, 235, .35);
+  --app-scroll-band-3: rgba(241, 242, 240, 0);
+  --app-r-island: 24px;
 }
 
 @theme inline {
