@@ -137,6 +137,7 @@ export function RecentDocsSection({
     label: string;
     startedAt: number;
   } | null>(null);
+  const [undoSecondsLeft, setUndoSecondsLeft] = useState(8);
   const trashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingTrashRef = useRef<{ ids: string[]; label: string; startedAt: number } | null>(null);
   pendingTrashRef.current = pendingTrash;
@@ -199,6 +200,16 @@ export function RecentDocsSection({
           return;
         }
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && pendingTrashRef.current) {
+        e.preventDefault();
+        handleUndoTrash();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && selectedIds.length > 0) {
+        e.preventDefault();
+        setSelectedIds(recentDocs.map((d) => d.id));
+        return;
+      }
       if (e.key === "Escape") {
         setCtxState(null);
         setRenamingId(null);
@@ -255,12 +266,13 @@ export function RecentDocsSection({
       targetDocs.length === 1
         ? `Moved "${cleanTitle(targetDocs[0].title)}" to Trash`
         : `Moved ${targetDocs.length} documents to Trash`;
+    setUndoSecondsLeft(8);
     setPendingTrash({ ids, label, startedAt: Date.now() });
     trashTimerRef.current = setTimeout(() => {
       setPendingTrash(null);
       trashTimerRef.current = null;
       void commitPendingTrash(ids);
-    }, 5000);
+    }, 8000);
   };
 
   const handleUndoTrash = () => {
@@ -270,6 +282,15 @@ export function RecentDocsSection({
     }
     setPendingTrash(null);
   };
+
+  useEffect(() => {
+    if (!pendingTrash) return;
+    const iv = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - pendingTrash.startedAt) / 1000);
+      setUndoSecondsLeft(Math.max(1, 8 - elapsed));
+    }, 250);
+    return () => window.clearInterval(iv);
+  }, [pendingTrash]);
 
   const handleTrash = async (doc: Doc) => {
     queueTrash([doc]);
@@ -366,9 +387,10 @@ export function RecentDocsSection({
               data-lifted={isLifted ? "true" : "false"}
               data-selected={isSelected ? "true" : "false"}
               aria-label={`Open ${title}`}
-              onClick={() => {
+              onClick={(e) => {
                 if (isRenaming) return;
-                if (selectedIds.length > 0) {
+                if (e.metaKey || e.ctrlKey || selectedIds.length > 0) {
+                  e.preventDefault();
                   toggleSelect(doc.id);
                   return;
                 }
@@ -514,10 +536,10 @@ export function RecentDocsSection({
             className="app-doc-new app-focus cursor-pointer"
             data-limit="true"
           >
-            <span>
+            <span className="text-[13px] font-normal text-[var(--app-ink-2)]">
               New document &middot; {docLimit} of {docLimit} used
             </span>
-            <span className="text-[12px] font-medium text-[var(--app-forest)]">
+            <span className="text-[12px] font-medium text-[var(--app-ink)]">
               See plans
             </span>
           </button>
@@ -735,8 +757,11 @@ export function RecentDocsSection({
           <span
             key={pendingTrash.startedAt}
             className="app-undo-ring"
+            style={{ "--undo-pct": `${Math.round((undoSecondsLeft / 8) * 100)}%` } as React.CSSProperties}
             aria-hidden="true"
-          />
+          >
+            {undoSecondsLeft}
+          </span>
           <span className="text-[13px] font-medium text-[var(--app-ink)]">
             {pendingTrash.label}
           </span>

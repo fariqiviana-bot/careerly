@@ -1723,26 +1723,25 @@
   top: 10px;
   z-index: 3;
   height: 22px;
-  padding: 0 9px;
-  border-radius: var(--app-r-pill);
+  padding: 0 8px;
+  border-radius: 7px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   color: var(--app-ink);
-  background: color-mix(in srgb, var(--app-paper) 86%, transparent);
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  background: color-mix(in srgb, var(--app-paper) 84%, transparent);
+  backdrop-filter: blur(10px) saturate(1.4);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
   box-shadow:
     inset 0 1px 0 var(--app-paper),
-    0 0 0 1px var(--app-hair),
-    0 2px 6px -2px color-mix(in srgb, var(--app-ink) 20%, transparent);
+    0 0 0 1px var(--app-hair);
 }
 
 .app-v5 .app-doc-badge[data-tone="warn"] {
-  color: var(--app-ink);
+  color: var(--app-need-ink);
 }
 
 .app-v5 .app-doc-badge[data-tone="muted"] {
@@ -1754,11 +1753,11 @@
   height: 6px;
   border-radius: var(--app-r-pill);
   flex-shrink: 0;
-  background: var(--app-ok-ink);
+  background: var(--app-ok);
 }
 
 .app-v5 .app-doc-dot[data-tone="warn"] {
-  background: var(--app-need-dot);
+  background: var(--app-need);
 }
 
 .app-v5 .app-doc-tag {
@@ -1778,7 +1777,7 @@
 }
 
 .app-v5 .app-doc-tag[data-kind="tailored"] {
-  background: color-mix(in srgb, var(--app-need-dot) 15%, var(--app-paper));
+  background: color-mix(in srgb, var(--app-need) 15%, var(--app-paper));
   color: var(--app-need-ink);
 }
 
@@ -1804,21 +1803,21 @@
 /* Desktop hover glass action bar (Open, Tailor, PDF) */
 .app-v5 .app-doc-ov {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px;
+  gap: 6px;
+  padding: 5px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--app-paper) 82%, transparent);
+  background: color-mix(in srgb, var(--app-paper) 78%, transparent);
   backdrop-filter: blur(16px) saturate(1.4);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   box-shadow:
     inset 0 1px 0 var(--app-paper),
-    0 10px 22px -12px color-mix(in srgb, var(--app-ink) 38%, transparent);
+    0 10px 24px -10px color-mix(in srgb, var(--app-ink) 35%, transparent);
   opacity: 0;
   transform: translateY(4px);
   pointer-events: none;
@@ -1835,14 +1834,16 @@
 }
 
 .app-v5 .app-doc-ov-btn {
-  height: 26px;
-  padding: 0 9px;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   color: var(--app-ink);
@@ -1855,7 +1856,7 @@
 }
 
 .app-v5 .app-doc-ov-btn[data-primary="true"] {
-  flex: 1;
+  border-radius: var(--app-r-pill);
   background: var(--app-btn-primary);
   color: var(--app-btn-primary-ink);
   box-shadow: var(--app-btn-primary-shadow);
@@ -2245,14 +2246,16 @@
   transition: opacity var(--app-t-hover) ease, background-color var(--app-t-hover) ease, transform var(--app-t-hover) ease;
 }
 
-.app-v5 .app-doc-card:hover .app-doc-sel,
-.app-v5 .app-doc-card:focus-within .app-doc-sel,
+.app-v5 .app-doc-sel {
+  pointer-events: none;
+}
+
 .app-v5 .app-doc-sel[data-selected="true"],
 .app-v5 .app-doc-sel[data-select-mode="true"] {
   opacity: 1;
+  pointer-events: auto;
 }
 
-.app-v5 .app-doc-card:hover .app-doc-tag,
 .app-v5 .app-doc-card[data-selected="true"] .app-doc-tag {
   opacity: 0;
 }
@@ -2297,14 +2300,27 @@
 }
 
 .app-v5 .app-undo-ring {
-  width: 18px;
-  height: 18px;
+  position: relative;
+  width: 22px;
+  height: 22px;
   border-radius: var(--app-r-pill);
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-  background: conic-gradient(var(--app-forest) 0 75%, color-mix(in srgb, var(--app-forest) 16%, transparent) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), var(--app-ink) calc(100% - 2px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), var(--app-ink) calc(100% - 2px));
-  animation: appUndoSpin 5s linear 1;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-forest);
+}
+
+.app-v5 .app-undo-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--app-r-pill);
+  background: conic-gradient(var(--app-forest) var(--undo-pct, 100%), color-mix(in srgb, var(--app-forest) 16%, transparent) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--app-ink) calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--app-ink) calc(100% - 1.5px));
 }
 
 .app-v5 .app-undo-btn {
