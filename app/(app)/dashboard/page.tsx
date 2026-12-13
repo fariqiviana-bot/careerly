@@ -342,6 +342,7 @@ export default function Dashboard() {
       <section aria-label="Progress and recent documents" className="app-sec">
         <ProgressSection
           embedded
+          userKey={user?.email || "guest"}
           resumes={resumes}
           tailoredDocs={tailoredDocs}
           coverDocs={coverDocs}

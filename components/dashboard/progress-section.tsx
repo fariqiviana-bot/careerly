@@ -161,6 +161,7 @@ export function ProgressSection({
   interviews,
   onCreateResume,
   onAskSage,
+  userKey = "guest",
   embedded = false,
 }: {
   resumes: Doc[];
@@ -173,6 +174,7 @@ export function ProgressSection({
   interviews: Interview[];
   onCreateResume: () => void;
   onAskSage: (prompt: string) => void;
+  userKey?: string;
   embedded?: boolean;
 }) {
   const router = useRouter();
@@ -226,9 +228,11 @@ export function ProgressSection({
   useEffect(() => {
     setNowDate(new Date());
     try {
-      const savedTab = window.localStorage.getItem(TAB_STORAGE_KEY);
+      const savedTab = window.localStorage.getItem(`${TAB_STORAGE_KEY}.${userKey}`);
       if (savedTab === "resume" || savedTab === "jobs" || savedTab === "interviews") {
         setTab(savedTab);
+      } else {
+        setTab("resume");
       }
       const savedRange = window.localStorage.getItem(RANGE_STORAGE_KEY);
       if (savedRange === "this-week" || savedRange === "last-week" || savedRange === "last-30") {
@@ -251,7 +255,7 @@ export function ProgressSection({
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [userKey]);
 
   const updateThumb = useCallback(() => {
     const activeBtn = tabRefs.current[tab];
@@ -287,11 +291,11 @@ export function ProgressSection({
   const selectTab = useCallback((next: ProgressTab) => {
     setTab(next);
     try {
-      window.localStorage.setItem(TAB_STORAGE_KEY, next);
+      window.localStorage.setItem(`${TAB_STORAGE_KEY}.${userKey}`, next);
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [userKey]);
 
   const selectRange = useCallback((next: RangeKey) => {
     setRangeKey(next);

@@ -58,6 +58,9 @@ import {
   AlertTriangle,
   XCircle,
   X,
+  ChevronDown,
+  Mail,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 
@@ -532,6 +535,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileNav, setMobileNav] = useState(false);
   const [cmd, setCmd] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createInitialMode, setCreateInitialMode] = useState<"hub" | "upload">("hub");
   const [notifOpen, setNotifOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [scrolled, setScrolled] = useState(false);
@@ -963,16 +967,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <Button
-                    type="button"
-                    variant="app-primary"
-                    onClick={() => setCreateOpen(true)}
-                    className="h-9 shrink-0 gap-1.5 px-4"
-                  >
-                    <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
-                    <span className="hidden sm:inline">New document</span>
-                    <span className="sm:hidden">New</span>
-                  </Button>
+                  <div className="app-split-btn inline-flex h-9 shrink-0 items-stretch">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreateInitialMode("hub");
+                        setCreateOpen(true);
+                      }}
+                      className="app-split-main app-focus inline-flex cursor-pointer items-center gap-1.5 pl-3.5 pr-3 text-[13px] font-medium"
+                    >
+                      <Plus strokeWidth={1.7} className="h-[15px] w-[15px]" />
+                      <span className="hidden sm:inline">New document</span>
+                      <span className="sm:hidden">New</span>
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="More document options"
+                          className="app-split-arrow app-focus grid w-8 cursor-pointer place-items-center"
+                        >
+                          <ChevronDown strokeWidth={1.8} className="h-3.5 w-3.5" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        sideOffset={8}
+                        className="app-glass-strong w-56 rounded-[14px] border-0 p-1.5"
+                      >
+                        <DropdownMenuItem
+                          className="cursor-pointer rounded-[9px] px-2.5 py-2 text-[13px]"
+                          onClick={() => {
+                            setCreateInitialMode("hub");
+                            setCreateOpen(true);
+                          }}
+                        >
+                          <FileText strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-forest)]" />
+                          <span>Resume</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="cursor-pointer rounded-[9px] px-2.5 py-2 text-[13px]"
+                          onClick={() => router.push("/documents?tab=cover")}
+                        >
+                          <Mail strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-ink-2)]" />
+                          <span>Cover letter</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator className="bg-[var(--app-hair)]" />
+                        <DropdownMenuItem
+                          className="cursor-pointer rounded-[9px] px-2.5 py-2 text-[13px]"
+                          onClick={() => {
+                            setCreateInitialMode("upload");
+                            setCreateOpen(true);
+                          }}
+                        >
+                          <Upload strokeWidth={1.7} className="mr-2 h-4 w-4 text-[var(--app-ink-2)]" />
+                          <span>Import a PDF or LinkedIn</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 ))}
             </div>
           </header>
@@ -1075,7 +1128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* GLOBAL NEW DOCUMENT MODAL */}
-        <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
+        <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} initialMode={createInitialMode} />
 
         {/* COMMAND PALETTE (Cmd/Ctrl + K) */}
         <CommandDialog open={cmd} onOpenChange={setCmd}>
