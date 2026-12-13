@@ -189,7 +189,7 @@ export type TrackStatus = "recommended" | "shortlist" | "auto" | "applied" | "in
 export const STATUS_ORDER: TrackStatus[] = ["recommended", "shortlist", "auto", "applied", "interviewing", "offer", "rejected"];
 export const STATUS: Record<TrackStatus, { label: string; dot: string; chip: string }> = {
   recommended: { label: "Recommended",    dot: "bg-[#17432F]", chip: "bg-[#EDF4EF] text-[#17432F]" },
-  shortlist:   { label: "Shortlist",      dot: "bg-[#22704C]", chip: "bg-[#EDF4EF] text-[#22704C]" },
+  shortlist:   { label: "Saved",      dot: "bg-[#22704C]", chip: "bg-[#EDF4EF] text-[#22704C]" },
   auto:        { label: "Ready to apply", dot: "bg-[#4D8F6F]", chip: "bg-[#F1F2F0] text-[#4A4F4C]" },
   applied:     { label: "Applied",        dot: "bg-[#7FA893]", chip: "bg-[#F1F2F0] text-[#4A4F4C]" },
   interviewing:{ label: "Interviewing",   dot: "bg-[#22704C]", chip: "bg-[#EDF4EF] text-[#17432F]" },

@@ -1,124 +1,65 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useStore, baseContent, calculateDocScore, type Doc } from "@/lib/store";
-import { LiveDocThumb } from "@/components/render/live-thumb";
+import { toast } from "sonner";
+import { useStore, baseContent, calculateDocScore } from "@/lib/store";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
+import {
+  JobClipperDrawer,
+  type ClippedJobPayload,
+} from "@/components/studio/job-clipper-drawer";
 import { HeroIsland } from "@/components/dashboard/hero-island";
 import { ProgressSection } from "@/components/dashboard/progress-section";
 import { RecentDocsSection } from "@/components/dashboard/recent-docs-section";
-import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
-import { analyzeResume } from "@/lib/server/resume-analyzer";
 import {
-  FileText,
-  Sparkles,
-  Mail,
-  Search,
-  Check,
-  Plus,
-  ChevronRight,
-  ArrowRight,
-  Calendar,
-  Command,
-  Briefcase,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-
-type FocusTab = "resume" | "jobs" | "interview";
-
-const FOCUS_TABS: { id: FocusTab; label: string }[] = [
-  { id: "resume", label: "Resume Building" },
-  { id: "jobs", label: "Job Search" },
-  { id: "interview", label: "Interview Prep" },
-];
-
-function getTimeGreeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 18) return "Good afternoon";
-  return "Good evening";
-}
-
-function getCurrentWeekRangeLabel(): string {
-  const now = new Date();
-  const day = now.getDay(); // 0=Sun..6=Sat
-  const diffToMon = day === 0 ? -6 : 1 - day;
-  const mon = new Date(now);
-  mon.setDate(now.getDate() + diffToMon);
-  const sun = new Date(mon);
-  sun.setDate(mon.getDate() + 6);
-
-  const monDay = mon.getDate();
-  const sunDay = sun.getDate();
-  const monMonth = mon.toLocaleString("en-US", { month: "short" });
-  const sunMonth = sun.toLocaleString("en-US", { month: "short" });
-  if (monMonth === sunMonth) {
-    return `Mon ${monDay} – Sun ${sunDay} ${sunMonth}`;
-  }
-  return `Mon ${monDay} ${monMonth} – Sun ${sunDay} ${sunMonth}`;
-}
-
-function formatRelativeDate(raw?: string): string {
-  if (!raw) return "recently";
-  const ts = Date.parse(raw);
-  if (Number.isNaN(ts)) return raw;
-  const diffMs = Date.now() - ts;
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return mins <= 1 ? "just now" : `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1) return "yesterday";
-  if (days < 7) return `${days}d ago`;
-  return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function cleanDocTitle(title: string): string {
-  return (title || "Untitled").replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
-}
-
-function docTypeLabel(doc: Doc): string {
-  if (doc.type === "tailored") return "Tailored";
-  if (doc.type === "cover") return "Cover letter";
-  if (doc.type === "website") return "Website";
-  return "Resume";
-}
-
-function docTopTag(doc: Doc): string | null {
-  if (doc.type === "tailored") return "Tailored";
-  if (doc.type === "cover") return "Cover letter";
-  const s = Number.isFinite(Number(doc.score)) ? Number(doc.score) : 0;
-  if (s > 0) return `${s}%`;
-  return null;
-}
+  JobMatchesSection,
+  type ClippedDashboardJob,
+} from "@/components/dashboard/job-matches-section";
+import { ComingUpSection } from "@/components/dashboard/coming-up-section";
+import {
+  apiAnalyzeResume,
+  type ResumeAnalysisReport,
+} from "@/lib/api/analyze-client";
+import { analyzeResume } from "@/lib/server/resume-analyzer";
 
 export default function Dashboard() {
   const router = useRouter();
-  const { user, docs, tracker, interviews, updateDoc, renameDoc, duplicateDoc, removeDoc } = useStore();
+  const {
+    user,
+    docs,
+    jobs,
+    savedJobs,
+    toggleSaveJob,
+    tracker,
+    addTrack,
+    interviews,
+    updateDoc,
+    renameDoc,
+    duplicateDoc,
+    removeDoc,
+  } = useStore();
 
-  const [focus, setFocus] = useState<FocusTab>("resume");
   const [createOpen, setCreateOpen] = useState(false);
-  const [createInitialMode, setCreateInitialMode] = useState<"hub" | "upload" | undefined>(undefined);
+  const [createInitialMode, setCreateInitialMode] = useState<
+    "hub" | "upload" | undefined
+  >(undefined);
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [sageOpen, setSageOpen] = useState(false);
   const [sagePrompt, setSagePrompt] = useState<string | null>(null);
-  const [primaryAnalysis, setPrimaryAnalysis] = useState<ResumeAnalysisReport | null>(null);
+  const [clipperOpen, setClipperOpen] = useState(false);
+  const [clippedJobs, setClippedJobs] = useState<ClippedDashboardJob[]>([]);
+  const [primaryAnalysis, setPrimaryAnalysis] =
+    useState<ResumeAnalysisReport | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
-  const [weekLabel, setWeekLabel] = useState("");
-
-  useEffect(() => {
-    setWeekLabel(getCurrentWeekRangeLabel());
-  }, []);
 
   const firstName = useMemo(() => {
     const n = (user.name || "").trim();
     return n ? n.split(/\s+/)[0] : "there";
   }, [user.name]);
 
-  const targetRole = (user.target || "").trim() || "your target role";
+  const targetRole = (user.target || "").trim() || "Product Designer";
 
   const sortedDocs = useMemo(
     () =>
@@ -148,11 +89,11 @@ export default function Dashboard() {
   const primaryScore = useMemo(() => {
     if (!primaryResume) return 0;
     const stored = Number(primaryResume.score);
-    if (Number.isFinite(stored) && stored > 0) return Math.min(100, Math.round(stored));
+    if (Number.isFinite(stored) && stored > 0)
+      return Math.min(100, Math.round(stored));
     return calculateDocScore(primaryResume.content).score;
   }, [primaryResume]);
 
-  // Real resume check analysis for Hero badge & Next step priority
   useEffect(() => {
     if (!primaryResume) {
       setPrimaryAnalysis(null);
@@ -191,32 +132,6 @@ export default function Dashboard() {
     };
   }, [primaryResume?.id, primaryResume?.updatedAt]);
 
-  const nextActionHint = useMemo(() => {
-    if (!primaryResume) return "Create or import your first resume to get started";
-    const audit = calculateDocScore(primaryResume.content);
-    return `Next: ${audit.nextStep.label.toLowerCase()}`;
-  }, [primaryResume]);
-
-  // Real tracker & interview metrics
-  const pipelineCounts = useMemo(() => {
-    const c = {
-      recommended: 0,
-      shortlist: 0,
-      auto: 0,
-      applied: 0,
-      interviewing: 0,
-    };
-    for (const item of tracker) {
-      if (item.status === "recommended") c.recommended += 1;
-      else if (item.status === "shortlist") c.shortlist += 1;
-      else if (item.status === "auto") c.auto += 1;
-      else if (item.status === "applied") c.applied += 1;
-      else if (item.status === "interviewing" || item.status === "offer")
-        c.interviewing += 1;
-    }
-    return c;
-  }, [tracker]);
-
   const appliedCount = useMemo(
     () =>
       tracker.filter((t) =>
@@ -225,88 +140,92 @@ export default function Dashboard() {
     [tracker]
   );
 
-  const savedJobsCount = tracker.length;
+  const combinedJobs = useMemo<ClippedDashboardJob[]>(() => {
+    return [...clippedJobs, ...jobs];
+  }, [clippedJobs, jobs]);
 
-  // Onboarding checklist (3 real steps, next incomplete highlighted in sage-50)
-  const checklist = useMemo(() => {
-    const items = [
-      {
-        id: "create",
-        label: "Import or create a resume",
-        done: resumes.length > 0 || tailoredDocs.length > 0,
-        onClick: () => setCreateOpen(true),
-      },
-      {
-        id: "check",
-        label: "Run your first check",
-        done: Boolean(primaryResume && primaryScore >= 60),
-        onClick: () =>
-          router.push(primaryResume ? `/editor/${primaryResume.id}?tab=review` : "/checker"),
-      },
-      {
-        id: "save-job",
-        label: "Save a job you want",
-        done: tracker.length > 0,
-        onClick: () => router.push("/jobs"),
-      },
-    ];
-    const firstPendingIdx = items.findIndex((x) => !x.done);
-    return {
-      items,
-      doneCount: items.filter((x) => x.done).length,
-      nextIdx: firstPendingIdx,
-    };
-  }, [resumes.length, tailoredDocs.length, primaryResume, primaryScore, tracker.length, router]);
+  const handleToggleSaveJob = useCallback(
+    (job: ClippedDashboardJob) => {
+      const alreadySaved = savedJobs.includes(job.id);
+      toggleSaveJob(job.id);
+      if (!alreadySaved) {
+        const existsInTracker = tracker.some(
+          (t) =>
+            t.title.toLowerCase() === job.title.toLowerCase() &&
+            t.company.toLowerCase() === job.company.toLowerCase()
+        );
+        if (!existsInTracker) {
+          addTrack({
+            title: job.title,
+            company: job.company,
+            url: job.sourceUrl || "",
+            status: "shortlist",
+            location: job.location || job.mode,
+            salary: job.salary || "",
+            notes: job.summary || "",
+          });
+        }
+        toast.success(`Saved "${job.title}" to Job tracker`);
+      } else {
+        toast.success("Removed from saved jobs");
+      }
+    },
+    [savedJobs, toggleSaveJob, tracker, addTrack]
+  );
 
-  const pipelineSegments = [
-    { key: "recommended", label: "Recommended", count: pipelineCounts.recommended, color: "#17432F" },
-    { key: "shortlist", label: "Shortlist", count: pipelineCounts.shortlist, color: "#22704C" },
-    { key: "auto", label: "Ready to apply", count: pipelineCounts.auto, color: "#4D8F6F" },
-    { key: "applied", label: "Applied", count: pipelineCounts.applied, color: "#8BB8A0" },
-    { key: "interviewing", label: "Interviewing", count: pipelineCounts.interviewing, color: "#C3D8CA" },
-  ];
-  const pipelineTotal = pipelineSegments.reduce((sum, s) => sum + s.count, 0);
+  const handleClippedJob = useCallback(
+    (payload: ClippedJobPayload) => {
+      const { job, sourceUrl } = payload;
+      const meta = job as unknown as Record<string, unknown>;
+      const reqs = [
+        ...(Array.isArray(job.requiredSkills) ? job.requiredSkills : []),
+        ...(Array.isArray(job.preferredSkills) ? job.preferredSkills : []),
+      ];
+      const rawLoc = typeof meta.location === "string" ? meta.location : "";
+      const rawSalary = typeof meta.salary === "string" ? meta.salary : "";
+      const rawCompany = typeof meta.company === "string" ? meta.company : "";
+      const modeHint = `${typeof meta.workMode === "string" ? meta.workMode : ""} ${rawLoc} ${payload.rawText}`.toLowerCase();
+      const detectedMode: "Remote" | "Hybrid" | "On-site" = modeHint.includes("hybrid")
+        ? "Hybrid"
+        : modeHint.includes("on-site") || modeHint.includes("onsite")
+          ? "On-site"
+          : "Remote";
 
-  const latestTailoredSub = tailoredDocs[0]
-    ? tailoredDocs[0].tailoredCompany || cleanDocTitle(tailoredDocs[0].title)
-    : "None yet";
-  const latestCoverSub = coverDocs[0]
-    ? coverDocs[0].content?.letter?.company || cleanDocTitle(coverDocs[0].title)
-    : "None yet";
-
-  const quickStarts = [
-    {
-      title: "Get a new resume in 20 mins",
-      sub: "Start from a template or import.",
-      icon: FileText,
-      onClick: () => setCreateOpen(true),
+      const nextJob: ClippedDashboardJob = {
+        id: `clip_${Date.now().toString(36)}`,
+        title: job.title || "Untitled role",
+        company: rawCompany || "Company",
+        location: rawLoc || detectedMode,
+        mode: detectedMode,
+        salary: rawSalary || "salary not listed",
+        tags: reqs.slice(0, 4),
+        posted: "Today",
+        risk: "Low",
+        applicants: 0,
+        rating: 0,
+        reviews: 0,
+        summary: job.summary || payload.rawText.slice(0, 220),
+        requirements: reqs.slice(0, 9),
+        sourceUrl: sourceUrl || null,
+      };
+      setClippedJobs((prev) => [nextJob, ...prev]);
+      addTrack({
+        title: nextJob.title,
+        company: nextJob.company,
+        url: sourceUrl || "",
+        status: "shortlist",
+        location: nextJob.location,
+        salary: nextJob.salary,
+        notes: nextJob.summary,
+      });
+      toast.success(`Added "${nextJob.title}" to Job matches & Saved`);
     },
-    {
-      title: "Tailor your resume for every job",
-      sub: "AI matches your resume to the job ad.",
-      icon: Sparkles,
-      onClick: () =>
-        router.push(
-          primaryResume ? `/editor/${primaryResume.id}?tab=tailor` : "/checker"
-        ),
-    },
-    {
-      title: "Craft a cover letter",
-      sub: "Generate a tailored letter in seconds.",
-      icon: Mail,
-      onClick: () => router.push("/documents?tab=cover"),
-    },
-    {
-      title: "Fresh roles that fit you",
-      sub: `New postings for ${targetRole}.`,
-      icon: Search,
-      onClick: () => router.push("/jobs"),
-    },
-  ];
+    [addTrack]
+  );
 
   return (
     <div className="flex flex-col gap-[var(--app-gap)]">
-      {/* TASK 3: HERO ISLAND (Greeting + Ask Sage + 4 Chips + Next Step | Live Resume Preview) */}
+      {/* TASK 3: HERO ISLAND */}
       <HeroIsland
         firstName={firstName}
         primaryResume={primaryResume}
@@ -338,7 +257,8 @@ export default function Dashboard() {
           setCreateOpen(true);
         }}
       />
-      {/* TASK 4 + TASK 5: SHARED ISLAND (Your progress + Recent documents, exact golden structure) */}
+
+      {/* TASK 4 + TASK 5: SHARED ISLAND (Your progress + Recent documents) */}
       <section aria-label="Progress and recent documents" className="app-sec">
         <ProgressSection
           embedded
@@ -364,7 +284,10 @@ export default function Dashboard() {
 
         <RecentDocsSection
           embedded
-          atDocLimit={((user?.plan || "free").trim().toLowerCase() === "free") && docs.length >= 3}
+          atDocLimit={
+            (user?.plan || "free").trim().toLowerCase() === "free" &&
+            docs.length >= 3
+          }
           docLimit={3}
           docs={sortedDocs}
           onCreateResume={() => {
@@ -381,237 +304,31 @@ export default function Dashboard() {
           onRemoveDoc={removeDoc}
         />
       </section>
-      {/* PANEL D: Bottom Row — 2 Columns (1.55fr / 1fr) */}
-      <div className="grid grid-cols-1 gap-[10px] lg:grid-cols-[1.55fr_1fr]">
-        {/* Left: Your job matches (Honest Empty State) + Get started (x of 3 done) */}
-        <section className="v5-panel flex flex-col justify-between p-5 sm:p-6">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="v5-section-title">Your job matches</h2>
-                <span className="text-[12px] text-[#878C89]">
-                  for {targetRole} · last 7 days
-                </span>
-              </div>
-              <Link
-                href="/jobs"
-                className="inline-flex items-center gap-0.5 text-[12.5px] font-medium text-[#4A4F4C] transition-colors hover:text-[#0E100F]"
-              >
-                <span>View all</span>
-                <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </Link>
-            </div>
 
-            {/* Honest empty state instead of hardcoded SEED_JOBS */}
-            <div className="mt-4 flex flex-col items-center justify-center rounded-[14px] border border-dashed border-[#E7E7E6] bg-[#FAFBFA] px-5 py-9 text-center">
-              <span className="grid h-9 w-9 place-items-center rounded-[9px] border border-[#EFEFEE] bg-white text-[#4A4F4C]">
-                <Briefcase strokeWidth={1.5} className="h-4 w-4" />
-              </span>
-              <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-[#4A4F4C]">
-                No matches yet. Save a job or paste a job ad to see your match.
-              </p>
-              <Link
-                href="/jobs"
-                className="mt-3.5 inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#E7E7E6] bg-white px-3.5 text-[12.5px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F2F0]"
-              >
-                <Search strokeWidth={1.5} className="h-3.5 w-3.5 text-[#22704C]" />
-                <span>Find jobs</span>
-              </Link>
-            </div>
-          </div>
+      {/* TASK 6: BOTTOM ROW — 2 ISLANDS (1.1fr Job matches | 1fr Coming up + Job tracker) */}
+      <div className="app-duo">
+        <JobMatchesSection
+          targetRole={targetRole}
+          jobs={combinedJobs}
+          savedJobs={savedJobs}
+          tracker={tracker}
+          primaryResume={primaryResume}
+          onToggleSaveJob={handleToggleSaveJob}
+          onOpenClipper={() => setClipperOpen(true)}
+          onAskSage={(prompt) => {
+            setSagePrompt(prompt);
+            setSageOpen(true);
+          }}
+        />
 
-          {/* Get Started Checklist */}
-          <div className="mt-6 border-t border-[#EFEFEE] pt-5">
-            <div className="flex items-baseline gap-2">
-              <h3 className="text-[13.5px] font-semibold text-[#0E100F]">
-                Get started
-              </h3>
-              <span className="text-[12px] text-[#878C89]">
-                {checklist.doneCount} of 3 done
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {checklist.items.map((step, idx) => {
-                const isNext = !step.done && idx === checklist.nextIdx;
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    onClick={step.onClick}
-                    className={cn(
-                      "flex flex-col items-start gap-2.5 rounded-[12px] p-3 text-left transition-colors",
-                      isNext
-                        ? "bg-[#EDF4EF] ring-1 ring-[#C3D8CA] hover:bg-[#E4EFE7]"
-                        : "bg-[#F7F8F6] ring-1 ring-[#EFEFEE] hover:bg-[#F1F2F0]"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "grid h-5 w-5 place-items-center rounded-full",
-                        step.done
-                          ? "bg-[#22704C] text-white"
-                          : isNext
-                            ? "border-[1.5px] border-[#22704C] bg-white"
-                            : "border border-[#C9CEC9] bg-white"
-                      )}
-                    >
-                      {step.done && <Check strokeWidth={2} className="h-3 w-3" />}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-[12px] leading-snug",
-                        step.done
-                          ? "text-[#878C89]"
-                          : isNext
-                            ? "font-medium text-[#0E100F]"
-                            : "text-[#4A4F4C]"
-                      )}
-                    >
-                      {step.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Right Column: This week + Pipeline */}
-        <div className="flex flex-col gap-[10px]">
-          {/* This week */}
-          <section className="v5-panel p-5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="v5-section-title">This week</h2>
-              {weekLabel && (
-                <span className="text-[11.5px] text-[#878C89]">{weekLabel}</span>
-              )}
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-4">
-              <div>
-                <div className="v5-num text-[34px] leading-none">
-                  {appliedCount}
-                </div>
-                <div className="mt-1.5 text-[11.5px] text-[#878C89]">
-                  Applications sent
-                </div>
-              </div>
-              <div>
-                <div className="v5-num text-[34px] leading-none">
-                  {interviews.length}
-                </div>
-                <div className="mt-1.5 text-[11.5px] text-[#878C89]">
-                  Interviews
-                </div>
-              </div>
-            </div>
-
-            {interviews[0] ? (
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-[12px] border border-[#EFEFEE] bg-[#F7F8F6] px-3 py-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-white text-[#4A4F4C] shadow-[0_0_0_1px_rgba(16,24,20,0.05)]">
-                    <Calendar strokeWidth={1.5} className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[10.5px] text-[#878C89]">
-                      Upcoming interview
-                    </div>
-                    <div className="truncate text-[12.5px] font-semibold text-[#0E100F]">
-                      {interviews[0].title}
-                    </div>
-                    <div className="truncate text-[11px] text-[#878C89]">
-                      {interviews[0].company}
-                    </div>
-                  </div>
-                </div>
-                <Link
-                  href="/interviews"
-                  className="inline-flex h-8 shrink-0 items-center rounded-[8px] bg-[#0E100F] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#232725]"
-                >
-                  Prepare now
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-[12px] border border-[#EFEFEE] bg-[#F7F8F6] px-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="text-[12px] font-medium text-[#4A4F4C]">
-                    No upcoming interviews
-                  </div>
-                  <div className="text-[11px] text-[#878C89]">
-                    Schedule or practice anytime
-                  </div>
-                </div>
-                <Link
-                  href="/interviews"
-                  className="inline-flex h-7 shrink-0 items-center rounded-[8px] bg-[#0E100F] px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#232725]"
-                >
-                  Practice
-                </Link>
-              </div>
-            )}
-          </section>
-
-          {/* Pipeline */}
-          <section className="v5-panel flex flex-1 flex-col justify-between p-5">
-            <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="v5-section-title">Pipeline</h2>
-                <span className="text-[12px] text-[#878C89]">
-                  {tracker.length} {tracker.length === 1 ? "job" : "jobs"}
-                </span>
-              </div>
-
-              {/* Segmented Bar in Sage Shades */}
-              <div className="mt-3.5 flex h-2 w-full gap-1 overflow-hidden rounded-full bg-[#EFEFEE]">
-                {pipelineTotal > 0 &&
-                  pipelineSegments
-                    .filter((s) => s.count > 0)
-                    .map((s) => (
-                      <div
-                        key={s.key}
-                        title={`${s.label}: ${s.count}`}
-                        style={{
-                          width: `${(s.count / pipelineTotal) * 100}%`,
-                          backgroundColor: s.color,
-                        }}
-                        className="h-full rounded-full"
-                      />
-                    ))}
-              </div>
-
-              {/* 2-Column Legend */}
-              <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
-                {pipelineSegments.map((s) => (
-                  <div
-                    key={s.key}
-                    className="flex items-center justify-between gap-2 text-[12px]"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-[#4A4F4C]">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-[2px]"
-                        style={{ backgroundColor: s.color }}
-                      />
-                      <span className="truncate">{s.label}</span>
-                    </span>
-                    <span className="font-medium tabular-nums text-[#0E100F]">
-                      {s.count}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 border-t border-[#EFEFEE] pt-3 text-center">
-              <Link
-                href="/tracker"
-                className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#0E100F] transition-colors hover:text-[#22704C]"
-              >
-                <span>Open tracker</span>
-                <ArrowRight strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </section>
-        </div>
+        <ComingUpSection
+          interviews={interviews}
+          tracker={tracker}
+          onAskSage={(prompt) => {
+            setSagePrompt(prompt);
+            setSageOpen(true);
+          }}
+        />
       </div>
 
       {/* Modals & Drawers */}
@@ -627,6 +344,13 @@ export default function Dashboard() {
         initialMode={createInitialMode}
         initialFile={droppedFile}
         onInitialFileConsumed={() => setDroppedFile(null)}
+      />
+
+      <JobClipperDrawer
+        open={clipperOpen}
+        onOpenChange={setClipperOpen}
+        onApplyJob={handleClippedJob}
+        primaryActionLabel="Add to matches"
       />
 
       <AiAssistantDrawer
