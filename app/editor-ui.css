@@ -2995,9 +2995,7 @@
 }
 
 .ed-ov-dim-modal {
-  background: color-mix(in srgb, var(--ed-panel-bg) 35%, transparent);
-  backdrop-filter: blur(2.5px) saturate(1.05);
-  -webkit-backdrop-filter: blur(2.5px) saturate(1.05);
+  background: color-mix(in srgb, var(--app-ink) 22%, transparent);
 }
 
 .ed-ov-x {
