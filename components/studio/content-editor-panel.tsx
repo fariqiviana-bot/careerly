@@ -81,6 +81,7 @@ export function ContentEditorPanel({
   onRequestUpgrade,
   hideOverviewCard = false,
   addSectionSignal = 0,
+  isolatedSection = false,
 }: {
   doc: Doc;
   activeSection: string;
@@ -88,6 +89,7 @@ export function ContentEditorPanel({
   onRequestUpgrade: (reason: string) => void;
   hideOverviewCard?: boolean;
   addSectionSignal?: number;
+  isolatedSection?: boolean;
 }) {
   const { updateDoc, user } = useStore();
   const c: Content = doc.content;
@@ -126,10 +128,12 @@ export function ContentEditorPanel({
   };
 
   const isOpen = (sec: string) => !collapsedAll && activeSection === sec;
-  const sectionRowClass = (sec: string) =>
-    isOpen(sec)
+  const sectionRowClass = (sec: string) => {
+    if (isolatedSection) return isOpen(sec) ? "ed-isolated-sec" : "hidden";
+    return isOpen(sec)
       ? "my-1.5 overflow-hidden rounded-[12px] bg-white ring-1 ring-[#E7E7E6]"
       : "border-b border-[#EFEFEE] bg-transparent";
+  };
 
   const sectionIssues = (sec: string) => calc.issues.filter((i) => i.section === sec);
   const sectionStrengths = (sec: string) => calc.strengths.filter((s) => s.section === sec);
@@ -1418,7 +1422,7 @@ export function ContentEditorPanel({
       ))}
 
       {/* 9. KICKRESUME / RESUME.IO VISUAL "+ ADD NEW SECTION" TRIGGER */}
-      <button
+      {!isolatedSection && (<button
         type="button"
         onClick={() => setAddSectionOpen(true)}
         className="mt-3 flex w-full items-center justify-between rounded-[10px] border border-dashed border-[#D8DAD7] bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#22704C] hover:bg-[#EDF4EF]/40"
@@ -1435,7 +1439,7 @@ export function ContentEditorPanel({
           </div>
         </div>
         <Badge variant="outline" className="rounded-full text-[11px]">Preview All Sections</Badge>
-      </button>
+      </button>)}
 
       {/* PRE-WRITTEN PHRASES MODAL (Zety + Resume.io Pattern) */}
       <ResponsiveModal

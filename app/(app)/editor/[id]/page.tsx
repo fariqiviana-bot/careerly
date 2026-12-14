@@ -7,7 +7,8 @@ import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
 import { LANGS } from "@/lib/catalog";
 import { ResumeRender } from "@/components/render";
 import { WebsiteView } from "@/components/website-view";
-import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
+import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
+import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
 import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
 import { StudioOutline, OutlineToggleChip } from "@/components/studio/studio-outline";
@@ -282,6 +283,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   // doc is guaranteed by EditorStudioPage wrapper (never falls back to docs[0])
   const [studioTab, setStudioTab] = useState<StudioTab>("content");
   const [activeSection, setActiveSection] = useState<string>("personal");
+  const [writeView, setWriteView] = useState<WriteViewMode>("section");
   const [undoStack, setUndoStack] = useState<Content[]>([]);
   const [redoStack, setRedoStack] = useState<Content[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
@@ -468,6 +470,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [masterBusy, setMasterBusy] = useState(false);
 
   const initialSeriesRef = useRef<string | null>(null);
+  const prevSeriesForManifestRef = useRef<string | null>(null);
   const hydratedDocRef = useRef<string | null>(null);
   const isSavingRef = useRef(false);
   const lastSyncedSnapshotRef = useRef<{
@@ -491,7 +494,25 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   useEffect(() => {
     const panelParam = sp.get("panel") || sp.get("tab");
-    if (panelParam === "write" || panelParam === "content") setStudioTab("content");
+    if (panelParam === "write" || panelParam === "content") {
+      setStudioTab("content");
+      const viewParam = sp.get("view");
+      const secParam = sp.get("section");
+      if (secParam) {
+        setActiveSection(secParam);
+        setWriteView("section");
+      } else if (
+        viewParam === "root" ||
+        viewParam === "sections" ||
+        viewParam === "pages" ||
+        viewParam === "add" ||
+        viewParam === "custom"
+      ) {
+        setWriteView(viewParam);
+      } else if (panelParam === "write") {
+        setWriteView("root");
+      }
+    }
     else if (panelParam === "design" || panelParam === "designer") setStudioTab("designer");
     else if (panelParam === "check" || panelParam === "analyzer") setStudioTab("analyzer");
     else if (panelParam === "tailor") setStudioTab("tailor");
@@ -1690,6 +1711,31 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     },
   ];
 
+  // Lossless template switch reconciliation (toast ONLY when sidebar sections move to main column)
+  useEffect(() => {
+    if (!prevSeriesForManifestRef.current) {
+      prevSeriesForManifestRef.current = sId;
+      return;
+    }
+    const prevId = prevSeriesForManifestRef.current;
+    if (prevId === sId) return;
+    prevSeriesForManifestRef.current = sId;
+    const prevManifest = getTemplateManifest(prevId);
+    const nextManifest = getTemplateManifest(sId);
+    if (prevManifest.columns === 2 && nextManifest.columns === 1) {
+      const movedNames = ["Skills", "Education", ...(doc.content.extras || []).filter((x) => x === "Languages")];
+      if (movedNames.length > 0) {
+        const label = movedNames.slice(0, 2).join(" & ");
+        toast(`${label} moved to the main column in ${nextManifest.name}`, {
+          action: {
+            label: "Undo",
+            onClick: () => updateDoc(doc.id, { series: prevId, template: prevId }),
+          },
+        });
+      }
+    }
+  }, [sId, doc.id, doc.content.extras, updateDoc]);
+
   const blankCount = (() => {
     try {
       const matches = JSON.stringify(doc.content).match(/\[_{2,}[^\]]*\]/g);
@@ -1729,6 +1775,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               aria-label={tile.ariaLabel}
               title={tile.ariaLabel}
               onClick={() => {
+                if (tile.id === "content" && studioTab === "content") {
+                  setWriteView("root");
+                }
                 setStudioTab(tile.id);
                 if (panelCollapsed) setPanelCollapsed(false);
               }}
@@ -2082,122 +2131,103 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           <section
             data-collapsed={panelCollapsed ? "true" : "false"}
             data-resizing={isResizingInspector ? "true" : "false"}
-            className={cn("ed-panel", mobilePane === "preview" && "hidden lg:flex")}
+            className={cn(
+              "ed-panel",
+              mobilePane === "preview" && "hidden lg:flex"
+            )}
           >
-            <div className="ed-panel-head">
-              {studioTab === "content" ? (
-                <>
-                  <div className="ed-panel-kicker">
-                    <span className="truncate">SECTIONS / {currentSectionMeta.label}</span>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {activeCoreIdx >= 0 && (
-                        <span className="app-tnum">
-                          {activeCoreIdx + 1} OF {coreSectionsOrder.length}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => stepSection(-1)}
-                        aria-label="Previous section"
-                        className="ed-ib h-6 w-6"
-                      >
-                        <ChevronUp strokeWidth={1.7} className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stepSection(1)}
-                        aria-label="Next section"
-                        className="ed-ib h-6 w-6"
-                      >
-                        <ChevronDown strokeWidth={1.7} className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <h2 className="ed-panel-title">{currentSectionMeta.label}</h2>
-                  <p className="ed-panel-sub">{currentSectionMeta.sub}</p>
-                </>
-              ) : studioTab === "designer" ? (
-                <>
-                  <div className="ed-panel-kicker">
-                    <span>STUDIO / DESIGN</span>
-                  </div>
-                  <h2 className="ed-panel-title">Design</h2>
-                  <p className="ed-panel-sub">
-                    Templates, typography, spacing, and page layout.
-                  </p>
-                </>
-              ) : studioTab === "analyzer" ? (
-                <>
-                  <div className="ed-panel-kicker">
-                    <span>STUDIO / CHECK</span>
-                    {checkTotal > 0 && (
-                      <span className="app-tnum text-[var(--app-ok-ink)]">
-                        {checkPassed} of {checkTotal} pass
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="ed-panel-title">Check</h2>
-                  <p className="ed-panel-sub">
-                    ATS parsing, impact metrics, and instant fixes.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="ed-panel-kicker">
-                    <span>STUDIO / TAILOR</span>
-                  </div>
-                  <h2 className="ed-panel-title">Tailor</h2>
-                  <p className="ed-panel-sub">
-                    Match your resume to a job ad with grounded changes.
-                  </p>
-                </>
-              )}
-            </div>
+            {studioTab === "content" ? (
+              <WritePanel
+                doc={doc}
+                viewMode={writeView}
+                onViewModeChange={setWriteView}
+                activeSection={activeSection}
+                onSelectSection={setActiveSection}
+                customLabels={customLabels}
+                onCustomLabelsChange={setCustomLabels}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onOpenImport={() => setImportOpen(true)}
+                onOpenSage={() => setAiDrawerOpen(true)}
+                onRunAutoFit={handleRunAutoFit}
+                addSectionSignal={addSectionSignal}
+              />
+            ) : (
+              <>
+                <div className="ed-panel-head">
+                  {studioTab === "designer" ? (
+                    <>
+                      <div className="ed-panel-kicker">
+                        <span>STUDIO / DESIGN</span>
+                      </div>
+                      <h2 className="ed-panel-title">Design</h2>
+                      <p className="ed-panel-sub">
+                        Templates, typography, spacing, and page layout.
+                      </p>
+                    </>
+                  ) : studioTab === "analyzer" ? (
+                    <>
+                      <div className="ed-panel-kicker">
+                        <span>STUDIO / CHECK</span>
+                        {checkTotal > 0 && (
+                          <span className="app-tnum text-[var(--app-ok-ink)]">
+                            {checkPassed} of {checkTotal} pass
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="ed-panel-title">Check</h2>
+                      <p className="ed-panel-sub">
+                        ATS parsing, impact metrics, and instant fixes.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="ed-panel-kicker">
+                        <span>STUDIO / TAILOR</span>
+                      </div>
+                      <h2 className="ed-panel-title">Tailor</h2>
+                      <p className="ed-panel-sub">
+                        Match your resume to a job ad with grounded changes.
+                      </p>
+                    </>
+                  )}
+                </div>
 
-            <div className="ed-panel-scroll scrollbar-thin">
-              {studioTab === "content" && (
-                <ContentEditorPanel
-                  doc={doc}
-                  activeSection={activeSection}
-                  onSelectSection={setActiveSection}
-                  onRequestUpgrade={() => router.push("/pricing")}
-                  hideOverviewCard
-                  addSectionSignal={addSectionSignal}
-                />
-              )}
+                <div className="ed-panel-scroll scrollbar-thin">
+                  {studioTab === "designer" && (
+                    <DesignerPanel
+                      doc={doc}
+                      headerFooter={headerFooter}
+                      customLabels={customLabels}
+                      onHeaderFooterChange={setHeaderFooter}
+                      onCustomLabelsChange={setCustomLabels}
+                      onRequestUpgrade={() => router.push("/pricing")}
+                    />
+                  )}
 
-              {studioTab === "designer" && (
-                <DesignerPanel
-                  doc={doc}
-                  headerFooter={headerFooter}
-                  customLabels={customLabels}
-                  onHeaderFooterChange={setHeaderFooter}
-                  onCustomLabelsChange={setCustomLabels}
-                  onRequestUpgrade={() => router.push("/pricing")}
-                />
-              )}
-
-              {(studioTab === "analyzer" || studioTab === "tailor") && (
-                <AnalyzerTailorPanel
-                  doc={doc}
-                  mode={studioTab}
-                  onRequestUpgrade={() => router.push("/pricing")}
-                  onTailorPreviewChange={(preview) => {
-                    setTailorPreview(preview);
-                    if (preview) setTailorViewMode("after");
-                  }}
-                  externalTailorResetSignal={tailorResetSignal}
-                  onJumpToSection={(sec) => {
-                    if (sec === "designer") {
-                      setStudioTab("designer");
-                      return;
-                    }
-                    setStudioTab("content");
-                    setActiveSection(sec);
-                  }}
-                />
-              )}
-            </div>
+                  {(studioTab === "analyzer" || studioTab === "tailor") && (
+                    <AnalyzerTailorPanel
+                      doc={doc}
+                      mode={studioTab}
+                      onRequestUpgrade={() => router.push("/pricing")}
+                      onTailorPreviewChange={(preview) => {
+                        setTailorPreview(preview);
+                        if (preview) setTailorViewMode("after");
+                      }}
+                      externalTailorResetSignal={tailorResetSignal}
+                      onJumpToSection={(sec) => {
+                        if (sec === "designer") {
+                          setStudioTab("designer");
+                          return;
+                        }
+                        setStudioTab("content");
+                        setActiveSection(sec);
+                        setWriteView("section");
+                      }}
+                    />
+                  )}
+                </div>
+              </>
+            )}
           </section>
 
           <div
@@ -2290,7 +2320,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                       onSelectSection={(sec) => {
                         if (studioTab !== "content") setStudioTab("content");
                         if (panelCollapsed) setPanelCollapsed(false);
-                        setActiveSection(sec);
+                        setActiveSection(sec); setWriteView("section");
                       }}
                     />
                   </div>
@@ -2511,7 +2541,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 onSelectSection={(sec) => {
                   if (studioTab !== "content") setStudioTab("content");
                   if (panelCollapsed) setPanelCollapsed(false);
-                  setActiveSection(sec);
+                  setActiveSection(sec); setWriteView("section");
                 }}
                 onAddNewSection={() => {
                   if (studioTab !== "content") setStudioTab("content");
