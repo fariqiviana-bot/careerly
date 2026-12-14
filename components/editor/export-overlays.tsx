@@ -659,7 +659,7 @@ export function PlansModal({
 
   return (
     <div className="ed-ov-root ed-ov-center" role="dialog" aria-modal="true" aria-label="Farnavi plans">
-      <div className="ed-ov-dim ed-ov-dim-pop" onClick={onClose} aria-hidden="true" />
+      <div className="ed-ov-dim ed-ov-dim-modal" onClick={onClose} aria-hidden="true" />
 
       <div data-testid="plans-modal" className="ed-pl-modal scrollbar-thin">
         <button type="button" onClick={onClose} aria-label="Close plans" className="ed-ov-x ed-pl-x">
