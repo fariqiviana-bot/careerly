@@ -10,6 +10,7 @@ import { WebsiteView } from "@/components/website-view";
 import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
+import { estimateLivePageFit, MIN_SAFE_FONT_PT } from "@/lib/editor/page-fit";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
 import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
 import { StudioOutline, OutlineToggleChip } from "@/components/studio/studio-outline";
@@ -296,6 +297,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [autoFitBusy, setAutoFitBusy] = useState(false);
+  const [keepRolesTogether, setKeepRolesTogether] = useState(true);
+  const [fitChangeCard, setFitChangeCard] = useState<{ detail: string; prevSettings: any } | null>(null);
   const [editOnPage, setEditOnPage] = useState(true);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig>({
     headerText: "",
@@ -1585,24 +1588,51 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         ? "REFERENCES"
         : `PAGE 1 OF ${totalPages}`;
 
-  const handleRunAutoFit = async () => {
+  const handleRunAutoFit = async (targetOverride?: 1 | 2 | 3) => {
+    const goalPages = (targetOverride ?? totalPages) as 1 | 2 | 3;
+    const prevSettings = { ...(doc.settings || {}) };
     setAutoFitBusy(true);
-    dispatchEditorLiveJob({ id: "editor-autofit", status: "running", title: "Fitting layout\u2026", progressLabel: `${totalPages}p`, percent: 55 });
+    dispatchEditorLiveJob({
+      id: "editor-autofit",
+      status: "running",
+      title: `Fitting to ${goalPages} ${goalPages === 1 ? "page" : "pages"}\u2026`,
+      progressLabel: `${goalPages}p`,
+      percent: 55,
+    });
     try {
       const res = await apiSmartAutoFit({
         content: doc.content,
         seriesId: sId,
         pageSize: activePageSize,
-        targetPages: totalPages as 1 | 2 | 3,
+        targetPages: goalPages,
       });
+      const safeFont = Math.max(MIN_SAFE_FONT_PT, Number(res.settings?.fontSize) || 10);
+      const nextSettings = {
+        ...(doc.settings || {}),
+        ...res.settings,
+        pageCount: goalPages,
+        fontSize: safeFont,
+      };
       updateDoc(doc.id, {
-        settings: {
-          ...(doc.settings || {}),
-          ...res.settings,
-        } as any,
+        activeTab: "resume",
+        settings: nextSettings as any,
       });
-      toast.success(res.summary);
-      dispatchEditorLiveJob({ id: "editor-autofit", status: "done", title: "Layout fitted", progressLabel: `${totalPages}p` });
+      const spacingLabel =
+        (nextSettings.sectionSpacing ?? 14) <= 11
+          ? "spacing compact"
+          : (nextSettings.sectionSpacing ?? 14) >= 16
+            ? "spacing airy"
+            : "spacing balanced";
+      setFitChangeCard({
+        detail: `${spacingLabel}, text ${safeFont} pt`,
+        prevSettings,
+      });
+      dispatchEditorLiveJob({
+        id: "editor-autofit",
+        status: "done",
+        title: `Fitted to ${goalPages} ${goalPages === 1 ? "page" : "pages"}`,
+        progressLabel: `${safeFont} pt`,
+      });
     } catch {
       toast.error("Auto-Fit failed");
     } finally {
@@ -1790,6 +1820,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     setWriteView("section");
   };
 
+  const livePageFit = estimateLivePageFit(doc.content, sId, activePageSize, totalPages as 1 | 2 | 3);
   const isFreeSeries = !proSeriesIds.includes(sId);
   const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0.89) * 100)}%`;
 
@@ -2195,6 +2226,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 onOpenSage={() => setAiDrawerOpen(true)}
                 onRunAutoFit={handleRunAutoFit}
                 onPatchContent={handlePatchContent}
+                keepRolesTogether={keepRolesTogether}
+                onToggleKeepRolesTogether={() => setKeepRolesTogether((v) => !v)}
                 addSectionSignal={addSectionSignal}
               />
             ) : (
@@ -2352,6 +2385,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 <div className="ed-paper-wrap">
                   <div
                     data-ed-paper=""
+                    data-ed-keep-together={keepRolesTogether ? "true" : "false"}
                     className="fnv-v5-render-host min-w-0 max-w-full overflow-x-hidden"
                     style={
                       zoomPct !== 100
@@ -2370,6 +2404,17 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                       }}
                     />
                   </div>
+                  {activeSheetTab === "resume" && (totalPages >= 2 || livePageFit.isOverflowing) && (
+                    <div className="ed-page-break-bar" aria-label="Page break indicator">
+                      <span className="ed-page-break-line" />
+                      <span className="ed-page-break-pill">
+                        {totalPages >= 2
+                          ? `${doc.content.name?.trim() || "Resume"} \u00B7 Page 2 of ${totalPages}`
+                          : `Page 1 break \u00B7 ${livePageFit.overflowLines} ${livePageFit.overflowLines === 1 ? "line" : "lines"} over`}
+                      </span>
+                      <span className="ed-page-break-line" />
+                    </div>
+                  )}
 
                   {tailorPreview && tailorViewMode === "after" && tailorPreview.proposals.length > 0 && (
                     <div className="ed-tailor-card space-y-2">
@@ -2468,6 +2513,33 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
             {canvasView === "recruiter" && (
               <div className="ed-dock-wrap">
+                {fitChangeCard && (
+                  <div data-testid="fit-what-changed-card" className="ed-fit-card">
+                    <span>
+                      <strong>What changed:</strong> {fitChangeCard.detail}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateDoc(doc.id, { settings: fitChangeCard.prevSettings });
+                        setFitChangeCard(null);
+                        toast("Reverted layout fit");
+                      }}
+                      className="ed-fit-undo"
+                    >
+                      Undo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFitChangeCard(null)}
+                      aria-label="Dismiss fit summary"
+                      className="ed-fit-close"
+                    >
+                      {"\u00D7"}
+                    </button>
+                  </div>
+                )}
+
                 <div data-testid="studio-canvas-bottom-dock" className="ed-dock">
                   <button
                     type="button"
@@ -2570,6 +2642,39 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                         {blankCount} {blankCount === 1 ? "blank" : "blanks"} to fill before download
                       </span>
                     </button>
+                  ) : activeSheetTab === "resume" && (livePageFit.isOverflowing || totalPages >= 2) ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudioTab("content");
+                          setWriteView("pages");
+                          if (panelCollapsed) setPanelCollapsed(false);
+                        }}
+                        className="ed-dock-status ed-dock-status-btn hidden lg:inline-flex"
+                        data-tone={livePageFit.isOverflowing ? "warn" : "muted"}
+                      >
+                        <MessageSquare strokeWidth={1.7} className="h-3.5 w-3.5" />
+                        <span>{livePageFit.statusText}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="dock-fit-page-btn"
+                        disabled={autoFitBusy}
+                        onClick={() => handleRunAutoFit(1)}
+                        className="ed-dock-fit-btn hidden md:inline-flex"
+                      >
+                        {autoFitBusy ? "Fitting\u2026" : "Fit to 1 page"}
+                      </button>
+                      {isFreeSeries && (
+                        <>
+                          <span className="ed-dock-sep hidden xl:block" aria-hidden="true" />
+                          <span className="ed-dock-status hidden xl:inline-flex">
+                            <span>Free {"\u2713"}</span>
+                          </span>
+                        </>
+                      )}
+                    </>
                   ) : isFreeSeries ? (
                     <span className="ed-dock-status hidden md:inline-flex">
                       <span>Free {"\u2713"}</span>

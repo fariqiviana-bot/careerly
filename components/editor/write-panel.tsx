@@ -12,6 +12,7 @@ import {
 } from "@/lib/store";
 import { EXTRA_SECTION_CATALOG } from "@/lib/catalog";
 import { getTemplateManifest, type SectionArea } from "@/lib/editor/template-manifest";
+import { estimateLivePageFit } from "@/lib/editor/page-fit";
 import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
 import {
   ContactSectionEditor,
@@ -152,6 +153,8 @@ export function WritePanel({
   onOpenSage,
   onRunAutoFit,
   onPatchContent,
+  keepRolesTogether: keepRolesProp,
+  onToggleKeepRolesTogether,
   addSectionSignal = 0,
 }: {
   doc: Doc;
@@ -164,8 +167,10 @@ export function WritePanel({
   onRequestUpgrade: (reason: string) => void;
   onOpenImport: () => void;
   onOpenSage: () => void;
-  onRunAutoFit: () => void;
+  onRunAutoFit: (targetPages?: 1 | 2 | 3) => void;
   onPatchContent?: (next: Content) => void;
+  keepRolesTogether?: boolean;
+  onToggleKeepRolesTogether?: () => void;
   addSectionSignal?: number;
 }) {
   const { updateDoc, user } = useStore();
@@ -186,7 +191,9 @@ export function WritePanel({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-  const [keepRolesTogether, setKeepRolesTogether] = useState(true);
+  const [keepRolesLocal, setKeepRolesLocal] = useState(true);
+  const keepRolesTogether = keepRolesProp ?? keepRolesLocal;
+  const toggleKeepRoles = () => { if (onToggleKeepRolesTogether) onToggleKeepRolesTogether(); else setKeepRolesLocal((v) => !v); };
   const [selectedExpRoleId, setSelectedExpRoleId] = useState<string | null>((c.experience || [])[0]?.id ?? null);
 
   // Custom section builder state (g16)
@@ -1413,7 +1420,7 @@ export function WritePanel({
                   type="button"
                   role="switch"
                   aria-checked={keepRolesTogether}
-                  onClick={() => setKeepRolesTogether((v) => !v)}
+                  onClick={toggleKeepRoles}
                   className="ed-ios-c justify-between"
                 >
                   <span className="text-[13.5px] font-medium text-[var(--app-ink)]">
@@ -1423,23 +1430,72 @@ export function WritePanel({
                 </button>
               </div>
 
-              <div className="ed-sage-card mt-3">
-                <div className="ed-sage-head">
-                  <Sparkles strokeWidth={1.7} className="h-3.5 w-3.5" />
-                  <span>Sage suggests</span>
-                </div>
-                <p className="ed-sage-copy">
-                  Fit neatly onto 1 page by tightening section spacing while keeping body text at 10 pt.
-                </p>
-                <div className="ed-sage-acts">
-                  <button type="button" onClick={onRunAutoFit} className="ed-sage-pill">
-                    Preview
-                  </button>
-                  <button type="button" onClick={() => onViewModeChange("root")} className="ed-sage-pill">
-                    Keep {totalPages} {totalPages === 1 ? "page" : "pages"}
-                  </button>
-                </div>
-              </div>
+              {(() => {
+                const liveFit = estimateLivePageFit(
+                  c,
+                  sId,
+                  String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4",
+                  totalPages as 1 | 2 | 3
+                );
+                const cut = liveFit.sageCutSuggestion;
+                const applySageCut = () => {
+                  if (cut) {
+                    const prevContent = c;
+                    const nextExp = (c.experience || []).map((e) => {
+                      if (e.id !== cut.roleId) return e;
+                      const bl = getBullets(e);
+                      const trimmed = bl.slice(0, Math.max(1, bl.length - cut.bulletCountToHide));
+                      return {
+                        ...e,
+                        bullets: trimmed,
+                        description: trimmed.map((b) => `\u2022 ${b}`).join("\n"),
+                      };
+                    });
+                    const merged = { ...c, experience: nextExp };
+                    if (onPatchContent) onPatchContent(merged);
+                    else updateDoc(doc.id, { content: merged });
+                    toast(`Hid ${cut.bulletCountToHide} oldest ${cut.bulletCountToHide === 1 ? "line" : "lines"} at ${cut.company}`, {
+                      duration: 6000,
+                      action: {
+                        label: "Undo",
+                        onClick: () => updateDoc(doc.id, { content: prevContent }),
+                      },
+                    });
+                  }
+                  onRunAutoFit(1);
+                };
+
+                return (
+                  <div className="ed-sage-card mt-3">
+                    <div className="ed-sage-head">
+                      <Sparkles strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      <span>Sage suggests</span>
+                    </div>
+                    <p className="ed-sage-copy">
+                      {cut
+                        ? cut.text
+                        : "To fit 1 page: use compact spacing while keeping body text at 10 pt."}
+                    </p>
+                    <div className="ed-sage-acts">
+                      <button type="button" onClick={applySageCut} className="ed-sage-pill">
+                        Preview
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateDoc(doc.id, {
+                            settings: { ...(doc.settings || {}), pageCount: 2 } as any,
+                          });
+                          onViewModeChange("root");
+                        }}
+                        className="ed-sage-pill"
+                      >
+                        Keep 2 pages
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <>

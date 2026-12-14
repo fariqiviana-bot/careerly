@@ -2075,3 +2075,137 @@
   border-radius: var(--ed-group-radius);
   background: var(--ed-blank-bg);
 }
+
+/* ==========================================================================
+   TASK 5: MULTI-PAGE, PAGE BREAK BAR & FIT CARD (04-write-pages · ZERO-HEX)
+   ========================================================================== */
+
+.ed-dock-wrap {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-dock-fit-btn {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-active);
+  color: var(--app-forest);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ed-fast) var(--ed-ease);
+}
+
+.ed-dock-fit-btn:hover:not(:disabled) {
+  background: var(--app-sage-200);
+}
+
+.ed-fit-card {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  border-radius: var(--ed-btn-radius);
+  font-size: 12.5px;
+  color: var(--app-ink);
+  background: var(--ed-glass);
+  backdrop-filter: blur(var(--ed-glass-blur)) saturate(var(--ed-glass-sat));
+  -webkit-backdrop-filter: blur(var(--ed-glass-blur)) saturate(var(--ed-glass-sat));
+  box-shadow: var(--ed-glass-edge), var(--ed-float-shadow);
+}
+
+.ed-fit-undo {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ed-fit-close {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: transparent;
+  color: var(--app-ink-3);
+  font-size: 15px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ed-fit-close:hover {
+  background: var(--ed-btn2-bg);
+  color: var(--app-ink);
+}
+
+/* Dashed Page Break & Page 2 Header Pill (below/between rendered pages) */
+.ed-page-break-bar {
+  width: 100%;
+  max-width: 794px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ed-page-break-line {
+  flex: 1;
+  border-top: 1.5px dashed var(--ed-ios-sep);
+}
+
+.ed-page-break-pill {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-glass);
+  color: var(--app-ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Keep-together pagination protection on print / multi-page */
+[data-ed-paper][data-ed-keep-together="true"] section,
+[data-ed-paper][data-ed-keep-together="true"] article,
+[data-ed-paper][data-ed-keep-together="true"] h2,
+[data-ed-paper][data-ed-keep-together="true"] h3 {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+[data-ed-paper][data-ed-keep-together="true"] h2,
+[data-ed-paper][data-ed-keep-together="true"] h3 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .ed-fit-card {
+    background: var(--ed-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ed-fit-card {
+    background: var(--ed-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
