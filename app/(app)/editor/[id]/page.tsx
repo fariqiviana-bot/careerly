@@ -10,6 +10,7 @@ import { WebsiteView } from "@/components/website-view";
 import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
 import { CoverLetterPanel, ReferencesPanel } from "@/components/editor/doc-sheet-panels";
 import { DesignPanel } from "@/components/editor/design-panel";
+import { CheckPanel, TailorPanel, AtsCanvasView } from "@/components/editor/check-tailor-panels";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
 import { estimateLivePageFit, MIN_SAFE_FONT_PT } from "@/lib/editor/page-fit";
@@ -290,6 +291,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [activeSection, setActiveSection] = useState<string>("personal");
   const [writeView, setWriteView] = useState<WriteViewMode>("section");
   const [hoverSeriesId, setHoverSeriesId] = useState<string | null>(null);
+  const [hydratedTargetJob, setHydratedTargetJob] = useState<{ title?: string; company?: string; jd?: string }>({});
   const [undoStack, setUndoStack] = useState<Content[]>([]);
   const [redoStack, setRedoStack] = useState<Content[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
@@ -522,7 +524,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       }
     }
     else if (panelParam === "design" || panelParam === "designer") setStudioTab("designer");
-    else if (panelParam === "check" || panelParam === "analyzer") setStudioTab("analyzer");
+    else if (panelParam === "check" || panelParam === "analyzer") { setStudioTab("analyzer"); if (sp.get("view") === "ats") setCanvasView("ats"); }
     else if (panelParam === "tailor") setStudioTab("tailor");
 
     const docParam = sp.get("doc");
@@ -581,6 +583,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         if (cancelled) return;
         if (remote) {
           if (remote.updatedAt) serverUpdatedAtRef.current = remote.updatedAt;
+          if (remote.targetJobTitle || remote.targetCompany || remote.targetJd) {
+            setHydratedTargetJob({
+              title: remote.targetJobTitle || undefined,
+              company: remote.targetCompany || undefined,
+              jd: remote.targetJd || undefined,
+            });
+          }
           hydratedDocRef.current = doc.id;
           setHydratedTick((t) => t + 1);
           lastSavedSigRef.current = JSON.stringify({
@@ -615,6 +624,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               settings: remote.settings,
               visibility: remote.visibility,
               sectionOrder: remote.sectionOrder,
+              tailoredJobTitle: remote.targetJobTitle ?? doc.tailoredJobTitle,
+              tailoredCompany: remote.targetCompany ?? doc.tailoredCompany,
+              tailoredJd: remote.targetJd ?? doc.tailoredJd,
             });
           }
           setSaveState("saved");
@@ -2281,63 +2293,44 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 onCustomLabelsChange={setCustomLabels}
                 onRequestUpgrade={() => router.push("/pricing")}
               />
+            ) : studioTab === "analyzer" ? (
+              <CheckPanel
+                doc={doc}
+                canvasView={canvasView}
+                onCanvasViewChange={setCanvasView}
+                onOpenTailor={() => setStudioTab("tailor")}
+                onOpenSage={() => setAiDrawerOpen(true)}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onJumpToSection={(sec) => {
+                  if (sec === "designer") {
+                    setStudioTab("designer");
+                    return;
+                  }
+                  setStudioTab("content");
+                  setActiveSection(sec);
+                  setWriteView("section");
+                }}
+              />
             ) : (
-              <>
-                <div className="ed-panel-head">
-                  {studioTab === "analyzer" ? (
-                    <>
-                      <div className="ed-panel-kicker">
-                        <span>STUDIO / CHECK</span>
-                        {checkTotal > 0 && (
-                          <span className="app-tnum text-[var(--app-ok-ink)]">
-                            {checkPassed} of {checkTotal} pass
-                          </span>
-                        )}
-                      </div>
-                      <h2 className="ed-panel-title">Check</h2>
-                      <p className="ed-panel-sub">
-                        ATS parsing, impact metrics, and instant fixes.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="ed-panel-kicker">
-                        <span>STUDIO / TAILOR</span>
-                      </div>
-                      <h2 className="ed-panel-title">Tailor</h2>
-                      <p className="ed-panel-sub">
-                        Match your resume to a job ad with grounded changes.
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                <div className="ed-panel-scroll scrollbar-thin">
-
-
-                  {(studioTab === "analyzer" || studioTab === "tailor") && (
-                    <AnalyzerTailorPanel
-                      doc={doc}
-                      mode={studioTab}
-                      onRequestUpgrade={() => router.push("/pricing")}
-                      onTailorPreviewChange={(preview) => {
-                        setTailorPreview(preview);
-                        if (preview) setTailorViewMode("after");
-                      }}
-                      externalTailorResetSignal={tailorResetSignal}
-                      onJumpToSection={(sec) => {
-                        if (sec === "designer") {
-                          setStudioTab("designer");
-                          return;
-                        }
-                        setStudioTab("content");
-                        setActiveSection(sec);
-                        setWriteView("section");
-                      }}
-                    />
-                  )}
-                </div>
-              </>
+              <TailorPanel
+                hydratedTargetJob={hydratedTargetJob}
+                doc={doc}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onTailorPreviewChange={(preview) => {
+                  setTailorPreview(preview);
+                  if (preview) setTailorViewMode("after");
+                }}
+                externalTailorResetSignal={tailorResetSignal}
+                onJumpToSection={(sec) => {
+                  if (sec === "designer") {
+                    setStudioTab("designer");
+                    return;
+                  }
+                  setStudioTab("content");
+                  setActiveSection(sec);
+                  setWriteView("section");
+                }}
+              />
             )}
           </section>
 
@@ -2415,6 +2408,29 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             <div className="ed-stage scrollbar-thin">
               {canvasView === "recruiter" ? (
                 <div className="ed-paper-wrap">
+                  {studioTab === "tailor" && !hoverTplMeta && (
+                    <div className="ed-pvpill-wrap w-full">
+                      <div data-testid="tailor-copy-pill" className="ed-tbar">
+                        <span className="ed-pill ed-pill-gold">Tailored copy</span>
+                        <span className="truncate">
+                          {tailorPreview?.company || doc.tailoredCompany || hydratedTargetJob.company || "Target"}{" "}
+                          {"\u00B7"} {tailorPreview?.jobTitle || doc.tailoredJobTitle || hydratedTargetJob.title || doc.content.role || "Role"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTailorPreview(null);
+                            setTailorResetSignal((n) => n + 1);
+                            setStudioTab("content");
+                            setWriteView("root");
+                          }}
+                          className="ed-dock-fit-btn h-6 px-2.5 text-[11.5px]"
+                        >
+                          Open original
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {hoverTplMeta && (
                     <div className="ed-pvpill-wrap w-full">
                       <div data-testid="design-hover-pill" className="ed-pvpill">
@@ -2509,64 +2525,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   )}
                 </div>
               ) : (
-                <div className="w-full max-w-[794px]">
-                  <AtsPlainView data={liveAnalysis?.atsView || null} />
-                </div>
-              )}
-
-              {tailorPreview && (
-                <div className="ed-tailor-bar">
-                  <div className="inline-flex items-center gap-1 rounded-full bg-[var(--app-fill-3)] p-0.5 text-[11.5px]">
-                    <button
-                      type="button"
-                      onClick={() => setTailorViewMode("before")}
-                      className={cn(
-                        "cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors",
-                        tailorViewMode === "before"
-                          ? "bg-[var(--app-paper)] text-[var(--app-ink)]"
-                          : "text-[var(--app-paper)] opacity-80 hover:opacity-100"
-                      )}
-                    >
-                      Before
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTailorViewMode("after")}
-                      className={cn(
-                        "cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors",
-                        tailorViewMode === "after"
-                          ? "bg-[var(--app-paper)] text-[var(--app-ink)]"
-                          : "text-[var(--app-paper)] opacity-80 hover:opacity-100"
-                      )}
-                    >
-                      After
-                    </button>
-                  </div>
-
-                  <span className="px-1.5 text-[11.5px] opacity-90">
-                    <strong className="font-semibold">
-                      {tailorPreview.proposals.length} {tailorPreview.proposals.length === 1 ? "change" : "changes"}
-                    </strong>{" "}
-                    {"\u00B7"} match {tailorPreview.beforeMatch} {"\u2192"} {tailorPreview.afterMatch} {"\u00B7"} all from your resume
-                  </span>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleRejectAllTailorPreview}
-                      className="cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium opacity-80 hover:opacity-100"
-                    >
-                      Reject all
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleAcceptAndSaveTailoredCopy}
-                      className="cursor-pointer rounded-full bg-[var(--app-paper)] px-3 py-1 text-[11.5px] font-semibold text-[var(--app-ink)]"
-                    >
-                      Accept &amp; save copy
-                    </button>
-                  </div>
-                </div>
+                <AtsCanvasView doc={doc} />
               )}
             </div>
 
