@@ -11,6 +11,7 @@ import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel"
 import { CoverLetterPanel, ReferencesPanel } from "@/components/editor/doc-sheet-panels";
 import { DesignPanel } from "@/components/editor/design-panel";
 import { CheckPanel, TailorPanel, AtsCanvasView } from "@/components/editor/check-tailor-panels";
+import { ExportPopover, PlansModal, ExportDoneCard, type ExportDoneInfo } from "@/components/editor/export-overlays";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
 import { estimateLivePageFit, MIN_SAFE_FONT_PT } from "@/lib/editor/page-fit";
@@ -295,6 +296,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [undoStack, setUndoStack] = useState<Content[]>([]);
   const [redoStack, setRedoStack] = useState<Content[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [exportDone, setExportDone] = useState<ExportDoneInfo | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
@@ -526,6 +529,25 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     else if (panelParam === "design" || panelParam === "designer") setStudioTab("designer");
     else if (panelParam === "check" || panelParam === "analyzer") { setStudioTab("analyzer"); if (sp.get("view") === "ats") setCanvasView("ats"); }
     else if (panelParam === "tailor") setStudioTab("tailor");
+    const overlayParam = (sp.get("overlay") || "").toLowerCase();
+    if (overlayParam === "export") {
+      setExportOpen(true);
+      setPlansOpen(false);
+    } else if (overlayParam === "plans") {
+      setPlansOpen(true);
+      setExportOpen(false);
+    } else if (overlayParam === "done") {
+      setExportOpen(false);
+      setExportDone({
+        fileName: `${(doc.content.name || doc.title || "Resume").replace(/\s+/g, "-")}.pdf`,
+        format: "PDF",
+        pageCount: Number(doc.settings?.pageCount) || 1,
+        pageSize: String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4",
+        isFree: !proSeriesIds.includes(String(doc.series || doc.template || "11")),
+        versionLabel: `Downloaded ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+        companyName: doc.tailoredCompany || hydratedTargetJob.company,
+      });
+    }
 
     const docParam = sp.get("doc");
     if (docParam === "resume" || docParam === "cover" || docParam === "references") {
@@ -1381,7 +1403,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   };
 
-  const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume", overrideContent?: Content) => {
+  const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume", overrideContent?: Content, opts?: { overrideSeriesId?: string; fileName?: string }) => {
     setExportBusy(`pdf-${mode}`);
     setExportStatusMsg("Preparing your print-ready PDF\u2026");
     dispatchEditorLiveJob({ id: "editor-export", status: "running", title: "Exporting PDF\u2026", progressLabel: "Preparing", percent: 35 });
@@ -1392,11 +1414,11 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       await apiDownloadVectorPdf(
         {
           documentId: doc.id,
-          seriesId: sId,
+          seriesId: opts?.overrideSeriesId || sId,
           mode,
           pageSize,
           pageCount,
-          fileName: doc.content.name || doc.title,
+          fileName: opts?.fileName || doc.content.name || doc.title,
           accent: doc.accent || defaultSeriesAccent(sId),
           font: doc.font || "Merriweather",
           language: doc.language || "English",
@@ -1416,6 +1438,18 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       );
       setExportOpen(false);
       dispatchEditorLiveJob({ id: "editor-export", status: "done", title: "PDF downloaded", progressLabel: "Ready" });
+      const dlStamp = `Downloaded ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+      apiCreateVersion(doc.id, dlStamp, "manual").catch(() => {});
+      const usedSeries = opts?.overrideSeriesId || sId;
+      setExportDone({
+        fileName: `${(opts?.fileName || doc.content.name || doc.title || "Resume").replace(/\s+/g, "-")}.pdf`,
+        format: "PDF",
+        pageCount,
+        pageSize,
+        isFree: !proSeriesIds.includes(usedSeries),
+        versionLabel: dlStamp,
+        companyName: doc.tailoredCompany || hydratedTargetJob.company,
+      });
       toast.success(
         mode === "combined"
           ? "Vector PDF (Resume + Cover Letter) downloaded!"
@@ -2728,230 +2762,84 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           </aside>
         </div>
       </div>
-      {/* EXPORT MODAL */}
-      <ResponsiveModal
+      {/* EXPORT POPOVER, PASS GATE, PLANS MODAL & EXPORT DONE (Task 9 · golden 13-16) */}
+      <ExportPopover
         open={exportOpen}
-        onOpenChange={setExportOpen}
-        title={`Export & Download — (${tplMeta.name})`}
-        description="Download your live edited document or access the original static Word, PDF, and Google Docs master files."
-      >
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2.5 rounded-2xl border border-border bg-card p-4">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-primary">
-                1. Live Edited Document
-              </div>
-              <Badge variant="secondary" className="rounded-full text-[10px]">
-                {doc.settings?.pageSize || "A4"} · {doc.settings?.pageCount || 1}P
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Generated directly from the changes you made in the Studio editor.
-            </p>
+        onClose={() => setExportOpen(false)}
+        doc={doc}
+        tplMeta={tplMeta}
+        activeSheet={activeSheetTab}
+        onSwitchSheet={switchActiveDoc}
+        isProTier={isProTier}
+        isProSeries={proSeriesIds.includes(sId)}
+        blankHits={unfilledBlanks}
+        onFillBlank={jumpToFirstBlank}
+        onExportWithoutBlanks={() =>
+          handlePrintVectorPdf(
+            activeSheetTab,
+            stripLinesWithBlanks(doc.content),
+            !isProTier && proSeriesIds.includes(sId) ? { overrideSeriesId: "11" } : undefined
+          )
+        }
+        exportBusy={exportBusy}
+        exportStatusMsg={exportStatusMsg}
+        onDownloadPdf={(opts) => handlePrintVectorPdf(activeSheetTab, undefined, opts)}
+        onDownloadTxt={async (fileStem) => {
+          await handleExportTxt();
+          setExportOpen(false);
+          const dlStamp = `Downloaded ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+          setExportDone({
+            fileName: `${(fileStem || doc.content.name || doc.title || "Resume").replace(/\s+/g, "-")}.txt`,
+            format: "TXT",
+            pageCount: totalPages,
+            pageSize: activePageSize,
+            isFree: true,
+            versionLabel: dlStamp,
+            companyName: doc.tailoredCompany || hydratedTargetJob.company,
+          });
+        }}
+        onDownloadDocx={(mode) => handleExportLiveDocx(activeSheetTab, mode)}
+        onDownloadCombinedPdf={() => handlePrintVectorPdf("combined")}
+        onDownloadZipBundle={handleExportZipBundle}
+        onOpenPlans={() => {
+          setExportOpen(false);
+          setPlansOpen(true);
+        }}
+        companyLabel={doc.tailoredCompany || hydratedTargetJob.company || undefined}
+      />
 
-            {exportStatusMsg && (
-              <div role="status" className="flex items-center gap-2 rounded-xl border border-[var(--app-sage-200)] bg-[var(--app-sage-50)] px-3 py-2 text-xs font-medium text-[var(--app-forest)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                <span>{exportStatusMsg}</span>
-              </div>
-            )}
+      <PlansModal
+        open={plansOpen}
+        onClose={() => setPlansOpen(false)}
+        isProTier={isProTier}
+        onSelectPlan={(planSku) => {
+          setPlansOpen(false);
+          router.push(`/pricing?plan=${encodeURIComponent(planSku)}`);
+        }}
+      />
 
-            {!isProTier && proSeriesIds.includes(sId) && (
-              <div className="rounded-xl border border-[var(--app-hair)] bg-[var(--ed-panel-bg)] px-3 py-2 text-[11px] leading-relaxed text-[var(--app-ink-2)]">
-                <strong>Pro Preview active:</strong> Series {sId} is open to edit &amp; preview. Upgrade to export this series, or switch to Free Series 11, 12, or 14 for an instant watermark-free PDF.
-              </div>
-            )}
-
-            {blankCount > 0 && (
-              <div data-testid="export-blanks-guard" className="ed-blanks-guard">
-                <div className="text-[12px] font-semibold text-[var(--ed-blank-ink)]">
-                  Fill {blankCount} {blankCount === 1 ? "blank" : "blanks"} before download
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[var(--app-ink-2)]">
-                  Sage left a placeholder like <span className="ed-blank-pill">{unfilledBlanks[0]?.token}</span> in{" "}
-                  <strong>{unfilledBlanks[0]?.sectionLabel}</strong> so no number is ever invented.
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={jumpToFirstBlank}
-                    className="ed-btn ed-btn-primary h-7 px-3 text-[11.5px]"
-                  >
-                    Fill {blankCount === 1 ? "blank" : "blanks"}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="export-without-blank-btn"
-                    disabled={Boolean(exportBusy)}
-                    onClick={() =>
-                      handlePrintVectorPdf(
-                        doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume",
-                        stripLinesWithBlanks(doc.content)
-                      )
-                    }
-                    className="ed-btn h-7 bg-[var(--ed-group-bg)] px-3 text-[11.5px] text-[var(--app-ink)]"
-                  >
-                    Export without {blankCount === 1 ? "that line" : "those lines"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-2 pt-2">
-              <Button
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy) || blankCount > 0}
-                onClick={() => handlePrintVectorPdf(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume")}
-              >
-                <span className="flex items-center gap-2">
-                  {exportBusy?.startsWith("pdf-") ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} Download Live Vector PDF
-                </span>
-                <Badge variant="secondary" className="text-[10px]">
-                  {!proSeriesIds.includes(sId) ? "Free · Clean PDF" : isProTier ? "Vector PDF" : "Pro Export"}
-                </Badge>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl border-primary/40 bg-sage-mist/25 text-primary hover:bg-sage-mist"
-                disabled={Boolean(exportBusy)}
-                onClick={() => handleExportLiveDocx(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume", "visual")}
-              >
-                <span className="flex items-center gap-2">
-                  {exportBusy?.startsWith("docx-visual") ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : !isProTier ? (
-                    <LockIcon className="h-4 w-4" />
-                  ) : (
-                    <FileText className="h-4 w-4" />
-                  )}
-                  Download True Word (.docx)
-                </span>
-                <Badge className="bg-[var(--app-ok-bg)] text-[10px] text-[var(--app-ok-ink)] hover:bg-[var(--app-ok-bg)]">
-                  {!isProTier ? "Pro · 1:1 Word" : ["11", "12", "14"].includes(sId) ? "100% ATS-Native" : "1:1 Visual \u2192 Word"}
-                </Badge>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={() => handleExportLiveDocx(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume", "ats")}
-              >
-                <span className="flex items-center gap-2">
-                  {exportBusy?.startsWith("docx-ats") ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : !isProTier ? (
-                    <LockIcon className="h-4 w-4" />
-                  ) : (
-                    <FileText className="h-4 w-4" />
-                  )}
-                  Download Strict ATS Word (.docx)
-                </span>
-                <span className="text-[10px] text-muted-foreground">{!isProTier ? "Pro" : "0 Tables · 0 Boxes"}</span>
-              </Button>
-              {!isProTier && (
-                <p className="px-1 text-[11px] leading-relaxed text-[var(--app-ink-2)]">
-                  True 1:1 MS Word (.docx) &amp; ZIP packages keep exact margins, fonts, and spacing — unlock with Monthly Pro ($12/mo) or a one-time Job Hunt Pass (zero auto-renewal).
-                </p>
-              )}
-              {!["11", "12", "14"].includes(sId) && (
-                <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
-                  True Word keeps this template&apos;s exact 1:1 layout for Word editing &amp; direct email. For strict ATS portals, download <strong>Vector PDF</strong> or switch to an ATS-Native template (Series 11, 12, or 14).
-                </p>
-              )}
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={() => handlePrintVectorPdf("combined")}
-              >
-                <span className="flex items-center gap-2">
-                  <Layers className="h-4 w-4" /> Combine Resume + Cover Letter (PDF)
-                </span>
-                <span className="text-[10px] text-muted-foreground">Merged</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={handleExportZipBundle}
-              >
-                <span className="flex items-center gap-2">
-                  {exportBusy === "zip" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Package className="h-4 w-4" />
-                  )}
-                  Full Application Bundle (.zip)
-                </span>
-                <span className="text-[10px] text-muted-foreground">3 DOCX + TXT</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={handleExportTxt}
-              >
-                <span className="flex items-center gap-2">
-                  <FileText className="h-4 w-4" /> Download Plain Text (.txt)
-                </span>
-                <span className="text-[10px] text-[var(--app-ok-ink)]">ATS Raw</span>
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-foreground">
-                2. Original {tplMeta.name} Package
-              </div>
-              <Badge variant="outline" className="rounded-full text-[10px]">
-                Master Files
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Direct downloads of the master `.docx`, `.pdf`, and Google Docs template files.
-            </p>
-
-            <div className="max-h-[210px] space-y-1.5 overflow-y-auto pr-1 pt-1">
-              {tplMeta.files
-                .filter((f) => f.size === (doc.settings?.pageSize === "Letter" ? "letter" : "a4"))
-                .map((f, i) => (
-                  <a
-                    key={i}
-                    href={f.url || f.path}
-                    download
-                    className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium transition-colors hover:border-primary hover:bg-sage-mist/30"
-                  >
-                    <span className="capitalize">
-                      {f.doc} {f.pages ? `(${f.pages}P)` : ""} — {f.size.toUpperCase()}
-                    </span>
-                    <Badge variant="secondary" className="uppercase text-[10px]">
-                      .{f.format}
-                    </Badge>
-                  </a>
-                ))}
-
-              {tplMeta.gdocs.slice(0, 4).map((g) => (
-                <a
-                  key={g.id}
-                  href={g.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-xl border border-sage-line bg-sage-mist/30 px-3 py-2 text-xs font-medium text-primary hover:bg-sage-mist"
-                >
-                  <span className="truncate">{g.label || `Google Docs — ${g.doc}`}</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </ResponsiveModal>
+      <ExportDoneCard
+        info={exportDone}
+        onClose={() => setExportDone(null)}
+        onOpenHistory={() => {
+          setExportDone(null);
+          setHistoryOpen(true);
+        }}
+        onWriteCoverLetter={() => {
+          setExportDone(null);
+          switchActiveDoc("cover");
+          setStudioTab("content");
+          if (panelCollapsed) setPanelCollapsed(false);
+        }}
+        onOpenTracker={() => {
+          setExportDone(null);
+          router.push("/tracker");
+        }}
+        onOpenShare={() => {
+          setExportDone(null);
+          setShareOpen(true);
+        }}
+      />
 
       <FarnaviPaywallModal
         open={paywallOpen}
