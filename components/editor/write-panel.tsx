@@ -151,6 +151,7 @@ export function WritePanel({
   onOpenImport,
   onOpenSage,
   onRunAutoFit,
+  onPatchContent,
   addSectionSignal = 0,
 }: {
   doc: Doc;
@@ -164,6 +165,7 @@ export function WritePanel({
   onOpenImport: () => void;
   onOpenSage: () => void;
   onRunAutoFit: () => void;
+  onPatchContent?: (next: Content) => void;
   addSectionSignal?: number;
 }) {
   const { updateDoc, user } = useStore();
@@ -1288,9 +1290,9 @@ export function WritePanel({
             activeSection === "personal" ? (
               <ContactSectionEditor doc={doc} />
             ) : activeSection === "summary" ? (
-              <SummarySectionEditor doc={doc} />
+              <SummarySectionEditor doc={doc} onPatchContent={onPatchContent} />
             ) : activeSection === "experience" ? (
-              <ExperienceSectionEditor doc={doc} onOpenImport={onOpenImport} selectedRoleId={selectedExpRoleId} onSelectRoleId={setSelectedExpRoleId} />
+              <ExperienceSectionEditor doc={doc} onOpenImport={onOpenImport} selectedRoleId={selectedExpRoleId} onSelectRoleId={setSelectedExpRoleId} onPatchContent={onPatchContent} />
             ) : activeSection === "education" ? (
               <EducationSectionEditor doc={doc} />
             ) : activeSection === "skills" ? (

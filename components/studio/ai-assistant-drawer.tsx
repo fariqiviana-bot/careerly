@@ -178,7 +178,10 @@ export function AiAssistantDrawer({
     if (!text || busy) return;
     setInput("");
     setSummaryVariants([]);
-    setStreamStage("Connecting to AI Copilot...");
+    setStreamStage("Connecting to Sage\u2026");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("farnavi:live-job", { detail: { id: "editor-sage", status: "running", title: "Sage is drafting\u2026", progressLabel: "Grounded", percent: 48 } }));
+    }
     setStreamDraft("");
 
     const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: "user", text };
@@ -225,6 +228,9 @@ export function AiAssistantDrawer({
         },
       ]);
       refreshEntitlements();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("farnavi:live-job", { detail: { id: "editor-sage", status: "done", title: "Sage reply ready", progressLabel: "Review" } }));
+      }
     } catch (err: any) {
       if (err?.name === "AbortError") {
         setMessages((prev) => [
@@ -295,7 +301,7 @@ export function AiAssistantDrawer({
                   variant="secondary"
                   className={cn(
                     "text-[9px]",
-                    status?.configured ? "bg-[#e6f0e8] text-[#33613d]" : ""
+                    status?.configured ? "bg-[var(--app-ok-bg)] text-[var(--app-ok-ink)]" : ""
                   )}
                 >
                   {status?.modeLabel || "Ready"}
@@ -307,7 +313,7 @@ export function AiAssistantDrawer({
                 )}
               </div>
               <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                <ShieldCheck className="h-3 w-3 text-[#33613d]" />
+                <ShieldCheck className="h-3 w-3 text-[var(--app-ok-ink)]" />
                 <span>Anti-hallucination mode: grounded in your real experience</span>
               </div>
             </div>
@@ -459,7 +465,7 @@ export function AiAssistantDrawer({
                             {beforeVal}
                           </div>
                         )}
-                        <div className="rounded-lg border border-[#c9d7c2] bg-card p-2 text-[11px] text-foreground">
+                        <div className="rounded-lg border border-[var(--app-sage-200)] bg-card p-2 text-[11px] text-foreground">
                           {Array.isArray(p.value) ? p.value.join(", ") : p.value}
                         </div>
                       </div>

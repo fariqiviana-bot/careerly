@@ -9,6 +9,7 @@ import { ResumeRender } from "@/components/render";
 import { WebsiteView } from "@/components/website-view";
 import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
+import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
 import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
 import { StudioOutline, OutlineToggleChip } from "@/components/studio/studio-outline";
@@ -1361,7 +1362,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   };
 
-  const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume") => {
+  const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume", overrideContent?: Content) => {
     setExportBusy(`pdf-${mode}`);
     setExportStatusMsg("Preparing your print-ready PDF\u2026");
     dispatchEditorLiveJob({ id: "editor-export", status: "running", title: "Exporting PDF\u2026", progressLabel: "Preparing", percent: 35 });
@@ -1380,7 +1381,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           accent: doc.accent || defaultSeriesAccent(sId),
           font: doc.font || "Merriweather",
           language: doc.language || "English",
-          content: doc.content,
+          content: overrideContent || doc.content,
           settings: doc.settings || {},
           visibility: doc.visibility || {},
           sectionOrder: doc.sectionOrder || [],
@@ -1436,7 +1437,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   const handleExportLiveDocx = async (
     kind: "resume" | "cover" | "references" = "resume",
-    mode: "visual" | "ats" = "visual"
+    mode: "visual" | "ats" = "visual",
+    overrideContent?: Content
   ) => {
     setExportBusy(`docx-${mode}-${kind}`);
     try {
@@ -1449,7 +1451,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
         pageCount: (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3,
         fileName: doc.content.name || doc.title,
-        content: doc.content,
+        content: overrideContent || doc.content,
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
@@ -1771,14 +1773,22 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   }, [studioTab, writeView, activeSection, canvasView, doc.content.name]);
 
-  const blankCount = (() => {
-    try {
-      const matches = JSON.stringify(doc.content).match(/\[_{2,}[^\]]*\]/g);
-      return matches ? matches.length : 0;
-    } catch {
-      return 0;
+  const unfilledBlanks = findUnfilledBlanks(doc.content);
+  const blankCount = unfilledBlanks.length;
+
+  const jumpToFirstBlank = () => {
+    const first = unfilledBlanks[0];
+    if (!first) return;
+    setExportOpen(false);
+    if (first.section === "cover") {
+      updateDoc(doc.id, { activeTab: "cover" });
+      return;
     }
-  })();
+    setStudioTab("content");
+    if (panelCollapsed) setPanelCollapsed(false);
+    setActiveSection(first.section);
+    setWriteView("section");
+  };
 
   const isFreeSeries = !proSeriesIds.includes(sId);
   const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0.89) * 100)}%`;
@@ -2184,6 +2194,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 onOpenImport={() => setImportOpen(true)}
                 onOpenSage={() => setAiDrawerOpen(true)}
                 onRunAutoFit={handleRunAutoFit}
+                onPatchContent={handlePatchContent}
                 addSectionSignal={addSectionSignal}
               />
             ) : (
@@ -2547,12 +2558,18 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   <span className="ed-dock-sep hidden md:block" aria-hidden="true" />
 
                   {blankCount > 0 ? (
-                    <span className="ed-dock-status hidden md:inline-flex" data-tone="warn">
+                    <button
+                      type="button"
+                      onClick={jumpToFirstBlank}
+                      className="ed-dock-status ed-dock-status-btn hidden md:inline-flex"
+                      data-tone="warn"
+                      title="Jump to unfilled Sage blank"
+                    >
                       <MessageSquare strokeWidth={1.7} className="h-3.5 w-3.5" />
                       <span>
                         {blankCount} {blankCount === 1 ? "blank" : "blanks"} to fill before download
                       </span>
-                    </span>
+                    </button>
                   ) : isFreeSeries ? (
                     <span className="ed-dock-status hidden md:inline-flex">
                       <span>Free {"\u2713"}</span>
@@ -2622,10 +2639,45 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               </div>
             )}
 
+            {blankCount > 0 && (
+              <div data-testid="export-blanks-guard" className="ed-blanks-guard">
+                <div className="text-[12px] font-semibold text-[var(--ed-blank-ink)]">
+                  Fill {blankCount} {blankCount === 1 ? "blank" : "blanks"} before download
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--app-ink-2)]">
+                  Sage left a placeholder like <span className="ed-blank-pill">{unfilledBlanks[0]?.token}</span> in{" "}
+                  <strong>{unfilledBlanks[0]?.sectionLabel}</strong> so no number is ever invented.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={jumpToFirstBlank}
+                    className="ed-btn ed-btn-primary h-7 px-3 text-[11.5px]"
+                  >
+                    Fill {blankCount === 1 ? "blank" : "blanks"}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="export-without-blank-btn"
+                    disabled={Boolean(exportBusy)}
+                    onClick={() =>
+                      handlePrintVectorPdf(
+                        doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume",
+                        stripLinesWithBlanks(doc.content)
+                      )
+                    }
+                    className="ed-btn h-7 bg-[var(--ed-group-bg)] px-3 text-[11.5px] text-[var(--app-ink)]"
+                  >
+                    Export without {blankCount === 1 ? "that line" : "those lines"}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2 pt-2">
               <Button
                 className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
+                disabled={Boolean(exportBusy) || blankCount > 0}
                 onClick={() => handlePrintVectorPdf(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume")}
               >
                 <span className="flex items-center gap-2">

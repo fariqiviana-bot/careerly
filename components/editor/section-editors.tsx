@@ -6,6 +6,7 @@ import { apiUploadMedia } from "@/lib/api/media-client";
 import { useStore, uid, type Doc, type Content, type Exp, type Edu } from "@/lib/store";
 import { PREWRITTEN_PHRASES } from "@/lib/catalog";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
+import { SAGE_BLANK_PATTERN } from "@/lib/editor/sage-blanks";
 import { getBullets } from "@/components/render/series-all";
 import { ResponsiveModal } from "@/components/shared";
 import {
@@ -508,9 +509,16 @@ export function ContactSectionEditor({ doc }: { doc: Doc }) {
 // ============================================================================
 // 2. SUMMARY SECTION EDITOR (06-write-summary)
 // ============================================================================
-export function SummarySectionEditor({ doc }: { doc: Doc }) {
+export function SummarySectionEditor({
+  doc,
+  onPatchContent,
+}: {
+  doc: Doc;
+  onPatchContent?: (next: Content) => void;
+}) {
   const { updateDoc } = useStore();
   const c = doc.content;
+  const [appliedSource, setAppliedSource] = useState<string | null>(null);
   const [tone, setTone] = useState<"short" | "balanced" | "detailed">("balanced");
   const [summaryVersion, setSummaryVersion] = useState<"general" | "tailored">("general");
   const [tailoredDraft, setTailoredDraft] = useState<string>("");
@@ -525,8 +533,10 @@ export function SummarySectionEditor({ doc }: { doc: Doc }) {
   const targetPct = Math.min(100, Math.round((charCount / 600) * 100));
   const meterTone = charCount >= 300 && charCount <= 600 ? "ok" : charCount > 600 ? "warn" : "need";
 
-  const patchSummary = (next: string) => {
-    updateDoc(doc.id, { content: { ...c, summary: next } });
+  const patchSummary = (next: string, recordUndo = false) => {
+    const merged = { ...c, summary: next };
+    if (recordUndo && onPatchContent) onPatchContent(merged);
+    else updateDoc(doc.id, { content: merged });
   };
 
   // Grounded Sage draft strictly from user's own Experience & Skills (never invents metrics)
@@ -584,6 +594,12 @@ export function SummarySectionEditor({ doc }: { doc: Doc }) {
             {charCount} / 300{"\u2013"}600 chars {"\u00B7"} {linesEst} of 3 lines {"\u00B7"} {wordsCount} words
           </span>
         </div>
+        {appliedSource && (
+          <div className="ed-src-chip mt-2">
+            <Sparkles strokeWidth={1.7} className="h-3 w-3" />
+            <span>{appliedSource}</span>
+          </div>
+        )}
       </div>
 
       {/* Tone segmented control (06-write-summary) */}
@@ -674,10 +690,11 @@ export function SummarySectionEditor({ doc }: { doc: Doc }) {
                 type="button"
                 onClick={() => {
                   const prev = summaryText;
-                  patchSummary(sageProposal.text);
+                  patchSummary(sageProposal.text, true);
+                  setAppliedSource(sageProposal.source);
                   setSageProposal(null);
                   toast("Summary updated", {
-                    action: { label: "Undo", onClick: () => patchSummary(prev) },
+                    action: { label: "Undo", onClick: () => { patchSummary(prev); setAppliedSource(null); } },
                   });
                 }}
                 className="ed-prop-btn ed-prop-btn-pri"
@@ -808,15 +825,21 @@ export function ExperienceSectionEditor({
   onOpenImport,
   selectedRoleId,
   onSelectRoleId,
+  onPatchContent,
 }: {
   doc: Doc;
   onOpenImport: () => void;
   selectedRoleId: string | null;
   onSelectRoleId: (id: string | null) => void;
+  onPatchContent?: (next: Content) => void;
 }) {
   const { updateDoc } = useStore();
   const c = doc.content;
   const exps = c.experience || [];
+  const [sageSourcesByKey, setSageSourcesByKey] = useState<Record<string, string>>({});
+  const [typeOwnOpen, setTypeOwnOpen] = useState(false);
+  const [typeOwnNote, setTypeOwnNote] = useState("");
+  const [blankFillDrafts, setBlankFillDrafts] = useState<Record<string, string>>({});
 
   const setSelectedRoleId = onSelectRoleId;
   const [dateSheetRoleId, setDateSheetRoleId] = useState<string | null>(null);
@@ -836,19 +859,25 @@ export function ExperienceSectionEditor({
     source: string;
   } | null>(null);
 
-  const patchExps = (next: Exp[]) => {
-    updateDoc(doc.id, { content: { ...c, experience: next } });
+  const patchExps = (next: Exp[], recordUndo = false) => {
+    const merged = { ...c, experience: next };
+    if (recordUndo && onPatchContent) onPatchContent(merged);
+    else updateDoc(doc.id, { content: merged });
   };
 
-  const updateOneExp = (id: string, patch: Partial<Exp>) => {
-    patchExps(exps.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+  const updateOneExp = (id: string, patch: Partial<Exp>, recordUndo = false) => {
+    patchExps(exps.map((e) => (e.id === id ? { ...e, ...patch } : e)), recordUndo);
   };
 
-  const setRoleBullets = (role: Exp, nextBullets: string[]) => {
-    updateOneExp(role.id, {
-      bullets: nextBullets,
-      description: nextBullets.map((b) => `\u2022 ${b}`).join("\n"),
-    });
+  const setRoleBullets = (role: Exp, nextBullets: string[], recordUndo = false) => {
+    updateOneExp(
+      role.id,
+      {
+        bullets: nextBullets,
+        description: nextBullets.map((b) => `\u2022 ${b}`).join("\n"),
+      },
+      recordUndo
+    );
   };
 
   // Group roles by company (preserving order)
@@ -1263,9 +1292,61 @@ export function ExperienceSectionEditor({
                     className="ed-bul-ta"
                   />
 
+                  {sageSourcesByKey[bKey] && (
+                    <div className="ed-src-chip mt-1">
+                      <Sparkles strokeWidth={1.7} className="h-3 w-3" />
+                      <span>{sageSourcesByKey[bKey]}</span>
+                    </div>
+                  )}
+
                   {hasBlank && (
-                    <div className="mt-1 text-[11.5px] font-medium text-[var(--ed-blank-ink)]">
-                      Fill the blank [__%], or remove it. Sage never guesses.
+                    <div className="ed-blank-helper mt-1.5">
+                      <span className="ed-blank-pill">
+                        {bText.match(SAGE_BLANK_PATTERN)?.[0] || "[__%]"}
+                      </span>
+                      <input
+                        type="text"
+                        value={blankFillDrafts[bKey] || ""}
+                        onChange={(e) =>
+                          setBlankFillDrafts({ ...blankFillDrafts, [bKey]: e.target.value })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && (blankFillDrafts[bKey] || "").trim()) {
+                            e.preventDefault();
+                            const filled = bText.replace(
+                              SAGE_BLANK_PATTERN,
+                              (blankFillDrafts[bKey] || "").trim()
+                            );
+                            const next = [...activeBullets];
+                            next[bIdx] = filled;
+                            setRoleBullets(selectedRole, next, true);
+                            setBlankFillDrafts({ ...blankFillDrafts, [bKey]: "" });
+                            toast.success("Blank filled");
+                          }
+                        }}
+                        placeholder="Type real number (e.g. 18%)"
+                        aria-label="Fill blank value"
+                        className="ed-blank-in"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const val = (blankFillDrafts[bKey] || "").trim();
+                          if (!val) return;
+                          const filled = bText.replace(SAGE_BLANK_PATTERN, val);
+                          const next = [...activeBullets];
+                          next[bIdx] = filled;
+                          setRoleBullets(selectedRole, next, true);
+                          setBlankFillDrafts({ ...blankFillDrafts, [bKey]: "" });
+                          toast.success("Blank filled");
+                        }}
+                        className="ed-blank-apply"
+                      >
+                        Fill
+                      </button>
+                      <span className="w-full text-[11px] text-[var(--ed-blank-ink)]">
+                        Fill the number, or remove it. Sage never guesses.
+                      </span>
                     </div>
                   )}
 
@@ -1400,7 +1481,9 @@ export function ExperienceSectionEditor({
                   const prev = [...activeBullets];
                   const next = [...activeBullets];
                   next[sageBulletDraft.bulletIdx] = sageBulletDraft.text;
-                  setRoleBullets(selectedRole, next);
+                  const targetKey = `${selectedRole.id}:${sageBulletDraft.bulletIdx}`;
+                  setRoleBullets(selectedRole, next, true);
+                  setSageSourcesByKey({ ...sageSourcesByKey, [targetKey]: sageBulletDraft.source });
                   setSageBulletDraft(null);
                   toast("Line updated", {
                     action: { label: "Undo", onClick: () => setRoleBullets(selectedRole, prev) },
@@ -1471,12 +1554,48 @@ export function ExperienceSectionEditor({
               ))}
               <button
                 type="button"
-                onClick={() => setActiveBulletKey(`${selectedRole.id}:${hasNoMetricBullet}`)}
+                onClick={() => setTypeOwnOpen((v) => !v)}
                 className="ed-tg-key ed-tg-key-wide"
               >
-                I&rsquo;ll write it myself
+                Type my own
               </button>
             </div>
+
+            {typeOwnOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const note = typeOwnNote.trim();
+                  if (!note) return;
+                  const base = activeBullets[hasNoMetricBullet].replace(/\.$/, "");
+                  const hasRealNum = /\d/.test(note);
+                  const drafted = hasRealNum
+                    ? `${base}, ${note.replace(/\.$/, "")}.`
+                    : `${base}, leading to ${note.replace(/\.$/, "")} by [__%].`;
+                  setSageBulletDraft({
+                    roleId: selectedRole.id,
+                    bulletIdx: hasNoMetricBullet,
+                    text: drafted,
+                    source: `from your note about "${note.slice(0, 42)}"`,
+                  });
+                  setTypeOwnNote("");
+                  setTypeOwnOpen(false);
+                }}
+                className="ed-type-own-form"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={typeOwnNote}
+                  onChange={(e) => setTypeOwnNote(e.target.value)}
+                  placeholder="e.g. cut checkout tickets by 18%, or fewer support calls"
+                  className="ed-ios-fld-in text-[13px]"
+                />
+                <button type="submit" className="ed-ios-go h-7 px-3 text-[12px]">
+                  Draft
+                </button>
+              </form>
+            )}
           </div>
         )}
 
