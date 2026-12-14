@@ -1473,3 +1473,513 @@
     to { opacity: 1; }
   }
 }
+
+/* ==========================================================================
+   TASK 3: SECTION EDITORS (03, 05, 06, g02, g06, g10, g12, g13, g14 · ZERO-HEX)
+   ========================================================================== */
+
+.ed-sec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Contact & Role Profile Head */
+.ed-ios-prof {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0 4px;
+}
+
+.ed-ios-ph {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-active);
+  color: var(--app-forest);
+  font-family: var(--app-font-serif);
+  font-size: 28px;
+  font-weight: 500;
+  display: grid;
+  place-items: center;
+}
+
+.ed-ios-cam {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-paper);
+  color: var(--app-forest);
+  box-shadow: var(--ed-lift-shadow);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ed-ios-co-av {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: var(--app-active);
+  color: var(--app-forest);
+  font-size: 22px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.ed-ios-edu-av {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: var(--app-active);
+  color: var(--app-forest);
+  display: grid;
+  place-items: center;
+}
+
+.ed-ios-co-sm {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-size: 9px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.ed-ios-prof-nm {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--app-ink);
+  text-align: center;
+}
+
+.ed-ios-prof-sb {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--app-ink-3);
+  text-align: center;
+}
+
+/* Info rows (05-write-contact) */
+.ed-ios-inf-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 9px 14px;
+}
+
+.ed-ios-inf-row + .ed-ios-inf-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 14px;
+  border-top: 0.5px solid var(--ed-ios-sep);
+}
+
+.ed-ios-inf-in {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 14.5px;
+  color: var(--app-ink);
+  outline: none;
+}
+
+.ed-ios-inf-in::placeholder {
+  color: var(--app-ink-3);
+}
+
+.ed-ios-inf-sub {
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--app-ink-3);
+}
+
+.ed-ios-sel-inline {
+  border: 0;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--app-forest);
+  cursor: pointer;
+  outline: none;
+}
+
+.ed-ios-seg-compact {
+  padding: 2px;
+}
+
+/* Note / Summary editor (06-write-summary) */
+.ed-ios-note {
+  background: var(--ed-group-bg);
+  border-radius: var(--ed-group-radius);
+  padding: 12px 14px;
+}
+
+.ed-ios-textarea {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--app-ink);
+  resize: vertical;
+  outline: none;
+}
+
+.ed-ios-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--app-ink-3);
+}
+
+.ed-ios-meter-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ed-kbd-bg);
+  overflow: hidden;
+}
+
+.ed-ios-meter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--app-need);
+  transition: width var(--ed-fast) var(--ed-ease);
+}
+
+.ed-ios-meter-bar i[data-tone="ok"] {
+  background: var(--app-ok);
+}
+
+.ed-ios-meter-bar i[data-tone="warn"] {
+  background: var(--app-stop);
+}
+
+/* Telegram-style Sage Bubble + Quick Answer Keyboard (06 / g01) */
+.ed-tg {
+  margin-top: 8px;
+}
+
+.ed-tg-bub {
+  background: var(--ed-group-bg);
+  border-radius: 16px 16px 16px 5px;
+  padding: 10px 12px 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--app-ink);
+  max-width: 94%;
+}
+
+.ed-tg-who {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-design);
+  margin-bottom: 3px;
+}
+
+.ed-tg-tm {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--app-ink-3);
+  text-align: right;
+}
+
+.ed-tg-kbd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+  max-width: 94%;
+}
+
+.ed-tg-key {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-btn2-bg);
+  color: var(--app-forest);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--ed-fast) var(--ed-ease);
+}
+
+.ed-tg-key:hover {
+  background: var(--app-active);
+}
+
+.ed-tg-key-wide {
+  grid-column: span 2;
+}
+
+.ed-prop-card {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--ed-group-radius);
+  background: var(--ed-group-bg);
+}
+
+.ed-prop-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ed-prop-btn {
+  flex: 1;
+  height: 32px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-btn2-bg);
+  color: var(--app-forest);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ed-prop-btn-pri {
+  background: var(--app-forest);
+  color: var(--app-paper);
+}
+
+/* Bullet Bank Rows (03 + g02) */
+.ed-bul-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.ed-bul-row + .ed-bul-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 46px;
+  border-top: 0.5px solid var(--ed-ios-sep);
+}
+
+.ed-bul-act {
+  background: var(--ed-select);
+}
+
+.ed-bul-off {
+  opacity: 0.72;
+}
+
+.ed-ios-rc-off {
+  width: 21px;
+  height: 21px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-kbd-bg);
+  flex: none;
+  cursor: pointer;
+}
+
+.ed-bul-ta {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--app-ink);
+  resize: none;
+  outline: none;
+}
+
+.ed-bul-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.ed-bul-len {
+  font-size: 11px;
+  color: var(--app-ink-3);
+  margin-right: auto;
+}
+
+.ed-bul-tb {
+  height: 25px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-group-bg);
+  color: var(--app-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.ed-bul-tb:hover {
+  background: var(--app-active);
+  color: var(--app-forest);
+}
+
+.ed-bul-tb-sage {
+  color: var(--app-design);
+}
+
+.ed-ios-tr {
+  font-size: 12.5px;
+  color: var(--app-ink-3);
+  white-space: nowrap;
+}
+
+.ed-ios-tr-warn {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--app-need-ink);
+  white-space: nowrap;
+}
+
+/* Smart Dates Month Picker Grid (g06-dates) */
+.ed-mpk {
+  background: var(--ed-group-bg);
+  border-radius: var(--ed-group-radius);
+  padding: 10px 12px;
+}
+
+.ed-mpk-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+  font-size: 14px;
+  color: var(--app-ink);
+}
+
+.ed-mpk-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ed-mpk-btn {
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--app-ink-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ed-mpk-btn:hover {
+  background: var(--ed-btn2-bg);
+}
+
+.ed-mpk-btn[data-active="true"] {
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-weight: 600;
+}
+
+.ed-info-banner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--ed-group-radius);
+  background: var(--ed-panel-bg);
+}
+
+/* Skills Chips (g12-skills) */
+.ed-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ed-sug-skill,
+.ed-chip-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-btn2-bg);
+  color: var(--app-forest);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ed-sug-skill:hover,
+.ed-chip-btn:hover {
+  background: var(--app-active);
+}
+
+.ed-chip-on {
+  background: var(--app-forest);
+  color: var(--app-paper);
+}
+
+/* Languages CEFR Bar (g14-languages) */
+.ed-lang-edit {
+  padding: 12px 14px;
+  background: var(--ed-panel-bg);
+}
+
+.ed-cefr-bar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 8px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ed-kbd-bg);
+}
+
+.ed-cefr-btn {
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ed-cefr-btn[data-active="true"] {
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-weight: 600;
+}
+
+/* Panel <-> Canvas Sync Highlight (--ed-highlight, no outline ring) */
+.ed-shell [data-ed-paper] [data-ed-hl="1"] {
+  background-color: var(--ed-highlight) !important;
+  border-radius: 4px;
+  transition: background-color var(--ed-med) var(--ed-ease);
+}

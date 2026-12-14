@@ -1736,6 +1736,41 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   }, [sId, doc.id, doc.content.extras, updateDoc]);
 
+  // Panel <-> Canvas sync: highlight active section heading on paper & scroll to it
+  useEffect(() => {
+    if (studioTab !== "content" || writeView !== "section" || canvasView !== "recruiter") return;
+    const host = document.querySelector<HTMLElement>("[data-ed-paper]");
+    if (!host) return;
+    host.querySelectorAll<HTMLElement>('[data-ed-hl="1"]').forEach((el) => {
+      el.removeAttribute("data-ed-hl");
+    });
+    const keywords: Record<string, string[]> = {
+      personal: [(doc.content.name || "").trim().toLowerCase()].filter(Boolean),
+      summary: ["summary", "profile", "about"],
+      experience: ["experience", "employment", "work history"],
+      education: ["education", "academic"],
+      skills: ["skills", "expertise", "competencies"],
+      certifications: ["certifications", "licenses", "credentials"],
+    };
+    const targets = activeSection.startsWith("extra:")
+      ? [activeSection.slice(6).toLowerCase()]
+      : keywords[activeSection] || [];
+    if (targets.length === 0) return;
+
+    const nodes = Array.from(host.querySelectorAll<HTMLElement>("h1, h2, h3, h4, div, span, p"));
+    const match = nodes.find((el) => {
+      if (el.children.length > 2) return false;
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (!t || t.length > 48) return false;
+      return targets.some((k) => t === k || t.includes(k));
+    });
+    if (match) {
+      match.setAttribute("data-ed-hl", "1");
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      match.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    }
+  }, [studioTab, writeView, activeSection, canvasView, doc.content.name]);
+
   const blankCount = (() => {
     try {
       const matches = JSON.stringify(doc.content).match(/\[_{2,}[^\]]*\]/g);

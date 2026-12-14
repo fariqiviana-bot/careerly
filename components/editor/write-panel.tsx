@@ -13,6 +13,14 @@ import {
 import { EXTRA_SECTION_CATALOG } from "@/lib/catalog";
 import { getTemplateManifest, type SectionArea } from "@/lib/editor/template-manifest";
 import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
+import {
+  ContactSectionEditor,
+  SummarySectionEditor,
+  ExperienceSectionEditor,
+  EducationSectionEditor,
+  SkillsSectionEditor,
+  LanguagesSectionEditor,
+} from "@/components/editor/section-editors";
 import { getBullets } from "@/components/render/series-all";
 import {
   ChevronLeft,
@@ -177,6 +185,7 @@ export function WritePanel({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [keepRolesTogether, setKeepRolesTogether] = useState(true);
+  const [selectedExpRoleId, setSelectedExpRoleId] = useState<string | null>((c.experience || [])[0]?.id ?? null);
 
   // Custom section builder state (g16)
   const [customName, setCustomName] = useState("");
@@ -1143,23 +1152,38 @@ export function WritePanel({
   if (viewMode === "section") {
     const activeRow = rows.find((r) => r.id === activeSection) || rows[0];
     const isEmptyExperience = activeSection === "experience" && (c.experience || []).length === 0;
+    const inRoleDetail =
+      activeSection === "experience" &&
+      !isEmptyExperience &&
+      Boolean(selectedExpRoleId && (c.experience || []).some((e) => e.id === selectedExpRoleId));
 
     return (
       <div className="ed-ios-view">
         <div className="ed-ios-nav">
-          <button type="button" onClick={() => onViewModeChange("root")} className="ed-ios-bk">
+          <button
+            type="button"
+            onClick={() => {
+              if (inRoleDetail) setSelectedExpRoleId(null);
+              else onViewModeChange("root");
+            }}
+            className="ed-ios-bk"
+          >
             <ChevronLeft strokeWidth={2.2} className="h-[17px] w-[17px]" />
-            <span>Write</span>
+            <span>{inRoleDetail ? "Experience" : "Write"}</span>
           </button>
-          <span className="ed-ios-ct">{activeRow.title}</span>
+          <span className="ed-ios-ct">{inRoleDetail ? "" : activeRow.title}</span>
           <button type="button" onClick={() => onViewModeChange("sections")} className="ed-ios-rt">
             Sections
           </button>
         </div>
 
         <div className="ed-ios-bd scrollbar-thin">
-          <h2 className="ed-ios-lt">{activeRow.title}</h2>
-          {!isEmptyExperience && <p className="ed-ios-ls">{activeRow.statusLine}</p>}
+          {activeSection !== "personal" && activeSection !== "education" && !inRoleDetail && (
+            <>
+              <h2 className="ed-ios-lt">{activeRow.title}</h2>
+              {!isEmptyExperience && <p className="ed-ios-ls">{activeRow.statusLine}</p>}
+            </>
+          )}
 
           {isEmptyExperience ? (
             <div className="ed-ios-emp-wrap">
@@ -1261,14 +1285,28 @@ export function WritePanel({
               </p>
             </div>
           ) : (
-            <ContentEditorPanel
-              doc={doc}
-              activeSection={activeSection}
-              onSelectSection={onSelectSection}
-              onRequestUpgrade={onRequestUpgrade}
-              hideOverviewCard
-              isolatedSection
-            />
+            activeSection === "personal" ? (
+              <ContactSectionEditor doc={doc} />
+            ) : activeSection === "summary" ? (
+              <SummarySectionEditor doc={doc} />
+            ) : activeSection === "experience" ? (
+              <ExperienceSectionEditor doc={doc} onOpenImport={onOpenImport} selectedRoleId={selectedExpRoleId} onSelectRoleId={setSelectedExpRoleId} />
+            ) : activeSection === "education" ? (
+              <EducationSectionEditor doc={doc} />
+            ) : activeSection === "skills" ? (
+              <SkillsSectionEditor doc={doc} />
+            ) : activeSection === "extra:Languages" ? (
+              <LanguagesSectionEditor doc={doc} />
+            ) : (
+              <ContentEditorPanel
+                doc={doc}
+                activeSection={activeSection}
+                onSelectSection={onSelectSection}
+                onRequestUpgrade={onRequestUpgrade}
+                hideOverviewCard
+                isolatedSection
+              />
+            )
           )}
         </div>
       </div>
