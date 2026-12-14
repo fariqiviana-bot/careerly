@@ -2209,3 +2209,52 @@
     -webkit-backdrop-filter: none;
   }
 }
+
+/* ==========================================================================
+   TASK 6: COVER LETTER & REFERENCES PANELS (07, 08 · ZERO-HEX)
+   ========================================================================== */
+
+.ed-cl-block {
+  position: relative;
+}
+
+.ed-cl-block + .ed-cl-block::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 14px;
+  border-top: 0.5px solid var(--ed-ios-sep);
+}
+
+.ed-cl-body {
+  padding: 0 14px 12px;
+}
+
+.ed-cl-ask-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: var(--ed-panel-bg);
+}
+
+.ed-ref-edit {
+  padding: 4px 14px 12px;
+  background: var(--ed-panel-bg);
+}
+
+.ed-ref-wait-pill {
+  margin-top: 10px;
+  padding: 6px 14px;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-blank-bg);
+  color: var(--ed-blank-ink);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

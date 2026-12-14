@@ -8,9 +8,11 @@ import { LANGS } from "@/lib/catalog";
 import { ResumeRender } from "@/components/render";
 import { WebsiteView } from "@/components/website-view";
 import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
+import { CoverLetterPanel, ReferencesPanel } from "@/components/editor/doc-sheet-panels";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
 import { estimateLivePageFit, MIN_SAFE_FONT_PT } from "@/lib/editor/page-fit";
+import { filterExportableReferences, getWaitingReferences } from "@/lib/editor/doc-sheets";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
 import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
 import { StudioOutline, OutlineToggleChip } from "@/components/studio/studio-outline";
@@ -1384,7 +1386,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           accent: doc.accent || defaultSeriesAccent(sId),
           font: doc.font || "Merriweather",
           language: doc.language || "English",
-          content: overrideContent || doc.content,
+          content: filterExportableReferences(overrideContent || doc.content),
           settings: doc.settings || {},
           visibility: doc.visibility || {},
           sectionOrder: doc.sectionOrder || [],
@@ -1454,7 +1456,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
         pageCount: (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3,
         fileName: doc.content.name || doc.title,
-        content: overrideContent || doc.content,
+        content: filterExportableReferences(overrideContent || doc.content),
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
@@ -1484,7 +1486,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
         pageCount: (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3,
         fileName: doc.content.name || doc.title,
-        content: doc.content,
+        content: filterExportableReferences(doc.content),
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
@@ -1507,7 +1509,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     try {
       await apiDownloadTxt({
         fileName: doc.content.name || doc.title,
-        content: doc.content,
+        content: filterExportableReferences(doc.content),
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
@@ -1561,6 +1563,18 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       </div>
     );
   }
+
+  const switchActiveDoc = useCallback(
+    (nextDoc: "resume" | "cover" | "references") => {
+      updateDoc(doc.id, { activeTab: nextDoc });
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("doc", nextDoc);
+        window.history.replaceState(null, "", u.pathname + u.search);
+      } catch {}
+    },
+    [doc.id, updateDoc]
+  );
 
   const activeSheetTab: "resume" | "cover" | "references" =
     doc.activeTab === "cover" || doc.activeTab === "references" ? doc.activeTab : "resume";
@@ -1967,7 +1981,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   role="tab"
                   aria-selected={active}
                   data-active={active ? "true" : "false"}
-                  onClick={() => updateDoc(doc.id, { activeTab: sheet.id })}
+                  onClick={() => switchActiveDoc(sheet.id)}
                   className="ed-tab"
                 >
                   <sheet.icon strokeWidth={1.7} className="h-3.5 w-3.5" />
@@ -2212,7 +2226,28 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               mobilePane === "preview" && "hidden lg:flex"
             )}
           >
-            {studioTab === "content" ? (
+            {studioTab === "content" && activeSheetTab === "cover" ? (
+              <CoverLetterPanel
+                doc={doc}
+                onSwitchDoc={switchActiveDoc}
+                onBackToDocs={() => router.push("/documents")}
+                onOpenTailor={() => setStudioTab("tailor")}
+                onSaveSentSnapshot={async (label) => {
+                  try {
+                    await apiCreateVersion(doc.id, label, "manual");
+                    toast.success(`Saved & locked "${label}"`);
+                  } catch {
+                    toast.success(`Locked "${label}"`);
+                  }
+                }}
+              />
+            ) : studioTab === "content" && activeSheetTab === "references" ? (
+              <ReferencesPanel
+                doc={doc}
+                onSwitchDoc={switchActiveDoc}
+                onBackToDocs={() => router.push("/documents")}
+              />
+            ) : studioTab === "content" ? (
               <WritePanel
                 doc={doc}
                 viewMode={writeView}
@@ -2404,6 +2439,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                       }}
                     />
                   </div>
+                  {activeSheetTab === "references" && getWaitingReferences(doc.content).length > 0 && (
+                    <div data-testid="ref-waiting-canvas-tag" className="ed-ref-wait-pill no-print">
+                      <span>
+                        Waiting for OK {"\u00B7"} not sent yet ({getWaitingReferences(doc.content).map((r) => r.name || "Reference").join(", ")})
+                      </span>
+                    </div>
+                  )}
+
                   {activeSheetTab === "resume" && (totalPages >= 2 || livePageFit.isOverflowing) && (
                     <div className="ed-page-break-bar" aria-label="Page break indicator">
                       <span className="ed-page-break-line" />
