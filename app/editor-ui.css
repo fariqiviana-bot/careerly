@@ -3343,7 +3343,7 @@
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--ed-panel-bg) 92%, transparent);
+  background: color-mix(in srgb, var(--ed-panel-bg) 90%, transparent);
   backdrop-filter: blur(28px) saturate(1.6);
   -webkit-backdrop-filter: blur(28px) saturate(1.6);
   padding: 22px;
@@ -3360,13 +3360,15 @@
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  padding-right: 36px;
+  margin-bottom: 16px;
+  padding-right: 34px;
 }
 
 .ed-pl-mh b {
   font-family: var(--app-font-serif, Fraunces, Georgia, serif);
   font-size: 26px;
   font-weight: 500;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--app-ink);
 }
@@ -3380,8 +3382,7 @@
 .ed-pl-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  gap: 10px;
 }
 
 @media (max-width: 860px) {
@@ -3408,25 +3409,28 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 16px 14px 14px;
-  border-radius: 16px;
+  padding: 16px;
+  border-radius: 14px;
   background: var(--ed-group-bg);
 }
 
 .ed-pl-best {
-  box-shadow: 0 0 0 1.5px var(--app-forest);
+  box-shadow: none;
 }
 
 .ed-pl-tag {
   position: absolute;
   top: -10px;
   left: 14px;
-  padding: 2px 9px;
-  border-radius: var(--ed-btn-radius);
+  height: 20px;
+  padding: 0 9px;
+  border-radius: 10px;
   background: var(--app-forest);
   color: var(--app-paper);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
+  display: grid;
+  place-items: center;
 }
 
 .ed-pl-n {
@@ -3436,22 +3440,24 @@
 }
 
 .ed-pl-pr {
-  margin-top: 4px;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  margin: 10px 0 2px;
+  font-family: var(--app-font-serif, Fraunces, Georgia, serif);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   color: var(--app-ink);
 }
 
 .ed-pl-pr small {
+  font-family: var(--app-font-sans, Inter, system-ui, sans-serif);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--app-ink-3);
   margin-left: 4px;
 }
 
 .ed-pl-rn {
-  margin-top: 3px;
   font-size: 12px;
   line-height: 1.4;
   color: var(--app-ink-3);
@@ -3460,11 +3466,12 @@
 
 .ed-pl-rn b {
   color: var(--app-forest);
+  font-weight: 600;
 }
 
 .ed-pl-ul {
   list-style: none;
-  margin: 12px 0 16px;
+  margin: 10px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -3477,13 +3484,13 @@
   align-items: flex-start;
   gap: 7px;
   font-size: 12.5px;
-  line-height: 1.35;
+  line-height: 1.45;
   color: var(--app-ink-2);
 }
 
 .ed-pl-ul li svg {
   flex: none;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--app-forest);
 }
 
@@ -3497,13 +3504,16 @@
 
 .ed-pl-btn {
   width: 100%;
-  height: 36px;
+  height: 38px;
+  margin-top: 12px;
   border: 0;
-  border-radius: var(--ed-btn-radius);
-  background: var(--ed-btn2-bg);
-  color: var(--app-ink);
-  font-size: 13px;
+  border-radius: 12px;
+  background: var(--ed-panel-bg);
+  color: var(--app-forest);
+  font-size: 13.5px;
   font-weight: 600;
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
 
@@ -3523,7 +3533,9 @@
 }
 
 .ed-pl-cur {
-  opacity: 0.65;
+  background: transparent;
+  color: var(--app-ink-3);
+  box-shadow: inset 0 0 0 0.5px var(--ed-ios-sep);
   cursor: default;
 }
 
@@ -3542,7 +3554,6 @@
   align-items: center;
   gap: 6px;
 }
-
 /* Export Done Floating Card (golden 16-export-done) */
 .ed-done-card {
   position: fixed;
