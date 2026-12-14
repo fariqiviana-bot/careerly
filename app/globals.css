@@ -190,6 +190,53 @@
   --app-scroll-band-2: rgba(232, 240, 235, .35);
   --app-scroll-band-3: rgba(241, 242, 240, 0);
   --app-r-island: 24px;
+
+  /* ---- Editor tokens (frame v20 · approved 2026-12-13) ---- */
+  --ed-panel-bg: #F8F9F7;
+  --ed-group-bg: #FFFFFF;
+  --ed-panel-radius: 20px;
+  --ed-group-radius: 14px;
+  --ed-row-h: 52px;
+  --ed-paper-radius: 6px;
+  --ed-paper-shadow: 0 1px 2px rgba(16, 24, 19, .05), 0 24px 48px -28px rgba(16, 24, 19, .28);
+
+  --ed-panel-w: 404px;
+  --ed-panel-w-wide: 440px;
+  --ed-panel-min: 340px;
+  --ed-panel-max: 560px;
+  --ed-rail-w: 76px;
+
+  --ed-tint-design: #E9E6F4;
+  --ed-tint-check: #E1EBF1;
+  --ed-tint-tailor: #F3ECD9;
+  --ed-tab-on: #E2E6E2;
+  --ed-select: #E6EEE8;
+  --ed-highlight: #E6EEE8;
+
+  --ed-btn-radius: 999px;
+  --ed-btn2-bg: rgba(16, 24, 19, .055);
+  --ed-kbd-bg: rgba(16, 24, 19, .06);
+  --ed-blank-bg: rgba(180, 138, 34, .14);
+  --ed-blank-ink: #8A6A1C;
+
+  --ed-glass: rgba(255, 255, 255, .72);
+  --ed-glass-blur: 24px;
+  --ed-glass-sat: 1.6;
+  --ed-glass-edge: inset 0 0 0 .5px rgba(255, 255, 255, .9);
+  --ed-float-shadow: 0 10px 30px -14px rgba(16, 24, 19, .30);
+  --ed-glass-fallback: rgba(255, 255, 255, .95);
+  --ed-lift-shadow: 0 14px 30px -18px rgba(16, 24, 19, .35);
+
+  --ed-avatar-bg: #D5E2D8;
+  --ed-ios-sep: rgba(60, 67, 62, .18);
+  --ed-ios-chev: #B4BAB6;
+  --ed-toggle-off: #DCE0DD;
+  --ed-saved-dot: #4E9A66;
+
+  --ed-ease: cubic-bezier(.2, .8, .2, 1);
+  --ed-fast: 120ms;
+  --ed-med: 220ms;
+  --ed-sheet: 250ms;
 }
 
 @theme inline {

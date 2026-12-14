@@ -1311,11 +1311,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isFreePlan = (user.plan || "free").trim().toLowerCase() === "free";
   const atDocLimit = isFreePlan && activeDocsCount >= FREE_DOC_LIMIT;
 
-  // Studio Editor route retains its full-bleed Studio atmosphere shell untouched
+  // Studio Editor route: full-bleed frame v20 host + Dynamic Island Live Pill overlay
   if (isEditorRoute) {
     return (
       <TooltipProvider delayDuration={200}>
-        <div className="v5-studio-atmosphere min-h-screen overflow-x-clip p-[12px]">
+        <div className="ed-route-host min-h-screen overflow-x-clip">
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {liveAnnouncement}
+          </span>
+          {liveJob && (
+            <div className="fixed left-1/2 top-3 z-[65] -translate-x-1/2">
+              <button
+                type="button"
+                data-status={liveJob.status}
+                onClick={() => setLiveSheetOpen((v) => !v)}
+                aria-expanded={liveSheetOpen}
+                className="app-live-pill app-focus inline-flex cursor-pointer items-center gap-2.5"
+              >
+                {liveJob.status === "running" && (
+                  <span
+                    className="app-live-ring"
+                    style={
+                      {
+                        "--live-pct": `${Math.min(100, Math.max(0, liveJob.percent ?? 60))}%`,
+                      } as React.CSSProperties
+                    }
+                  />
+                )}
+                {liveJob.status === "done" && (
+                  <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--app-ok-ink)] text-[var(--app-paper)]">
+                    <Check strokeWidth={2.4} className="h-3 w-3" />
+                  </span>
+                )}
+                {liveJob.status === "need" && (
+                  <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--app-need)] text-[var(--app-paper)]">
+                    <AlertTriangle strokeWidth={2} className="h-3 w-3" />
+                  </span>
+                )}
+                {liveJob.status === "error" && (
+                  <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--app-stop)] text-[var(--app-paper)]">
+                    <XCircle strokeWidth={2} className="h-3 w-3" />
+                  </span>
+                )}
+                <span className="font-medium text-[var(--app-ink)]">{liveJob.title}</span>
+                {liveJob.progressLabel && (
+                  <span className="app-tnum text-[var(--app-ink-3)]">
+                    {liveJob.progressLabel}
+                  </span>
+                )}
+                {extraLiveCount > 0 && (
+                  <span className="app-live-extra app-tnum">+{extraLiveCount}</span>
+                )}
+              </button>
+            </div>
+          )}
           {children}
         </div>
       </TooltipProvider>

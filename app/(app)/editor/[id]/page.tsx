@@ -20,6 +20,7 @@ import { apiTranslateResume } from "@/lib/api/ai-client";
 import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import { Lock as LockIcon } from "lucide-react";
+import { defaultSeriesAccent } from "@/lib/editor/design-tokens";
 import { apiSmartAutoFit } from "@/lib/api/editor-client";
 import {
   apiDownloadInjectedDocx,
@@ -76,6 +77,13 @@ import {
   ChevronLeft,
   ChevronUp,
   ChevronDown,
+  Leaf,
+  CircleHelp,
+  MoreHorizontal,
+  Minus,
+  Plus,
+  PanelLeftOpen,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -97,13 +105,33 @@ type SaveState = "syncing" | "saving" | "saved" | "offline" | "conflict";
 
 const STUDIO_INSPECTOR_STORAGE_KEY = "farnavi.studio.inspectorWidth";
 const STUDIO_OUTLINE_OPEN_KEY = "farnavi.studio.outlineOpen";
-const STUDIO_INSPECTOR_DEFAULT = 420;
-const STUDIO_INSPECTOR_MIN = 360;
-const STUDIO_INSPECTOR_MAX = 600;
+const STUDIO_INSPECTOR_DEFAULT = 404;
+const STUDIO_INSPECTOR_WIDE = 440;
+const STUDIO_INSPECTOR_MIN = 340;
+const STUDIO_INSPECTOR_MAX = 560;
+const STUDIO_INSPECTOR_COLLAPSE_BELOW = 290;
+
+function getDefaultInspectorWidth(): number {
+  if (typeof window !== "undefined" && window.innerWidth > 1600) {
+    return STUDIO_INSPECTOR_WIDE;
+  }
+  return STUDIO_INSPECTOR_DEFAULT;
+}
 
 function clampInspectorWidth(w: number): number {
   if (!Number.isFinite(w)) return STUDIO_INSPECTOR_DEFAULT;
   return Math.min(STUDIO_INSPECTOR_MAX, Math.max(STUDIO_INSPECTOR_MIN, Math.round(w)));
+}
+
+function dispatchEditorLiveJob(detail: {
+  id: string;
+  status: "running" | "done" | "need" | "error";
+  title: string;
+  progressLabel?: string;
+  percent?: number;
+} | null) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("farnavi:live-job", { detail }));
 }
 
 function buildTailoredPreviewContent(base: Content, proposals: TailorPreviewPayload["proposals"]): Content {
@@ -290,6 +318,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [tailorViewMode, setTailorViewMode] = useState<"before" | "after">("after");
   const [tailorResetSignal, setTailorResetSignal] = useState(0);
   const [inspectorWidth, setInspectorWidth] = useState<number>(STUDIO_INSPECTOR_DEFAULT);
+  const [panelCollapsed, setPanelCollapsed] = useState<boolean>(false);
+  const [zoomPct, setZoomPct] = useState<number>(92);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState<boolean>(false);
   const [isResizingInspector, setIsResizingInspector] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -302,14 +333,42 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         if (Number.isFinite(parsed)) {
           setInspectorWidth(clampInspectorWidth(parsed));
         }
+      } else {
+        setInspectorWidth(getDefaultInspectorWidth());
       }
       const savedOpen = window.localStorage.getItem(STUDIO_OUTLINE_OPEN_KEY);
       if (savedOpen === "true") {
         setOutlineOpen(true);
       }
+      if (window.innerWidth < 1024) {
+        setZoomPct(100);
+      }
     } catch {
       // Ignore storage access errors
     }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key === "\\") {
+        e.preventDefault();
+        e.stopPropagation();
+        setPanelCollapsed((v) => !v);
+      } else if (e.key === "Escape") {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onAskSage = (e: Event) => {
+      e.preventDefault();
+      setAiDrawerOpen((v) => !v);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("farnavi:ask-sage", onAskSage);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("farnavi:ask-sage", onAskSage);
+    };
   }, []);
 
   const persistInspectorWidth = useCallback((nextWidth: number) => {
@@ -359,9 +418,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       const drag = resizeDragRef.current;
       if (!drag) return;
       const next = drag.startWidth + (e.clientX - drag.startX);
+      if (next < STUDIO_INSPECTOR_COLLAPSE_BELOW) {
+        setPanelCollapsed(true);
+        return;
+      }
+      if (panelCollapsed) setPanelCollapsed(false);
       persistInspectorWidth(next);
     },
-    [persistInspectorWidth]
+    [panelCollapsed, persistInspectorWidth]
   );
 
   const endInspectorResize = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -426,15 +490,24 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const pendingSaveRef = useRef<{ docId: string; sig: string; payload: Record<string, any> } | null>(null);
 
   useEffect(() => {
-    const t = sp.get("tab");
-    if (t === "tailor" || t === "analyzer" || t === "designer" || t === "content") {
-      setStudioTab(t);
+    const panelParam = sp.get("panel") || sp.get("tab");
+    if (panelParam === "write" || panelParam === "content") setStudioTab("content");
+    else if (panelParam === "design" || panelParam === "designer") setStudioTab("designer");
+    else if (panelParam === "check" || panelParam === "analyzer") setStudioTab("analyzer");
+    else if (panelParam === "tailor") setStudioTab("tailor");
+
+    const docParam = sp.get("doc");
+    if (docParam === "resume" || docParam === "cover" || docParam === "references") {
+      if (doc.activeTab !== docParam) {
+        updateDocRef.current(doc.id, { activeTab: docParam });
+      }
     }
+
     const dl = sp.get("download");
     if (dl) {
       setExportOpen(true);
     }
-  }, [sp]);
+  }, [sp, doc.id, doc.activeTab]);
 
   const [hydratedTick, setHydratedTick] = useState(0);
   const latestDocRef = useRef(doc);
@@ -455,7 +528,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: String(cur.series || cur.template || "11"),
         activeTab: cur.activeTab || "resume",
         language: cur.language || "English",
-        accent: cur.accent || "#202124",
+        accent: cur.accent || defaultSeriesAccent("11"),
         font: cur.font || "Merriweather",
         score: calculateDocScore(cur.content).score,
         pinned: Boolean(cur.pinned),
@@ -903,7 +976,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: String(doc.series || doc.template || "11"),
         activeTab: doc.activeTab || "resume",
         language: doc.language || "English",
-        accent: doc.accent || "#202124",
+        accent: doc.accent || defaultSeriesAccent(sId),
         font: doc.font || "Merriweather",
         score: calculateDocScore(doc.content).score,
         targetJobTitle: doc.tailoredJobTitle || null,
@@ -1243,7 +1316,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: sId,
         activeTab: doc.activeTab || "resume",
         language: doc.language || "English",
-        accent: doc.accent || "#202124",
+        accent: doc.accent || defaultSeriesAccent(sId),
         font: doc.font || "Merriweather",
         score: calculateDocScore(doc.content).score,
         pinned: Boolean(doc.pinned),
@@ -1269,7 +1342,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume") => {
     setExportBusy(`pdf-${mode}`);
-    setExportStatusMsg("Preparing your print-ready PDF...");
+    setExportStatusMsg("Preparing your print-ready PDF\u2026");
+    dispatchEditorLiveJob({ id: "editor-export", status: "running", title: "Exporting PDF\u2026", progressLabel: "Preparing", percent: 35 });
     try {
       await flushSaveBeforeExternal();
       const pageSize = (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter";
@@ -1282,7 +1356,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           pageSize,
           pageCount,
           fileName: doc.content.name || doc.title,
-          accent: doc.accent || "#202124",
+          accent: doc.accent || defaultSeriesAccent(sId),
           font: doc.font || "Merriweather",
           language: doc.language || "English",
           content: doc.content,
@@ -1293,10 +1367,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           headerFooter,
         },
         {
-          onStatus: (msg) => setExportStatusMsg(msg),
+          onStatus: (msg) => {
+            setExportStatusMsg(msg);
+            dispatchEditorLiveJob({ id: "editor-export", status: "running", title: "Exporting PDF\u2026", progressLabel: msg, percent: 72 });
+          },
         }
       );
       setExportOpen(false);
+      dispatchEditorLiveJob({ id: "editor-export", status: "done", title: "PDF downloaded", progressLabel: "Ready" });
       toast.success(
         mode === "combined"
           ? "Vector PDF (Resume + Cover Letter) downloaded!"
@@ -1345,7 +1423,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: sId,
         kind,
         mode,
-        accent: doc.accent || "#1F3A5F",
+        accent: doc.accent || defaultSeriesAccent(sId),
         font: doc.font || "Calibri",
         pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
         pageCount: (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3,
@@ -1486,6 +1564,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   const handleRunAutoFit = async () => {
     setAutoFitBusy(true);
+    dispatchEditorLiveJob({ id: "editor-autofit", status: "running", title: "Fitting layout\u2026", progressLabel: `${totalPages}p`, percent: 55 });
     try {
       const res = await apiSmartAutoFit({
         content: doc.content,
@@ -1500,6 +1579,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         } as any,
       });
       toast.success(res.summary);
+      dispatchEditorLiveJob({ id: "editor-autofit", status: "done", title: "Layout fitted", progressLabel: `${totalPages}p` });
     } catch {
       toast.error("Auto-Fit failed");
     } finally {
@@ -1610,258 +1690,32 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     },
   ];
 
+  const blankCount = (() => {
+    try {
+      const matches = JSON.stringify(doc.content).match(/\[_{2,}[^\]]*\]/g);
+      return matches ? matches.length : 0;
+    } catch {
+      return 0;
+    }
+  })();
+
+  const isFreeSeries = !proSeriesIds.includes(sId);
+  const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0.89) * 100)}%`;
+
   return (
-    <div className="no-print-shell flex flex-col gap-[12px]">
-      {/* PANEL 1: FLOATING LUMINOUS STUDIO TOP BAR */}
-      <header className="v5-studio-topbar sticky top-[12px] z-30 flex min-h-[58px] flex-wrap items-center justify-between gap-2 px-3.5 py-2">
-        {/* Left: Back Chevron + Forest Monogram + Editable Title + Saved Pill */}
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => router.push("/documents")}
-            title="Back to Documents"
-            aria-label="Back to Documents"
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[#4A4F4C] transition-colors hover:bg-[#EEF2EE] hover:text-[#0E100F]"
-          >
-            <ChevronLeft strokeWidth={1.75} className="h-4 w-4" />
-          </button>
+    <div className="no-print-shell ed-shell">
+      {/* LEFT 76PX TRANSPARENT MODE RAIL (Desktop >= 1024px) */}
+      <aside className="ed-rail" aria-label="Studio workspace modes">
+        <button
+          type="button"
+          onClick={() => router.push("/documents")}
+          title="Back to Documents"
+          aria-label="Farnavi Home"
+          className="ed-rmark"
+        >
+          <Leaf strokeWidth={1.7} className="h-[15px] w-[15px]" />
+        </button>
 
-          <button
-            type="button"
-            onClick={() => router.push("/documents")}
-            title="Documents"
-            aria-label="Farnavi Studio"
-            className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[10px] bg-[#17432F] text-white shadow-[0_4px_12px_-4px_rgba(23,67,47,0.5)] transition-transform hover:scale-[1.02]"
-          >
-            <FarnaviMonogram className="h-4 w-4 text-white" />
-          </button>
-
-          <Input
-            data-testid="editor-title-input"
-            value={doc.title}
-            onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
-            className="h-8 w-36 border-transparent bg-transparent px-1.5 text-[14px] font-semibold tracking-[-0.01em] text-[#0E100F] shadow-none hover:border-[#E7E7E6] focus:border-[#C3D8CA] focus:bg-white sm:w-52"
-          />
-
-          {saveState === "offline" ? (
-            <button
-              type="button"
-              data-testid="save-retry-btn"
-              onClick={() => {
-                retryAttemptRef.current = 0;
-                if (retryTimerRef.current) {
-                  clearTimeout(retryTimerRef.current);
-                  retryTimerRef.current = null;
-                }
-                flushAutosave();
-              }}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-[#F8EFF1] px-2.5 py-1 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
-              title="Connection lost or save failed. Click to retry saving."
-            >
-              <Database strokeWidth={1.5} className="h-3 w-3" /> Offline &middot; Retry
-            </button>
-          ) : saveState === "conflict" ? (
-            <button
-              type="button"
-              data-testid="save-conflict-reload-btn"
-              onClick={() => window.location.reload()}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-[#F8EFF1] px-2.5 py-1 text-[11px] font-medium text-[#A34E62] hover:bg-[#F1DFE4]"
-              title="Updated in another tab. Click to reload latest version."
-            >
-              <Database strokeWidth={1.5} className="h-3 w-3" /> Conflict &middot; Reload
-            </button>
-          ) : (
-            <span
-              data-testid="save-status-badge"
-              className="hidden shrink-0 items-center gap-1.5 rounded-[8px] bg-[#F2F4F2] px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#6B746E] sm:inline-flex"
-            >
-              {saveState === "saving" || saveState === "syncing" ? (
-                <>
-                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-[#22704C]" />
-                  <span>{saveState === "syncing" ? "Syncing" : "Saving"}</span>
-                </>
-              ) : (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#22704C]" />
-                  <span>Saved</span>
-                </>
-              )}
-            </span>
-          )}
-        </div>
-
-        {/* Center: Floating Soft Segmented Sheet Switcher (Resume / Cover Letter / References) */}
-        <div className="hidden items-center gap-0.5 rounded-[12px] bg-[#F2F4F2] p-1 ring-1 ring-black/[0.04] md:inline-flex">
-          {[
-            { id: "resume" as const, label: "Resume", icon: FileText },
-            { id: "cover" as const, label: "Cover letter", icon: Mail },
-            { id: "references" as const, label: "References", icon: Users },
-          ].map((sheet) => {
-            const active = activeSheetTab === sheet.id;
-            return (
-              <button
-                key={sheet.id}
-                type="button"
-                onClick={() => updateDoc(doc.id, { activeTab: sheet.id })}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12.5px] transition-all",
-                  active
-                    ? "bg-white font-semibold text-[#0E100F] shadow-[0_2px_6px_-2px_rgba(14,16,15,0.14)]"
-                    : "font-medium text-[#5A625D] hover:text-[#0E100F]"
-                )}
-              >
-                <sheet.icon strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>{sheet.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Right: Undo, Redo, Import, Master, History, Translate, Share, Ask Sage, Download/Export */}
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F]"
-            disabled={undoStack.length === 0}
-            onClick={handleUndo}
-            title="Undo"
-            aria-label="Undo"
-          >
-            <Undo2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F]"
-            disabled={redoStack.length === 0}
-            onClick={handleRedo}
-            title="Redo"
-            aria-label="Redo"
-          >
-            <Redo2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-
-          <div className="mx-0.5 hidden h-4 w-px bg-[#E5EAE6] sm:block" />
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] sm:inline-flex"
-            onClick={() => setImportOpen(true)}
-            title="Import PDF, DOCX, or LinkedIn resume"
-            aria-label="Import resume"
-          >
-            <Upload strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] lg:inline-flex"
-            onClick={openMasterModal}
-            title="Master Profile Sync"
-            aria-label="Master Profile Sync"
-          >
-            <UserCheck strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] lg:inline-flex"
-            onClick={openHistoryModal}
-            title="Version History"
-            aria-label="Version History"
-          >
-            <History strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] xl:inline-flex"
-            onClick={() => setTranslateOpen(true)}
-            title="Translate Resume"
-            aria-label="Translate Resume"
-          >
-            <Languages strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 rounded-[9px] text-[#4A4F4C] hover:bg-[#EEF2EE] hover:text-[#0E100F] xl:inline-flex"
-            onClick={openShareModal}
-            title="Share via live link"
-            aria-label="Share via live link"
-          >
-            <Share2 strokeWidth={1.5} className="h-[15px] w-[15px]" />
-          </Button>
-
-          {/* Ask Sage (Clean luminous white secondary action matching studio reference) */}
-          <button
-            type="button"
-            onClick={() => setAiDrawerOpen(true)}
-            title="Open Farnavi AI Copilot (Ask Sage)"
-            className="ml-1 inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[11px] bg-white px-3.5 text-[12.5px] font-semibold text-[#0E100F] shadow-[0_2px_8px_-4px_rgba(14,16,15,0.16),inset_0_0_0_1px_#E2E6E3] transition-colors hover:bg-[#F5F7F5]"
-          >
-            <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5 text-[#22704C]" />
-            <span>Ask Sage</span>
-          </button>
-
-          {/* Primary Forest Green Download / Export CTA */}
-          <button
-            type="button"
-            onClick={() => setExportOpen(true)}
-            aria-label="Download / Export"
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[11px] bg-[#17432F] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-8px_rgba(23,67,47,0.55)] transition-colors hover:bg-[#113525]"
-          >
-            <Download strokeWidth={1.6} className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Download / Export</span>
-            <span className="sm:hidden">Export</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile-only Edit / Preview Switcher (Preserved for 390px Responsive Gate) */}
-      <div className="flex items-center justify-center lg:hidden" data-testid="mobile-pane-switcher">
-        <div className="v5-studio-topbar inline-flex w-full max-w-xs items-center p-1 text-xs">
-          <button
-            type="button"
-            data-testid="mobile-pane-edit"
-            onClick={() => setMobilePane("edit")}
-            className={cn(
-              "flex-1 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[11px] px-3 py-1.5 font-medium transition-colors",
-              mobilePane === "edit" ? "bg-[#17432F] text-white" : "text-[#4A4F4C]"
-            )}
-          >
-            <FileText strokeWidth={1.5} className="h-3.5 w-3.5" /> Editor
-          </button>
-          <button
-            type="button"
-            data-testid="mobile-pane-preview"
-            onClick={() => setMobilePane("preview")}
-            className={cn(
-              "flex-1 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[11px] px-3 py-1.5 font-medium transition-colors",
-              mobilePane === "preview" ? "bg-[#17432F] text-white" : "text-[#4A4F4C]"
-            )}
-          >
-            <Eye strokeWidth={1.5} className="h-3.5 w-3.5" /> Live Preview
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile 4-Tile Mode Strip (<1024px, shown in Editor pane) */}
-      <div
-        className={cn(
-          "grid grid-cols-4 gap-2 lg:hidden",
-          mobilePane === "preview" && "hidden"
-        )}
-      >
         {modeTiles.map((tile) => {
           const active = studioTab === tile.id;
           const Icon = tile.icon;
@@ -1873,33 +1727,330 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               data-active={active ? "true" : "false"}
               aria-pressed={active}
               aria-label={tile.ariaLabel}
-              onClick={() => setStudioTab(tile.id)}
-              className="v5-mode-tile h-[60px] w-full cursor-pointer px-1"
+              title={tile.ariaLabel}
+              onClick={() => {
+                setStudioTab(tile.id);
+                if (panelCollapsed) setPanelCollapsed(false);
+              }}
+              className="ed-rail-tile"
             >
-              {tile.badge > 0 && (
-                <span className="absolute right-1.5 top-1.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#5C5470] px-1 text-[9.5px] font-semibold tabular-nums text-white ring-2 ring-white">
-                  {tile.badge}
-                </span>
-              )}
-              <Icon strokeWidth={1.5} className="h-4 w-4" />
-              <span className="text-[11px] font-medium leading-none">{tile.shortLabel}</span>
+              <Icon strokeWidth={1.7} />
+              <span>{tile.shortLabel}</span>
+              {tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>}
             </button>
           );
         })}
-      </div>
 
-      {/* MAIN 4-PART STUDIO WORKSPACE: Left 4-Tile Rail -> Resizable Form Panel -> Center Dotted Canvas -> Right Outline */}
-      <div
-        className="v5-studio-grid"
-        data-outline-open={outlineOpen ? "true" : "false"}
-        style={{ "--studio-inspector-w": `${inspectorWidth}px` } as React.CSSProperties}
-      >
-        {/* COLUMN 1: LEFT VERTICAL 4-TILE MODE RAIL (Desktop >=1024px) */}
-        <nav
-          aria-label="Studio workspace modes"
-          className="hidden lg:sticky lg:top-[82px] lg:flex lg:h-[calc(100vh-96px)] lg:flex-col lg:items-center lg:justify-between lg:py-0.5"
-        >
-          <div className="flex flex-col items-center gap-3">
+        <div className="ed-rail-bot">
+          <button
+            type="button"
+            onClick={() => router.push("/help")}
+            title="Help"
+            aria-label="Help"
+            className="ed-rail-help"
+          >
+            <CircleHelp strokeWidth={1.7} className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/settings")}
+            title="Account settings"
+            aria-label="Account settings"
+            className="ed-rail-avatar"
+          >
+            {railInitials}
+          </button>
+        </div>
+      </aside>
+
+      {/* MAIN AREA: CARDLESS TOP BAR + FLAT PANEL + CENTER CANVAS */}
+      <div className="ed-main">
+        <header className="ed-top">
+          <div className="ed-top-left">
+            <button
+              type="button"
+              onClick={() => router.push("/documents")}
+              title="Back to Documents"
+              aria-label="Back to Documents"
+              className="ed-ib"
+            >
+              <ChevronLeft strokeWidth={1.7} className="h-4 w-4" />
+            </button>
+
+            <Input
+              data-testid="editor-title-input"
+              value={doc.title}
+              onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
+              className="ed-doc-input shadow-none focus-visible:ring-0"
+            />
+
+            {saveState === "offline" ? (
+              <button
+                type="button"
+                data-testid="save-retry-btn"
+                onClick={() => {
+                  retryAttemptRef.current = 0;
+                  if (retryTimerRef.current) {
+                    clearTimeout(retryTimerRef.current);
+                    retryTimerRef.current = null;
+                  }
+                  flushAutosave();
+                }}
+                className="ed-saved-err"
+                title="Connection lost or save failed. Click to retry saving."
+              >
+                <Database strokeWidth={1.7} className="h-3 w-3" /> Not saved {"\u00B7"} Retry
+              </button>
+            ) : saveState === "conflict" ? (
+              <button
+                type="button"
+                data-testid="save-conflict-reload-btn"
+                onClick={() => window.location.reload()}
+                className="ed-saved-err"
+                title="Updated in another tab. Click to reload latest version."
+              >
+                <Database strokeWidth={1.7} className="h-3 w-3" /> Conflict {"\u00B7"} Reload
+              </button>
+            ) : (
+              <span data-testid="save-status-badge" className="ed-saved hidden sm:inline-flex">
+                {saveState === "saving" || saveState === "syncing" ? (
+                  <>
+                    <Loader2 strokeWidth={1.7} className="h-3 w-3 animate-spin" />
+                    <span>{saveState === "syncing" ? "Syncing\u2026" : "Saving\u2026"}</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="ed-saved-dot" aria-hidden="true" />
+                    <span>Saved</span>
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+
+          <div className="ed-tabs" role="tablist" aria-label="Document tabs">
+            {[
+              { id: "resume" as const, label: "Resume", icon: FileText },
+              { id: "cover" as const, label: "Cover letter", icon: Mail },
+              { id: "references" as const, label: "References", icon: Users },
+            ].map((sheet) => {
+              const active = activeSheetTab === sheet.id;
+              return (
+                <button
+                  key={sheet.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-active={active ? "true" : "false"}
+                  onClick={() => updateDoc(doc.id, { activeTab: sheet.id })}
+                  className="ed-tab"
+                >
+                  <sheet.icon strokeWidth={1.7} className="h-3.5 w-3.5" />
+                  <span>{sheet.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="ed-top-right">
+            <button
+              type="button"
+              className="ed-ib"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              title="Undo"
+              aria-label="Undo"
+            >
+              <Undo2 strokeWidth={1.7} className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className="ed-ib"
+              disabled={redoStack.length === 0}
+              onClick={handleRedo}
+              title="Redo"
+              aria-label="Redo"
+            >
+              <Redo2 strokeWidth={1.7} className="h-4 w-4" />
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                className="ed-ib"
+                onClick={() => setToolsMenuOpen((v) => !v)}
+                aria-expanded={toolsMenuOpen}
+                aria-label="More editor tools"
+                title="Import, History, Master Profile, Translate, Share"
+              >
+                <MoreHorizontal strokeWidth={1.7} className="h-4 w-4" />
+              </button>
+              {toolsMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-50" onClick={() => setToolsMenuOpen(false)} />
+                  <div role="menu" className="ed-glass-menu absolute right-0 top-10">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setImportOpen(true);
+                      }}
+                    >
+                      <Upload strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Import PDF / DOCX</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openMasterModal();
+                      }}
+                    >
+                      <UserCheck strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Master Profile Sync</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openHistoryModal();
+                      }}
+                    >
+                      <History strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Version History</span>
+                    </button>
+                    <div className="ed-menu-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setTranslateOpen(true);
+                      }}
+                    >
+                      <Languages strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Translate Resume</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openShareModal();
+                      }}
+                    >
+                      <Share2 strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Share Live Link</span>
+                    </button>
+                    <div className="ed-menu-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        toggleOutlineOpen();
+                      }}
+                    >
+                      <Layers strokeWidth={1.7} className="h-4 w-4" />
+                      <span>{outlineOpen ? "Hide Section Outline" : "Show Section Outline"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        handleRunAutoFit();
+                      }}
+                    >
+                      <Maximize2 strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Auto-Fit to {totalPages} {totalPages === 1 ? "page" : "pages"}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {checkTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStudioTab("analyzer");
+                  if (panelCollapsed) setPanelCollapsed(false);
+                }}
+                className="ed-hp hidden xl:inline-flex"
+                title="Open Resume Check"
+              >
+                <span
+                  className="ed-hp-ring"
+                  style={{ "--ed-ring-pct": checkPctCss } as React.CSSProperties}
+                  aria-hidden="true"
+                />
+                <b className="app-tnum font-semibold">
+                  {checkPassed}/{checkTotal}
+                </b>
+                <span className="text-[var(--app-ink-3)]">checks</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen(true)}
+              title="Ask Sage (Cmd+J)"
+              className="ed-btn ed-btn-sage hidden md:inline-flex"
+            >
+              <Sparkles strokeWidth={1.7} className="h-4 w-4" />
+              <span>Ask Sage</span>
+              <span className="ed-kbd">{"\u2318J"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              aria-label="Export — Download / Export"
+              className="ed-btn ed-btn-primary"
+            >
+              <Download strokeWidth={1.7} className="h-[15px] w-[15px]" />
+              <span>Export</span>
+            </button>
+          </div>
+        </header>
+
+        {/* MOBILE CONTROLS (< 1024px) */}
+        <div className="ed-mob-bar">
+          <div className="flex items-center justify-center" data-testid="mobile-pane-switcher">
+            <div className="ed-mob-pane-wrap">
+              <button
+                type="button"
+                data-testid="mobile-pane-edit"
+                data-active={mobilePane === "edit" ? "true" : "false"}
+                onClick={() => setMobilePane("edit")}
+                className="ed-mob-pane-btn"
+              >
+                <FileText strokeWidth={1.7} className="h-3.5 w-3.5" /> Editor
+              </button>
+              <button
+                type="button"
+                data-testid="mobile-pane-preview"
+                data-active={mobilePane === "preview" ? "true" : "false"}
+                onClick={() => setMobilePane("preview")}
+                className="ed-mob-pane-btn"
+              >
+                <Eye strokeWidth={1.7} className="h-3.5 w-3.5" /> Live Preview
+              </button>
+            </div>
+          </div>
+
+          <div className={cn("ed-mob-modes", mobilePane === "preview" && "hidden")}>
             {modeTiles.map((tile) => {
               const active = studioTab === tile.id;
               const Icon = tile.icon;
@@ -1911,543 +2062,465 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   data-active={active ? "true" : "false"}
                   aria-pressed={active}
                   aria-label={tile.ariaLabel}
-                  title={tile.ariaLabel}
                   onClick={() => setStudioTab(tile.id)}
-                  className="v5-mode-tile h-[68px] w-[64px] cursor-pointer"
+                  className="ed-rail-tile"
                 >
-                  {tile.badge > 0 && (
-                    <span className="absolute right-1.5 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#5C5470] px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-white">
-                      {tile.badge}
-                    </span>
-                  )}
-                  <Icon strokeWidth={1.5} className="h-[19px] w-[19px]" />
-                  <span className="text-[11.5px] font-medium leading-none tracking-[-0.01em]">
-                    {tile.shortLabel}
-                  </span>
+                  <Icon strokeWidth={1.7} />
+                  <span>{tile.shortLabel}</span>
+                  {tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>}
                 </button>
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => router.push("/settings")}
-            title="Account settings"
-            aria-label="Account settings"
-            className="grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-[#DDE7DF] text-[11.5px] font-semibold text-[#17432F] shadow-[0_4px_12px_-6px_rgba(23,67,47,0.35),inset_0_0_0_1px_rgba(23,67,47,0.12)] transition-transform hover:scale-105"
-          >
-            {railInitials}
-          </button>
-        </nav>
-
-        {/* SPACER BETWEEN RAIL & INSPECTOR (Desktop only) */}
-        <div className="hidden lg:block" aria-hidden="true" />
-
-        {/* COLUMN 2: FLOATING WHITE LEFT INSPECTOR (Resizable 360px..600px, default 420px) */}
-        <section
-          className={cn(
-            "v5-studio-card flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[82px] lg:max-h-[calc(100vh-96px)]",
-            mobilePane === "preview" && "hidden lg:flex"
-          )}
-        >
-          {/* Editorial Fraunces Mode / Section Header (Matching Reference Atmosphere) */}
-          <div className="shrink-0 border-b border-[#EFEFEE] px-5 pb-3.5 pt-4">
-            {studioTab === "content" ? (
-              <>
-                <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
-                  <span className="truncate">
-                    SECTIONS / {currentSectionMeta.label}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {activeCoreIdx >= 0 && (
-                      <span className="tabular-nums text-[#878C89]">
-                        {activeCoreIdx + 1} OF {coreSectionsOrder.length}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => stepSection(-1)}
-                      aria-label="Previous section"
-                      className="grid h-5 w-5 cursor-pointer place-items-center rounded-[6px] text-[#6B746E] transition-colors hover:bg-[#F1F3F1] hover:text-[#0E100F]"
-                    >
-                      <ChevronUp strokeWidth={1.75} className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => stepSection(1)}
-                      aria-label="Next section"
-                      className="grid h-5 w-5 cursor-pointer place-items-center rounded-[6px] text-[#6B746E] transition-colors hover:bg-[#F1F3F1] hover:text-[#0E100F]"
-                    >
-                      <ChevronDown strokeWidth={1.75} className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
-                  {currentSectionMeta.label}
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#7D8580]">{currentSectionMeta.sub}</p>
-              </>
-            ) : studioTab === "designer" ? (
-              <>
-                <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
-                  STUDIO / DESIGN
-                </div>
-                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
-                  Design &amp; Layout
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#7D8580]">
-                  Templates, typography, spacing, and section formatting.
-                </p>
-              </>
-            ) : studioTab === "analyzer" ? (
-              <>
-                <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
-                  <span>STUDIO / CHECK</span>
-                  {checkTotal > 0 && (
-                    <span className="tabular-nums text-[#22704C]">
-                      {checkPassed}/{checkTotal} PASSED
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
-                  Resume Check
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#7D8580]">
-                  ATS parsing, impact metrics, and instant improvements.
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#7D8580]">
-                  STUDIO / TAILOR
-                </div>
-                <h2 className="mt-1.5 font-serif text-[25px] font-normal leading-tight tracking-[-0.02em] text-[#0E100F]">
-                  Job Matcher
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#7D8580]">
-                  Match your resume to a specific role and review grounded diffs.
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Inspector Scrollable Body (All Real Panels Preserved 100%) */}
-          <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
-            {studioTab === "content" && (
-              <ContentEditorPanel
-                doc={doc}
-                activeSection={activeSection}
-                onSelectSection={setActiveSection}
-                onRequestUpgrade={() => router.push("/pricing")}
-                hideOverviewCard
-                addSectionSignal={addSectionSignal}
-              />
-            )}
-
-            {studioTab === "designer" && (
-              <DesignerPanel
-                doc={doc}
-                headerFooter={headerFooter}
-                customLabels={customLabels}
-                onHeaderFooterChange={setHeaderFooter}
-                onCustomLabelsChange={setCustomLabels}
-                onRequestUpgrade={() => router.push("/pricing")}
-              />
-            )}
-
-            {(studioTab === "analyzer" || studioTab === "tailor") && (
-              <AnalyzerTailorPanel
-                doc={doc}
-                mode={studioTab}
-                onRequestUpgrade={() => router.push("/pricing")}
-                onTailorPreviewChange={(preview) => {
-                  setTailorPreview(preview);
-                  if (preview) setTailorViewMode("after");
-                }}
-                externalTailorResetSignal={tailorResetSignal}
-                onJumpToSection={(sec) => {
-                  if (sec === "designer") {
-                    setStudioTab("designer");
-                    return;
-                  }
-                  setStudioTab("content");
-                  setActiveSection(sec);
-                }}
-              />
-            )}
-          </div>
-        </section>
-
-        {/* RESIZE HANDLE BETWEEN INSPECTOR & CANVAS (Desktop >=1024px only) */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize editor panel"
-          aria-valuemin={STUDIO_INSPECTOR_MIN}
-          aria-valuemax={STUDIO_INSPECTOR_MAX}
-          aria-valuenow={inspectorWidth}
-          tabIndex={0}
-          data-testid="studio-inspector-resize-handle"
-          data-dragging={isResizingInspector ? "true" : "false"}
-          title="Drag to resize - Double-click to reset to 420 px - Use Left/Right arrows (16 px)"
-          onPointerDown={handleResizePointerDown}
-          onPointerMove={handleResizePointerMove}
-          onPointerUp={endInspectorResize}
-          onPointerCancel={endInspectorResize}
-          onDoubleClick={() => persistInspectorWidth(STUDIO_INSPECTOR_DEFAULT)}
-          onKeyDown={handleResizeKeyDown}
-          className="v5-resize-handle relative hidden lg:sticky lg:top-[82px] lg:flex lg:h-[calc(100vh-96px)] lg:items-center lg:justify-center"
-        >
-          <span className="v5-resize-grip" />
-          {isResizingInspector && (
-            <span className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-12 whitespace-nowrap rounded-[7px] bg-[#0E100F] px-2 py-0.5 text-[11px] font-medium tabular-nums text-white shadow-sm">
-              {inspectorWidth} px
-            </span>
-          )}
         </div>
 
-        {/* COLUMN 3: SEAMLESS CENTER CANVAS (Paper floats directly over dotted studio atmosphere) */}
-        <section
-          className={cn(
-            "v5-studio-canvas-col relative flex min-w-0 flex-col px-1 pb-2 pt-0.5 lg:min-h-[calc(100vh-96px)] lg:px-2",
-            mobilePane === "edit" && "hidden lg:flex"
-          )}
+        {/* WORKSPACE BODY */}
+        <div
+          className="ed-body"
+          style={{ "--ed-panel-cur-w": `${inspectorWidth}px` } as React.CSSProperties}
         >
-          {/* Floating Top Row: Recruiter / ATS Switcher + Live Checks Progress Ring Pill */}
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="v5-studio-float-pill inline-flex items-center gap-0.5 p-1">
-              <button
-                type="button"
-                onClick={() => setCanvasView("recruiter")}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-medium transition-colors",
-                  canvasView === "recruiter"
-                    ? "bg-[#151816] text-white shadow-[0_2px_8px_-2px_rgba(14,16,15,0.4)]"
-                    : "text-[#4A4F4C] hover:text-[#0E100F]"
-                )}
-              >
-                <Eye strokeWidth={1.5} className="h-3.5 w-3.5" /> What Recruiters See
-              </button>
-              <button
-                type="button"
-                onClick={() => setCanvasView("ats")}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-medium transition-colors",
-                  canvasView === "ats"
-                    ? "bg-[#151816] text-white shadow-[0_2px_8px_-2px_rgba(14,16,15,0.4)]"
-                    : "text-[#4A4F4C] hover:text-[#0E100F]"
-                )}
-              >
-                <Cpu strokeWidth={1.5} className="h-3.5 w-3.5" /> What ATS Sees
-              </button>
-            </div>
-
-            <div className="hidden items-center gap-2 sm:flex">
-              {liveAnalysis && checkTotal > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setStudioTab("analyzer")}
-                  className="v5-studio-float-pill inline-flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px] transition-colors hover:bg-white"
-                >
-                  <svg width={22} height={22} className="-rotate-90 shrink-0">
-                    <circle cx={11} cy={11} r={checkRingR} fill="none" stroke="#DCE2DE" strokeWidth={2.5} />
-                    <circle
-                      cx={11}
-                      cy={11}
-                      r={checkRingR}
-                      fill="none"
-                      stroke="#17432F"
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      strokeDasharray={checkRingCirc}
-                      strokeDashoffset={checkRingCirc * (1 - checkRingPct)}
-                    />
-                  </svg>
-                  <span className="font-semibold tabular-nums text-[#0E100F]">
-                    {checkPassed} of {checkTotal}
-                  </span>
-                  <span className="text-[#6B746E]">checks passed</span>
-                  {checkToFix > 0 && (
-                    <span className="font-semibold tabular-nums text-[#5C5470]">
-                      {checkToFix} to fix
-                    </span>
-                  )}
-                </button>
-              )}
-
-              <OutlineToggleChip doc={doc} open={outlineOpen} onToggle={toggleOutlineOpen} />
-            </div>
-          </div>
-
-          {/* Paper Stage Wrapper */}
-          <div className="relative flex flex-1 flex-col lg:px-[14px]">
-            {/* Single Uppercase Muted Page Label Above Resume Paper */}
-            {canvasView === "recruiter" && (
-              <div className="mx-auto mb-2 flex w-full max-w-[794px] items-center justify-between px-1 text-[10px] font-medium uppercase tracking-[0.09em] text-[#7D8580]">
-                <span>{sheetMetaLabel}</span>
-                <span>{pageSizeLabel}</span>
-              </div>
-            )}
-
-            {canvasView === "recruiter" ? (
-              <div className="relative flex-1">
-                <div className="fnv-v5-render-host min-w-0 max-w-full overflow-x-hidden">
-                  <ResumeRender
-                    doc={previewDocForCanvas}
-                    activeTab={activeSheetTab}
-                    onPatch={!tailorPreview && editOnPage ? handlePatchContent : undefined}
-                    onSelectSection={(sec) => {
-                      if (studioTab !== "content") setStudioTab("content");
-                      setActiveSection(sec);
-                    }}
-                  />
-                </div>
-
-                {/* Source-fact chips & inline word diff when Tailor After view is active */}
-                {tailorPreview && tailorViewMode === "after" && tailorPreview.proposals.length > 0 && (
-                  <div className="mx-auto mt-3 max-w-[760px] space-y-2 rounded-[16px] border border-[#C3D8CA] bg-white/95 p-3.5 shadow-[0_10px_28px_-14px_rgba(14,16,15,0.18)]">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#0E100F]">
-                      <span>Tailored changes preview (grounded in your resume)</span>
-                      <span className="text-[#22704C]">
-                        {tailorPreview.proposals.length} change{tailorPreview.proposals.length === 1 ? "" : "s"}
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {tailorPreview.proposals.map((prop, idx) => {
-                        const sourceLabel =
-                          (prop as any).sourceItemId ||
-                          (prop.expId
-                            ? `${(doc.content.experience || []).find((e) => e.id === prop.expId)?.company || "Experience"} \u00B7 bullet ${(prop.bulletIndex ?? 0) + 1}`
-                            : prop.target === "summary"
-                              ? "Summary \u00B7 source"
-                              : `Resume \u00B7 change ${idx + 1}`);
-                        return (
-                          <div
-                            key={prop.id}
-                            className="flex flex-col gap-1.5 rounded-[10px] border border-[#EFEFEE] bg-[#FAFBFA] px-3 py-2 text-[11.5px] leading-relaxed sm:flex-row sm:items-start sm:justify-between"
-                          >
-                            <div className="min-w-0 flex-1 text-[#0E100F]">
-                              {renderInlineWordDiff(prop.before, prop.after)}
-                            </div>
-                            <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-[6px] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#4A4F4C] ring-1 ring-[#E7E7E6]">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#22704C]" />
-                              {sourceLabel}
-                            </span>
-                          </div>
-                        );
-                      })}
+          <section
+            data-collapsed={panelCollapsed ? "true" : "false"}
+            data-resizing={isResizingInspector ? "true" : "false"}
+            className={cn("ed-panel", mobilePane === "preview" && "hidden lg:flex")}
+          >
+            <div className="ed-panel-head">
+              {studioTab === "content" ? (
+                <>
+                  <div className="ed-panel-kicker">
+                    <span className="truncate">SECTIONS / {currentSectionMeta.label}</span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {activeCoreIdx >= 0 && (
+                        <span className="app-tnum">
+                          {activeCoreIdx + 1} OF {coreSectionsOrder.length}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => stepSection(-1)}
+                        aria-label="Previous section"
+                        className="ed-ib h-6 w-6"
+                      >
+                        <ChevronUp strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepSection(1)}
+                        aria-label="Next section"
+                        className="ed-ib h-6 w-6"
+                      >
+                        <ChevronDown strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
+                  <h2 className="ed-panel-title">{currentSectionMeta.label}</h2>
+                  <p className="ed-panel-sub">{currentSectionMeta.sub}</p>
+                </>
+              ) : studioTab === "designer" ? (
+                <>
+                  <div className="ed-panel-kicker">
+                    <span>STUDIO / DESIGN</span>
+                  </div>
+                  <h2 className="ed-panel-title">Design</h2>
+                  <p className="ed-panel-sub">
+                    Templates, typography, spacing, and page layout.
+                  </p>
+                </>
+              ) : studioTab === "analyzer" ? (
+                <>
+                  <div className="ed-panel-kicker">
+                    <span>STUDIO / CHECK</span>
+                    {checkTotal > 0 && (
+                      <span className="app-tnum text-[var(--app-ok-ink)]">
+                        {checkPassed} of {checkTotal} pass
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="ed-panel-title">Check</h2>
+                  <p className="ed-panel-sub">
+                    ATS parsing, impact metrics, and instant fixes.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="ed-panel-kicker">
+                    <span>STUDIO / TAILOR</span>
+                  </div>
+                  <h2 className="ed-panel-title">Tailor</h2>
+                  <p className="ed-panel-sub">
+                    Match your resume to a job ad with grounded changes.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="ed-panel-scroll scrollbar-thin">
+              {studioTab === "content" && (
+                <ContentEditorPanel
+                  doc={doc}
+                  activeSection={activeSection}
+                  onSelectSection={setActiveSection}
+                  onRequestUpgrade={() => router.push("/pricing")}
+                  hideOverviewCard
+                  addSectionSignal={addSectionSignal}
+                />
+              )}
+
+              {studioTab === "designer" && (
+                <DesignerPanel
+                  doc={doc}
+                  headerFooter={headerFooter}
+                  customLabels={customLabels}
+                  onHeaderFooterChange={setHeaderFooter}
+                  onCustomLabelsChange={setCustomLabels}
+                  onRequestUpgrade={() => router.push("/pricing")}
+                />
+              )}
+
+              {(studioTab === "analyzer" || studioTab === "tailor") && (
+                <AnalyzerTailorPanel
+                  doc={doc}
+                  mode={studioTab}
+                  onRequestUpgrade={() => router.push("/pricing")}
+                  onTailorPreviewChange={(preview) => {
+                    setTailorPreview(preview);
+                    if (preview) setTailorViewMode("after");
+                  }}
+                  externalTailorResetSignal={tailorResetSignal}
+                  onJumpToSection={(sec) => {
+                    if (sec === "designer") {
+                      setStudioTab("designer");
+                      return;
+                    }
+                    setStudioTab("content");
+                    setActiveSection(sec);
+                  }}
+                />
+              )}
+            </div>
+          </section>
+
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize editor panel"
+            aria-valuemin={STUDIO_INSPECTOR_MIN}
+            aria-valuemax={STUDIO_INSPECTOR_MAX}
+            aria-valuenow={inspectorWidth}
+            tabIndex={0}
+            data-testid="studio-inspector-resize-handle"
+            data-dragging={isResizingInspector ? "true" : "false"}
+            title="Drag to resize · Double-click to reset · Drag left to collapse"
+            onPointerDown={handleResizePointerDown}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={endInspectorResize}
+            onPointerCancel={endInspectorResize}
+            onDoubleClick={() => {
+              setPanelCollapsed(false);
+              persistInspectorWidth(getDefaultInspectorWidth());
+            }}
+            onKeyDown={handleResizeKeyDown}
+            className="ed-resize-handle"
+          >
+            {isResizingInspector && <span className="ed-resize-badge">{inspectorWidth} px</span>}
+          </div>
+
+          <section className={cn("ed-canvas", mobilePane === "edit" && "hidden lg:flex")}>
+            <div className="ed-canvas-top">
+              <div className="flex items-center gap-2">
+                {panelCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setPanelCollapsed(false)}
+                    className="ed-vt-btn hidden lg:inline-flex"
+                    title="Show panel (Cmd+\)"
+                    aria-label="Show panel"
+                  >
+                    <PanelLeftOpen strokeWidth={1.7} className="h-3.5 w-3.5" />
+                  </button>
                 )}
-              </div>
-            ) : (
-              <AtsPlainView data={liveAnalysis?.atsView || null} />
-            )}
 
-            {/* FLOATING BLACK TAILOR BEFORE / AFTER BAR */}
-            {tailorPreview && (
-              <div className="sticky bottom-3 z-20 mx-auto mt-3 flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-[14px] bg-[#0E100F] px-3 py-2 text-white shadow-[0_18px_40px_-14px_rgba(14,16,15,0.45)]">
-                <div className="inline-flex items-center rounded-[8px] bg-white/10 p-0.5 text-[11.5px]">
+                <div className="ed-vt" role="tablist" aria-label="Canvas view">
                   <button
                     type="button"
-                    onClick={() => setTailorViewMode("before")}
-                    className={cn(
-                      "cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors",
-                      tailorViewMode === "before"
-                        ? "bg-white text-[#0E100F]"
-                        : "text-white/75 hover:text-white"
-                    )}
+                    role="tab"
+                    aria-selected={canvasView === "recruiter"}
+                    data-active={canvasView === "recruiter" ? "true" : "false"}
+                    onClick={() => setCanvasView("recruiter")}
+                    className="ed-vt-btn"
                   >
-                    Before
+                    <Eye strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    <span>Recruiter view</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTailorViewMode("after")}
-                    className={cn(
-                      "cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors",
-                      tailorViewMode === "after"
-                        ? "bg-white text-[#0E100F]"
-                        : "text-white/75 hover:text-white"
-                    )}
+                    role="tab"
+                    aria-selected={canvasView === "ats"}
+                    data-active={canvasView === "ats" ? "true" : "false"}
+                    onClick={() => setCanvasView("ats")}
+                    className="ed-vt-btn"
                   >
-                    After
-                  </button>
-                </div>
-
-                <span className="px-1.5 text-[11.5px] text-white/85">
-                  <strong className="font-semibold text-white">
-                    {tailorPreview.proposals.length} {tailorPreview.proposals.length === 1 ? "change" : "changes"}
-                  </strong>{" "}
-                  &middot; match {tailorPreview.beforeMatch} &rarr; {tailorPreview.afterMatch} &middot; all from your resume
-                </span>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleRejectAllTailorPreview}
-                    className="cursor-pointer rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    Reject all
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAcceptAndSaveTailoredCopy}
-                    className="cursor-pointer rounded-[8px] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#0E100F] transition-colors hover:bg-[#EDF4EF]"
-                  >
-                    Accept &amp; save copy
+                    <Cpu strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    <span>ATS view</span>
                   </button>
                 </div>
               </div>
-            )}
 
-            {/* UNIFIED CENTERED WHITE FLOATING BOTTOM DOCK */}
+              <div className="hidden items-center gap-2 sm:flex">
+                <OutlineToggleChip doc={doc} open={outlineOpen} onToggle={toggleOutlineOpen} />
+              </div>
+            </div>
+
+            <div className="ed-stage scrollbar-thin">
+              {canvasView === "recruiter" ? (
+                <div className="ed-paper-wrap">
+                  <div
+                    data-ed-paper=""
+                    className="fnv-v5-render-host min-w-0 max-w-full overflow-x-hidden"
+                    style={
+                      zoomPct !== 100
+                        ? { transform: `scale(${zoomPct / 100})`, transformOrigin: "top center" }
+                        : undefined
+                    }
+                  >
+                    <ResumeRender
+                      doc={previewDocForCanvas}
+                      activeTab={activeSheetTab}
+                      onPatch={!tailorPreview && editOnPage ? handlePatchContent : undefined}
+                      onSelectSection={(sec) => {
+                        if (studioTab !== "content") setStudioTab("content");
+                        if (panelCollapsed) setPanelCollapsed(false);
+                        setActiveSection(sec);
+                      }}
+                    />
+                  </div>
+
+                  {tailorPreview && tailorViewMode === "after" && tailorPreview.proposals.length > 0 && (
+                    <div className="ed-tailor-card space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--app-ink)]">
+                        <span>Tailored changes preview (grounded in your resume)</span>
+                        <span className="text-[var(--app-ok-ink)]">
+                          {tailorPreview.proposals.length} change{tailorPreview.proposals.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {tailorPreview.proposals.map((prop, idx) => {
+                          const sourceLabel =
+                            (prop as any).sourceItemId ||
+                            (prop.expId
+                              ? `${(doc.content.experience || []).find((e) => e.id === prop.expId)?.company || "Experience"} \u00B7 bullet ${(prop.bulletIndex ?? 0) + 1}`
+                              : prop.target === "summary"
+                                ? "Summary \u00B7 source"
+                                : `Resume \u00B7 change ${idx + 1}`);
+                          return (
+                            <div key={prop.id} className="ed-tailor-row">
+                              <div className="min-w-0 flex-1 text-[var(--app-ink)]">
+                                {renderInlineWordDiff(prop.before, prop.after)}
+                              </div>
+                              <span className="ed-tailor-chip">
+                                <span className="ed-saved-dot" />
+                                {sourceLabel}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="w-full max-w-[794px]">
+                  <AtsPlainView data={liveAnalysis?.atsView || null} />
+                </div>
+              )}
+
+              {tailorPreview && (
+                <div className="ed-tailor-bar">
+                  <div className="inline-flex items-center gap-1 rounded-full bg-[var(--app-fill-3)] p-0.5 text-[11.5px]">
+                    <button
+                      type="button"
+                      onClick={() => setTailorViewMode("before")}
+                      className={cn(
+                        "cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors",
+                        tailorViewMode === "before"
+                          ? "bg-[var(--app-paper)] text-[var(--app-ink)]"
+                          : "text-[var(--app-paper)] opacity-80 hover:opacity-100"
+                      )}
+                    >
+                      Before
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTailorViewMode("after")}
+                      className={cn(
+                        "cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors",
+                        tailorViewMode === "after"
+                          ? "bg-[var(--app-paper)] text-[var(--app-ink)]"
+                          : "text-[var(--app-paper)] opacity-80 hover:opacity-100"
+                      )}
+                    >
+                      After
+                    </button>
+                  </div>
+
+                  <span className="px-1.5 text-[11.5px] opacity-90">
+                    <strong className="font-semibold">
+                      {tailorPreview.proposals.length} {tailorPreview.proposals.length === 1 ? "change" : "changes"}
+                    </strong>{" "}
+                    {"\u00B7"} match {tailorPreview.beforeMatch} {"\u2192"} {tailorPreview.afterMatch} {"\u00B7"} all from your resume
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleRejectAllTailorPreview}
+                      className="cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium opacity-80 hover:opacity-100"
+                    >
+                      Reject all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAcceptAndSaveTailoredCopy}
+                      className="cursor-pointer rounded-full bg-[var(--app-paper)] px-3 py-1 text-[11.5px] font-semibold text-[var(--app-ink)]"
+                    >
+                      Accept &amp; save copy
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {canvasView === "recruiter" && (
-              <div className="sticky bottom-3 z-10 mt-auto flex justify-center pt-4">
-                <div
-                  data-testid="studio-canvas-bottom-dock"
-                  className="v5-canvas-dock inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] text-[#4A4F4C]"
-                >
-                  {/* Edit on Page toggle */}
+              <div className="ed-dock-wrap">
+                <div data-testid="studio-canvas-bottom-dock" className="ed-dock">
                   <button
                     type="button"
                     role="switch"
                     aria-checked={editOnPage}
                     onClick={() => setEditOnPage((v) => !v)}
+                    className="ed-dock-btn"
                     title="Click any text directly on the resume paper to edit"
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-2 py-1 text-[12px] font-medium text-[#0E100F] transition-colors hover:bg-[#F1F3F1]"
                   >
-                    <span>Edit on Page</span>
-                    <span
-                      className={cn(
-                        "relative inline-flex h-[18px] w-[30px] shrink-0 items-center rounded-full transition-colors",
-                        editOnPage ? "bg-[#17432F]" : "bg-[#D3D8D4]"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform",
-                          editOnPage ? "translate-x-[14px]" : "translate-x-[2px]"
-                        )}
-                      />
-                    </span>
+                    <span>Edit on page</span>
+                    <i className="ed-switch" data-on={editOnPage ? "true" : "false"} aria-hidden="true" />
                   </button>
 
-                  <span className="h-4 w-px bg-[#E6EAE7]" aria-hidden="true" />
+                  <span className="ed-dock-sep" aria-hidden="true" />
 
-                  {/* Auto-Fit */}
-                  <button
-                    type="button"
-                    disabled={autoFitBusy}
-                    onClick={handleRunAutoFit}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] px-2 py-1 text-[12px] font-medium text-[#4A4F4C] transition-colors hover:bg-[#F1F3F1] hover:text-[#0E100F] disabled:opacity-60"
-                  >
-                    {autoFitBusy ? (
-                      <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Maximize2 strokeWidth={1.5} className="h-3.5 w-3.5" />
-                    )}
-                    <span>Auto-Fit</span>
-                  </button>
-
-                  <span className="h-4 w-px bg-[#E6EAE7]" aria-hidden="true" />
-
-                  {/* 1P / 2P / 3P */}
-                  <div className="inline-flex items-center gap-0.5 rounded-[9px] bg-[#F2F4F2] p-0.5">
-                    {([1, 2, 3] as const)
-                      .filter((n) => n <= maxPagesForSeries)
-                      .map((n) => {
-                        const active = activeSheetTab === "resume" && totalPages === n;
-                        return (
-                          <button
-                            key={n}
-                            type="button"
-                            onClick={() =>
-                              updateDoc(doc.id, {
-                                activeTab: "resume",
-                                settings: { ...(doc.settings || {}), pageCount: n } as any,
-                              })
-                            }
-                            className={cn(
-                              "cursor-pointer rounded-[7px] px-2 py-0.5 text-[11.5px] transition-colors",
-                              active
-                                ? "bg-white font-semibold text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
-                                : "font-medium text-[#4A4F4C] hover:text-[#0E100F]"
-                            )}
-                          >
-                            {n}P
-                          </button>
-                        );
-                      })}
-                  </div>
-
-                  <span className="h-4 w-px bg-[#E6EAE7]" aria-hidden="true" />
-
-                  {/* A4 / US Letter */}
-                  <div className="inline-flex items-center gap-0.5 rounded-[9px] bg-[#F2F4F2] p-0.5">
-                    {(["A4", "Letter"] as const).map((sz) => {
-                      const active = activePageSize === sz;
+                  {([1, 2, 3] as const)
+                    .filter((n) => n <= maxPagesForSeries)
+                    .map((n) => {
+                      const active = activeSheetTab === "resume" && totalPages === n;
                       return (
                         <button
-                          key={sz}
+                          key={n}
                           type="button"
+                          data-active={active ? "true" : "false"}
                           onClick={() =>
                             updateDoc(doc.id, {
-                              settings: { ...(doc.settings || {}), pageSize: sz } as any,
+                              activeTab: "resume",
+                              settings: { ...(doc.settings || {}), pageCount: n } as any,
                             })
                           }
-                          className={cn(
-                            "cursor-pointer rounded-[7px] px-2 py-0.5 text-[11.5px] transition-colors",
-                            active
-                              ? "bg-white font-semibold text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
-                              : "font-medium text-[#4A4F4C] hover:text-[#0E100F]"
-                          )}
+                          className="ed-dock-btn"
                         >
-                          {sz === "Letter" ? "US Letter" : "A4"}
+                          {n === 1 ? "1 page" : `${n} pages`}
                         </button>
                       );
                     })}
+
+                  <span className="ed-dock-sep" aria-hidden="true" />
+
+                  {(["A4", "Letter"] as const).map((sz) => {
+                    const active = activePageSize === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        data-active={active ? "true" : "false"}
+                        onClick={() =>
+                          updateDoc(doc.id, {
+                            settings: { ...(doc.settings || {}), pageSize: sz } as any,
+                          })
+                        }
+                        className="ed-dock-btn"
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+
+                  <span className="ed-dock-sep hidden sm:block" aria-hidden="true" />
+
+                  <div className="hidden items-center gap-0.5 sm:inline-flex">
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct((z) => Math.max(60, z - 8))}
+                      aria-label="Zoom out"
+                      className="ed-dock-btn px-1.5"
+                    >
+                      <Minus strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct(92)}
+                      title="Reset zoom to 92%"
+                      className="ed-dock-btn app-tnum px-1.5 font-medium"
+                    >
+                      {zoomPct}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct((z) => Math.min(125, z + 8))}
+                      aria-label="Zoom in"
+                      className="ed-dock-btn px-1.5"
+                    >
+                      <Plus strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    </button>
                   </div>
 
-                  {activeSheetTab === "resume" && (
-                    <>
-                      <span className="hidden h-4 w-px bg-[#E6EAE7] sm:inline-block" aria-hidden="true" />
-                      <span className="hidden items-center gap-1 px-1.5 text-[11.5px] font-medium text-[#22704C] sm:inline-flex">
-                        <Check strokeWidth={2} className="h-3.5 w-3.5" />
-                        Fits on {totalPages} {totalPages === 1 ? "page" : "pages"}
+                  <span className="ed-dock-sep hidden md:block" aria-hidden="true" />
+
+                  {blankCount > 0 ? (
+                    <span className="ed-dock-status hidden md:inline-flex" data-tone="warn">
+                      <MessageSquare strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      <span>
+                        {blankCount} {blankCount === 1 ? "blank" : "blanks"} to fill before download
                       </span>
-                    </>
+                    </span>
+                  ) : isFreeSeries ? (
+                    <span className="ed-dock-status hidden md:inline-flex">
+                      <span>Free {"\u2713"}</span>
+                    </span>
+                  ) : (
+                    <span className="ed-dock-status hidden md:inline-flex" data-tone="muted">
+                      <span>{isProTier ? "Pro \u2713" : "Pro preview"}</span>
+                    </span>
                   )}
                 </div>
               </div>
             )}
-          </div>
-        </section>
+          </section>
 
-        {/* SPACER BETWEEN CANVAS & OUTLINE (Desktop only when open) */}
-        <div className={cn("hidden", outlineOpen && "lg:block")} aria-hidden="true" />
-
-        {/* COLUMN 4: PUSH RIGHT OUTLINE PANEL (0px when closed -> zero overlap with resume paper) */}
-        <div
-          className={cn(
-            "hidden min-w-0 lg:sticky lg:top-[82px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto scrollbar-thin",
-            outlineOpen && "lg:block"
-          )}
-        >
-          {outlineOpen && (
-            <StudioOutline
-              doc={doc}
-              activeSection={activeSection}
-              onClose={toggleOutlineOpen}
-              onSelectSection={(sec) => {
-                if (studioTab !== "content") setStudioTab("content");
-                setActiveSection(sec);
-              }}
-              onAddNewSection={() => {
-                if (studioTab !== "content") setStudioTab("content");
-                setAddSectionSignal((n) => n + 1);
-              }}
-            />
-          )}
+          <aside className="ed-outline-col scrollbar-thin" data-open={outlineOpen ? "true" : "false"}>
+            {outlineOpen && (
+              <StudioOutline
+                doc={doc}
+                activeSection={activeSection}
+                onClose={toggleOutlineOpen}
+                onSelectSection={(sec) => {
+                  if (studioTab !== "content") setStudioTab("content");
+                  if (panelCollapsed) setPanelCollapsed(false);
+                  setActiveSection(sec);
+                }}
+                onAddNewSection={() => {
+                  if (studioTab !== "content") setStudioTab("content");
+                  if (panelCollapsed) setPanelCollapsed(false);
+                  setAddSectionSignal((n) => n + 1);
+                }}
+              />
+            )}
+          </aside>
         </div>
       </div>
       {/* EXPORT MODAL */}
@@ -2472,14 +2545,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             </p>
 
             {exportStatusMsg && (
-              <div role="status" className="flex items-center gap-2 rounded-xl border border-[#c9d7c2] bg-[#eef2ea] px-3 py-2 text-xs font-medium text-[#2e4636]">
+              <div role="status" className="flex items-center gap-2 rounded-xl border border-[var(--app-sage-200)] bg-[var(--app-sage-50)] px-3 py-2 text-xs font-medium text-[var(--app-forest)]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
                 <span>{exportStatusMsg}</span>
               </div>
             )}
 
             {!isProTier && proSeriesIds.includes(sId) && (
-              <div className="rounded-xl border border-[#E7E7E6] bg-[#F7F8F6] px-3 py-2 text-[11px] leading-relaxed text-[#4A4F4C]">
+              <div className="rounded-xl border border-[var(--app-hair)] bg-[var(--ed-panel-bg)] px-3 py-2 text-[11px] leading-relaxed text-[var(--app-ink-2)]">
                 <strong>Pro Preview active:</strong> Series {sId} is open to edit &amp; preview. Upgrade to export this series, or switch to Free Series 11, 12, or 14 for an instant watermark-free PDF.
               </div>
             )}
@@ -2514,7 +2587,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   )}
                   Download True Word (.docx)
                 </span>
-                <Badge className="bg-[#e6f0e8] text-[10px] text-[#33613d] hover:bg-[#e6f0e8]">
+                <Badge className="bg-[var(--app-ok-bg)] text-[10px] text-[var(--app-ok-ink)] hover:bg-[var(--app-ok-bg)]">
                   {!isProTier ? "Pro · 1:1 Word" : ["11", "12", "14"].includes(sId) ? "100% ATS-Native" : "1:1 Visual \u2192 Word"}
                 </Badge>
               </Button>
@@ -2538,7 +2611,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 <span className="text-[10px] text-muted-foreground">{!isProTier ? "Pro" : "0 Tables · 0 Boxes"}</span>
               </Button>
               {!isProTier && (
-                <p className="px-1 text-[11px] leading-relaxed text-[#4a5a4f]">
+                <p className="px-1 text-[11px] leading-relaxed text-[var(--app-ink-2)]">
                   True 1:1 MS Word (.docx) &amp; ZIP packages keep exact margins, fonts, and spacing — unlock with Monthly Pro ($12/mo) or a one-time Job Hunt Pass (zero auto-renewal).
                 </p>
               )}
@@ -2586,7 +2659,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 <span className="flex items-center gap-2">
                   <FileText className="h-4 w-4" /> Download Plain Text (.txt)
                 </span>
-                <span className="text-[10px] text-[#33613d]">ATS Raw</span>
+                <span className="text-[10px] text-[var(--app-ok-ink)]">ATS Raw</span>
               </Button>
             </div>
           </div>
