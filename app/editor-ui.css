@@ -2258,3 +2258,311 @@
   align-items: center;
   gap: 6px;
 }
+
+/* ==========================================================================
+   TASK 7: DESIGN PANEL & HOVER PREVIEW PILL (09-design · ZERO-HEX)
+   ========================================================================== */
+
+.ed-des-nav-meta {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--app-ink-3);
+  padding: 0 4px;
+}
+
+.ed-des-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.ed-des-fbtn {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-kbd-bg);
+  color: var(--app-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--ed-fast) var(--ed-ease), color var(--ed-fast) var(--ed-ease);
+}
+
+.ed-des-fbtn:hover {
+  background: var(--app-active);
+  color: var(--app-forest);
+}
+
+.ed-des-fbtn[data-active="true"] {
+  background: var(--app-forest);
+  color: var(--app-paper);
+  font-weight: 600;
+}
+
+.ed-des-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ed-des-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ed-group-bg);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--ed-fast) var(--ed-ease), box-shadow var(--ed-fast) var(--ed-ease), background-color var(--ed-fast) var(--ed-ease);
+}
+
+.ed-des-card:hover,
+.ed-des-card[data-previewing="true"] {
+  box-shadow: 0 0 0 2px var(--app-design), var(--ed-lift-shadow);
+}
+
+.ed-des-card[data-current="true"] {
+  box-shadow: 0 0 0 2px var(--app-forest);
+}
+
+.ed-des-tt {
+  width: 100%;
+  aspect-ratio: 210 / 276;
+  border-radius: 9px;
+  background: var(--ed-panel-bg);
+  padding: 6px;
+  overflow: hidden;
+}
+
+.ed-des-pg {
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--app-paper);
+  box-shadow: var(--ed-paper-shadow);
+  overflow: hidden;
+}
+
+.ed-des-pg-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 8px;
+}
+
+.ed-des-bar-nm {
+  height: 6px;
+  width: 58%;
+  border-radius: 3px;
+  background: var(--app-forest);
+}
+
+.ed-des-bar-sm {
+  height: 3px;
+  width: 40%;
+  border-radius: 2px;
+  background: var(--ed-ios-chev);
+}
+
+.ed-des-bar-hd {
+  height: 3px;
+  width: 32%;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--app-ink-2);
+}
+
+.ed-des-bar-ln {
+  height: 2.5px;
+  width: 85%;
+  border-radius: 2px;
+  background: var(--ed-kbd-bg);
+}
+
+.ed-des-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 7px;
+  padding: 0 2px;
+}
+
+.ed-des-meta b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--app-ink);
+}
+
+.ed-des-meta span {
+  font-size: 11px;
+  color: var(--app-ink-3);
+  white-space: nowrap;
+  flex: none;
+}
+
+.ed-des-ck {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-forest);
+  color: var(--app-paper);
+  display: grid;
+  place-items: center;
+}
+
+.ed-des-lock {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--ed-btn-radius);
+  background: var(--ed-glass);
+  color: var(--app-need-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-shadow: var(--ed-glass-edge);
+}
+
+/* Text size S / M / L control */
+.ed-des-sg3 {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ed-kbd-bg);
+}
+
+.ed-des-sg3-btn {
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ed-des-sg3-btn[data-active="true"] {
+  background: var(--ed-group-bg);
+  color: var(--app-ink);
+  font-weight: 600;
+}
+
+/* Spacing range slider */
+.ed-des-slider-wrap {
+  position: relative;
+  width: 116px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.ed-des-slider-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ed-kbd-bg);
+}
+
+.ed-des-slider-track b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--app-forest);
+}
+
+.ed-des-slider-track i {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-paper);
+  box-shadow: var(--ed-lift-shadow);
+}
+
+.ed-des-slider-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.ed-des-adv-body {
+  padding: 12px;
+  border-top: 0.5px solid var(--ed-ios-sep);
+  background: var(--ed-panel-bg);
+}
+
+/* Floating Glass Hover Preview Pill over Canvas (.pvpill from golden 09-design) */
+.ed-pvpill-wrap {
+  position: sticky;
+  top: 10px;
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  margin-bottom: -38px;
+}
+
+.ed-pvpill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  border-radius: var(--ed-btn-radius);
+  font-size: 12.5px;
+  color: var(--app-ink);
+  background: var(--ed-glass);
+  backdrop-filter: blur(var(--ed-glass-blur)) saturate(var(--ed-glass-sat));
+  -webkit-backdrop-filter: blur(var(--ed-glass-blur)) saturate(var(--ed-glass-sat));
+  box-shadow: var(--ed-glass-edge), var(--ed-float-shadow);
+}
+
+.ed-pvpill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ed-btn-radius);
+  background: var(--app-design);
+  flex: none;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .ed-pvpill {
+    background: var(--ed-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ed-pvpill {
+    background: var(--ed-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

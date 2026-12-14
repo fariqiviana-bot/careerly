@@ -9,6 +9,7 @@ import { ResumeRender } from "@/components/render";
 import { WebsiteView } from "@/components/website-view";
 import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
 import { CoverLetterPanel, ReferencesPanel } from "@/components/editor/doc-sheet-panels";
+import { DesignPanel } from "@/components/editor/design-panel";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
 import { estimateLivePageFit, MIN_SAFE_FONT_PT } from "@/lib/editor/page-fit";
@@ -288,6 +289,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [studioTab, setStudioTab] = useState<StudioTab>("content");
   const [activeSection, setActiveSection] = useState<string>("personal");
   const [writeView, setWriteView] = useState<WriteViewMode>("section");
+  const [hoverSeriesId, setHoverSeriesId] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<Content[]>([]);
   const [redoStack, setRedoStack] = useState<Content[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
@@ -1834,6 +1836,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     setWriteView("section");
   };
 
+  useEffect(() => { if (studioTab !== "designer" && hoverSeriesId) setHoverSeriesId(null); }, [studioTab, hoverSeriesId]);
+
+  const hoverTplMeta = hoverSeriesId ? TEMPLATE_CATALOG.find((t) => t.id === hoverSeriesId) || null : null;
   const livePageFit = estimateLivePageFit(doc.content, sId, activePageSize, totalPages as 1 | 2 | 3);
   const isFreeSeries = !proSeriesIds.includes(sId);
   const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0.89) * 100)}%`;
@@ -2265,20 +2270,21 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 onToggleKeepRolesTogether={() => setKeepRolesTogether((v) => !v)}
                 addSectionSignal={addSectionSignal}
               />
+            ) : studioTab === "designer" ? (
+              <DesignPanel
+                doc={doc}
+                hoverSeriesId={hoverSeriesId}
+                onHoverSeriesChange={setHoverSeriesId}
+                headerFooter={headerFooter}
+                customLabels={customLabels}
+                onHeaderFooterChange={setHeaderFooter}
+                onCustomLabelsChange={setCustomLabels}
+                onRequestUpgrade={() => router.push("/pricing")}
+              />
             ) : (
               <>
                 <div className="ed-panel-head">
-                  {studioTab === "designer" ? (
-                    <>
-                      <div className="ed-panel-kicker">
-                        <span>STUDIO / DESIGN</span>
-                      </div>
-                      <h2 className="ed-panel-title">Design</h2>
-                      <p className="ed-panel-sub">
-                        Templates, typography, spacing, and page layout.
-                      </p>
-                    </>
-                  ) : studioTab === "analyzer" ? (
+                  {studioTab === "analyzer" ? (
                     <>
                       <div className="ed-panel-kicker">
                         <span>STUDIO / CHECK</span>
@@ -2307,16 +2313,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 </div>
 
                 <div className="ed-panel-scroll scrollbar-thin">
-                  {studioTab === "designer" && (
-                    <DesignerPanel
-                      doc={doc}
-                      headerFooter={headerFooter}
-                      customLabels={customLabels}
-                      onHeaderFooterChange={setHeaderFooter}
-                      onCustomLabelsChange={setCustomLabels}
-                      onRequestUpgrade={() => router.push("/pricing")}
-                    />
-                  )}
+
 
                   {(studioTab === "analyzer" || studioTab === "tailor") && (
                     <AnalyzerTailorPanel
@@ -2418,6 +2415,16 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             <div className="ed-stage scrollbar-thin">
               {canvasView === "recruiter" ? (
                 <div className="ed-paper-wrap">
+                  {hoverTplMeta && (
+                    <div className="ed-pvpill-wrap w-full">
+                      <div data-testid="design-hover-pill" className="ed-pvpill">
+                        <span className="ed-pvpill-dot" aria-hidden="true" />
+                        <span>
+                          Previewing <strong>{hoverTplMeta.name}</strong> {"\u00B7"} click card to apply
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   <div
                     data-ed-paper=""
                     data-ed-keep-together={keepRolesTogether ? "true" : "false"}
@@ -2429,9 +2436,18 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     }
                   >
                     <ResumeRender
-                      doc={previewDocForCanvas}
+                      doc={
+                        hoverSeriesId
+                          ? {
+                              ...previewDocForCanvas,
+                              series: hoverSeriesId,
+                              template: hoverSeriesId,
+                              accent: defaultSeriesAccent(hoverSeriesId),
+                            }
+                          : previewDocForCanvas
+                      }
                       activeTab={activeSheetTab}
-                      onPatch={!tailorPreview && editOnPage ? handlePatchContent : undefined}
+                      onPatch={!tailorPreview && !hoverSeriesId && editOnPage ? handlePatchContent : undefined}
                       onSelectSection={(sec) => {
                         if (studioTab !== "content") setStudioTab("content");
                         if (panelCollapsed) setPanelCollapsed(false);
