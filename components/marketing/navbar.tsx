@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { FarnaviLogo } from "@/components/farnavi-logo";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
@@ -199,17 +200,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
             onClick={closeAll}
             className="flex items-center gap-2 text-[#1d2a22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fnv-sage600)] rounded-full pr-2"
           >
-            <Image
-              src="/marketing/mark.webp"
-              alt="Farnavi mark"
-              width={22}
-              height={30}
-              priority={isHero}
-              className="h-[22px] sm:h-[27px] w-auto object-contain"
-            />
-            <span className="fnv-serif text-[16px] sm:text-[19px] font-normal tracking-[0.2em] sm:tracking-[0.22em]">
-              FARNAVI
-            </span>
+            <FarnaviLogo variant="horizontal" size="sm" />
           </Link>
 
           {/* Desktop Links — Inactive links dim smoothly when mega-menu opens */}

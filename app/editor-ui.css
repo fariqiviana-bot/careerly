@@ -76,20 +76,23 @@
 }
 
 .ed-rmark {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   border-radius: 11px;
-  background: var(--app-obsidian);
-  color: var(--app-sage-200);
+  background: transparent;
+  color: var(--app-ink);
   display: grid;
   place-items: center;
-  margin: 2px auto 14px;
+  margin: 2px auto 12px;
   border: 0;
   cursor: pointer;
-  transition: transform var(--ed-fast) var(--ed-ease);
+  transition: transform var(--ed-fast) var(--ed-ease), background-color var(--ed-fast) var(--ed-ease);
 }
 
-.ed-rmark:hover { transform: scale(1.04); }
+.ed-rmark:hover {
+  transform: scale(1.04);
+  background: var(--app-nav-hover);
+}
 
 .ed-rail-tile {
   position: relative;

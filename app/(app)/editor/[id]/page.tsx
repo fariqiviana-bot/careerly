@@ -1896,7 +1896,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           aria-label="Farnavi Home"
           className="ed-rmark"
         >
-          <Leaf strokeWidth={1.7} className="h-[15px] w-[15px]" />
+          <FarnaviMonogram alt="" className="h-[28px] w-auto" />
         </button>
 
         {modeTiles.map((tile) => {

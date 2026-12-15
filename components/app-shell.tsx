@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import Link from "next/link";
+import { FarnaviLogo, FarnaviMonogram } from "@/components/farnavi-logo";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
@@ -242,9 +243,9 @@ function SidebarBrand({
               aria-label="Expand sidebar"
               className="app-brand-mark app-focus group relative cursor-pointer transition-transform hover:scale-[1.04]"
             >
-              <Leaf
-                strokeWidth={1.7}
-                className="h-[15px] w-[15px] transition-opacity duration-150 group-hover:opacity-0"
+              <FarnaviMonogram
+                alt=""
+                className="h-[26px] w-auto transition-opacity duration-150 group-hover:opacity-0"
               />
               <PanelLeft
                 strokeWidth={1.7}
@@ -266,12 +267,9 @@ function SidebarBrand({
       <Link
         href="/dashboard"
         aria-label="Farnavi Home"
-        className="app-focus inline-flex items-center gap-2.5 rounded-[10px]"
+        className="app-focus inline-flex items-center rounded-[10px] py-0.5 transition-opacity hover:opacity-90"
       >
-        <span className="app-brand-mark">
-          <Leaf strokeWidth={1.7} className="h-[15px] w-[15px]" />
-        </span>
-        <span className="app-brand-wordmark">Farnavi</span>
+        <FarnaviLogo variant="full" className="h-[52px]" />
       </Link>
 
       {showCollapseBtn && onToggleCollapse && (

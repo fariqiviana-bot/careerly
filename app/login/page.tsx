@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { FarnaviMonogram } from "@/components/farnavi-logo";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -226,14 +227,7 @@ function LoginInner() {
             WebkitBackdropFilter: "blur(14px)",
           }}
         >
-          <Image
-            src="/marketing/mark.webp"
-            alt="Farnavi"
-            width={26}
-            height={36}
-            priority
-            className="h-[30px] w-auto object-contain"
-          />
+          <FarnaviMonogram alt="Farnavi" className="h-[34px] w-auto" />
         </Link>
 
         <div

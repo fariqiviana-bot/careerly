@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { FarnaviLogo } from "@/components/farnavi-logo";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -20,15 +21,8 @@ function FooterDock() {
     >
       <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div className="col-span-2 md:col-span-1">
-          <Link href="/" className="inline-flex items-center gap-2.5">
-            <Image
-              src="/marketing/mark.webp"
-              alt="Farnavi mark"
-              width={26}
-              height={35}
-              className="h-[34px] w-auto brightness-0 invert opacity-90"
-            />
-            <span className="fnv-serif text-[26px] tracking-[0.24em] text-[#F3EFE6]">FARNAVI</span>
+          <Link href="/" aria-label="Farnavi Home" className="inline-flex items-center">
+            <FarnaviLogo variant="full" tone="light" className="h-[78px]" />
           </Link>
           <p className="mt-3.5 max-w-[280px] text-sm leading-[1.6] text-[#F3EFE6]/78">
             Honest AI resumes for people building careers across borders.

@@ -262,14 +262,18 @@
 }
 
 .app-v5 .app-brand-mark {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--app-r-sm);
-  background: var(--app-obsidian);
-  color: var(--app-sage-200);
+  background: transparent;
+  color: var(--app-ink);
   display: grid;
   place-items: center;
   flex-shrink: 0;
+}
+
+.app-v5 .app-brand-mark:hover {
+  background: var(--app-nav-hover);
 }
 
 .fnv-ds.app-v5 .app-brand-wordmark,
