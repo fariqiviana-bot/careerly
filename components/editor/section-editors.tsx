@@ -846,6 +846,23 @@ export function ExperienceSectionEditor({
   const [dateFieldFocus, setDateFieldFocus] = useState<"start" | "end">("start");
   const [dateYearCursor, setDateYearCursor] = useState<number>(new Date().getFullYear());
   const [showMonths, setShowMonths] = useState<boolean>(true);
+
+  const [newRoleOpen, setNewRoleOpen] = useState<boolean>(false);
+  const [newRoleDatesOpen, setNewRoleDatesOpen] = useState<boolean>(false);
+  const [newRoleCompany, setNewRoleCompany] = useState<string>("");
+  const [newRoleTitle, setNewRoleTitle] = useState<string>("");
+  const [newRoleLocation, setNewRoleLocation] = useState<string>("");
+  const [newRoleStart, setNewRoleStart] = useState<SmartDateParsed>({
+    year: new Date().getFullYear(),
+    month: 1,
+    present: false,
+  });
+  const [newRoleEnd, setNewRoleEnd] = useState<SmartDateParsed>({
+    year: null,
+    month: null,
+    present: true,
+  });
+  const [newRoleCurrent, setNewRoleCurrent] = useState<boolean>(true);
   const [roleMenuId, setRoleMenuId] = useState<string | null>(null);
   const [activeBulletKey, setActiveBulletKey] = useState<string | null>(null);
   const [bankHiddenByRole, setBankHiddenByRole] = useState<Record<string, string[]>>({});
@@ -899,21 +916,79 @@ export function ExperienceSectionEditor({
     return Array.from(map.values());
   }, [exps]);
 
+  const openNewRoleSheet = (companyName = "", location = "") => {
+    setNewRoleCompany(companyName);
+    setNewRoleTitle("");
+    setNewRoleLocation(location);
+    setNewRoleStart({ year: new Date().getFullYear(), month: 1, present: false });
+    setNewRoleEnd({ year: null, month: null, present: true });
+    setNewRoleCurrent(true);
+    setDateYearCursor(new Date().getFullYear());
+    setDateFieldFocus("start");
+    setNewRoleDatesOpen(false);
+    setDateSheetRoleId(null);
+    setNewRoleOpen(true);
+  };
+
   const addRole = (companyName = "", location = "") => {
+    openNewRoleSheet(companyName, location);
+  };
+
+  const commitNewRole = () => {
+    const companyTrim = newRoleCompany.trim();
+    const titleTrim = newRoleTitle.trim();
+    if (!companyTrim && !titleTrim) return;
+    const sTxt = formatSmartDate(newRoleStart, showMonths);
+    const eTxt = newRoleCurrent ? "Present" : formatSmartDate(newRoleEnd, showMonths);
+    const periodStr = sTxt && eTxt ? `${sTxt} \u2013 ${eTxt}` : sTxt || eTxt || `Jan ${new Date().getFullYear()} \u2013 Present`;
     const created: Exp = {
       id: uid(),
-      role: "",
-      company: companyName,
-      location,
-      period: `Jan ${new Date().getFullYear()} \u2013 Present`,
-      current: true,
+      role: titleTrim || "New Role",
+      company: companyTrim || "Company",
+      location: newRoleLocation.trim(),
+      period: periodStr,
+      current: newRoleCurrent,
       bullets: [""],
       description: "",
     };
-    patchExps([created, ...exps]);
+    patchExps([created, ...exps], true);
+    setNewRoleOpen(false);
+    setNewRoleDatesOpen(false);
     setSelectedRoleId(created.id);
-    toast.success(companyName ? `Added role at ${companyName}` : "Added new role");
+    toast.success(companyTrim ? `Added role at ${companyTrim}` : "Added new role");
   };
+
+  const companySuggestions = useMemo(() => {
+    const q = newRoleCompany.trim().toLowerCase();
+    const base = [
+      { name: "N26", abbr: "N26", meta: "Banking \u00B7 Berlin", city: "Berlin", alt: false },
+      { name: "N2K Capital", abbr: "N2", meta: "Finance \u00B7 London", city: "London", alt: true },
+      { name: "Klarna", abbr: "K", meta: "Fintech \u00B7 Stockholm", city: "Stockholm", alt: false },
+      { name: "Delivery Hero", abbr: "DH", meta: "Delivery \u00B7 Berlin", city: "Berlin", alt: true },
+      { name: "Stripe", abbr: "ST", meta: "Payments \u00B7 Dublin", city: "Dublin", alt: false },
+      { name: "Figma", abbr: "FG", meta: "Design \u00B7 San Francisco", city: "San Francisco", alt: true },
+      { name: "Spotify", abbr: "SP", meta: "Audio \u00B7 Stockholm", city: "Stockholm", alt: false },
+    ];
+    for (const grp of companyGroups) {
+      if (grp.company && !base.some((b) => b.name.toLowerCase() === grp.company.toLowerCase())) {
+        base.unshift({
+          name: grp.company,
+          abbr: grp.company.slice(0, 2).toUpperCase(),
+          meta: grp.location || "Existing company",
+          city: grp.location || "",
+          alt: false,
+        });
+      }
+    }
+    if (!q) return base.slice(0, 3);
+    return base.filter((b) => b.name.toLowerCase().includes(q)).slice(0, 3);
+  }, [newRoleCompany, companyGroups]);
+
+  const newRolePeriodLabel = useMemo(() => {
+    const sTxt = formatSmartDate(newRoleStart, showMonths);
+    const eTxt = newRoleCurrent ? "Present" : formatSmartDate(newRoleEnd, showMonths);
+    return sTxt && eTxt ? `${sTxt} \u2013 ${eTxt}` : "Start \u2013 End";
+  }, [newRoleStart, newRoleEnd, newRoleCurrent, showMonths]);
 
   const deleteRoleWithUndo = (role: Exp) => {
     const prev = [...exps];
@@ -1013,6 +1088,363 @@ export function ExperienceSectionEditor({
   const selectedRole = selectedRoleId ? exps.find((e) => e.id === selectedRoleId) || null : null;
 
   // LEVEL 3: Role Detail View (g02-role + g10-role-intro + bullet bank)
+  const activeDatesTarget = newRoleDatesOpen
+    ? {
+        mode: "new-role" as const,
+        title: `Dates \u00B7 ${newRoleCompany.trim() || "New role"}`,
+        start: newRoleStart,
+        end: newRoleEnd,
+        current: newRoleCurrent,
+        onStart: (s: SmartDateParsed) => setNewRoleStart(s),
+        onEnd: (e: SmartDateParsed) => setNewRoleEnd(e),
+        onToggleCurrent: () => {
+          const nextCur = !newRoleCurrent;
+          setNewRoleCurrent(nextCur);
+          setNewRoleEnd(
+            nextCur
+              ? { year: null, month: null, present: true }
+              : { year: dateYearCursor, month: 12, present: false }
+          );
+        },
+        onToggleMonths: () => setShowMonths((m) => !m),
+        onBack: () => setNewRoleDatesOpen(false),
+        onDone: () => setNewRoleDatesOpen(false),
+        overlap: (() => {
+          const a1 = dateToMonthStamp(newRoleStart);
+          const b1 = dateToMonthStamp(newRoleCurrent ? { year: null, month: null, present: true } : newRoleEnd);
+          if (a1 && b1 && b1 < a1) return { kind: "invalid" as const, msg: "End date is before start date." };
+          if (!a1 || !b1) return null;
+          for (const other of exps) {
+            const op = splitPeriod(other.period, other.current);
+            const a2 = dateToMonthStamp(op.start);
+            const b2 = dateToMonthStamp(op.end);
+            if (!a2 || !b2) continue;
+            const ov = Math.min(b1, b2) - Math.max(a1, a2) + 1;
+            if (ov > 0) {
+              return {
+                kind: "overlap" as const,
+                other,
+                msg: `Overlaps with ${other.company || other.role || "another role"} by ${ov} month${ov === 1 ? "" : "s"}. Fine if you did both.`,
+              };
+            }
+          }
+          return null;
+        })(),
+      }
+    : dateSheetRole && dateSheetParsed
+      ? {
+          mode: "existing" as const,
+          title: `Dates \u00B7 ${dateSheetRole.company || dateSheetRole.role || "Role"}`,
+          start: dateSheetParsed.start,
+          end: dateSheetParsed.end,
+          current: Boolean(dateSheetRole.current),
+          onStart: (s: SmartDateParsed) => applyDateParts(dateSheetRole, s, dateSheetParsed.end, showMonths),
+          onEnd: (e: SmartDateParsed) => applyDateParts(dateSheetRole, dateSheetParsed.start, e, showMonths),
+          onToggleCurrent: () => {
+            const nextCur = !dateSheetRole.current;
+            const nextEnd: SmartDateParsed = nextCur
+              ? { year: null, month: null, present: true }
+              : { year: dateYearCursor, month: 12, present: false };
+            applyDateParts(dateSheetRole, dateSheetParsed.start, nextEnd, showMonths);
+          },
+          onToggleMonths: () => {
+            const nextM = !showMonths;
+            setShowMonths(nextM);
+            applyDateParts(dateSheetRole, dateSheetParsed.start, dateSheetParsed.end, nextM);
+          },
+          onBack: () => setDateSheetRoleId(null),
+          onDone: () => setDateSheetRoleId(null),
+          overlap: overlapInfo,
+        }
+      : null;
+
+  const inPanelSheets = (
+    <>
+      {newRoleOpen && !newRoleDatesOpen && (
+        <>
+          <div className="ed-sheet-dim" aria-hidden="true" onClick={() => setNewRoleOpen(false)} />
+          <div
+            className="ed-sheet ed-sheet-newrole"
+            role="dialog"
+            aria-label="New role"
+            data-testid="new-role-sheet"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setNewRoleOpen(false);
+              if (e.key === "Enter" && (newRoleCompany.trim() || newRoleTitle.trim())) {
+                e.preventDefault();
+                commitNewRole();
+              }
+            }}
+          >
+            <div className="ed-sheet-grab" aria-hidden="true" />
+            <div className="ed-sheet-hd">
+              <button type="button" data-testid="new-role-cancel" onClick={() => setNewRoleOpen(false)} className="ed-sheet-cancel">
+                Cancel
+              </button>
+              <b>New role</b>
+              <button
+                type="button"
+                data-testid="new-role-add"
+                disabled={!newRoleCompany.trim() && !newRoleTitle.trim()}
+                onClick={commitNewRole}
+                className="ed-sheet-save"
+              >
+                Add
+              </button>
+            </div>
+
+            <div className="ed-ios-g">
+              <div className="ed-ios-fld">
+                <span className="ed-ios-fld-lb">Company</span>
+                <input
+                  type="text"
+                  autoFocus
+                  data-testid="new-role-company-input"
+                  value={newRoleCompany}
+                  onChange={(e) => setNewRoleCompany(e.target.value)}
+                  placeholder="e.g. N26, Klarna"
+                  className="ed-ios-fld-in"
+                />
+              </div>
+              <div className="ed-ios-fld">
+                <span className="ed-ios-fld-lb">Job title</span>
+                <input
+                  type="text"
+                  data-testid="new-role-title-input"
+                  value={newRoleTitle}
+                  onChange={(e) => setNewRoleTitle(e.target.value)}
+                  placeholder="e.g. Product Designer"
+                  className="ed-ios-fld-in"
+                />
+              </div>
+              <button
+                type="button"
+                data-testid="new-role-dates-btn"
+                onClick={() => {
+                  setDateFieldFocus("start");
+                  setDateYearCursor(newRoleStart.year || new Date().getFullYear());
+                  setNewRoleDatesOpen(true);
+                }}
+                className="ed-ios-c justify-between"
+              >
+                <span className="ed-ios-fld-lb">Dates</span>
+                <span className="flex-1 text-left text-[13.5px] text-[var(--app-ink-2)]">{newRolePeriodLabel}</span>
+                <ChevronRight strokeWidth={2} className="ed-ios-chev" />
+              </button>
+            </div>
+
+            <div className="ed-sheet-sug" data-testid="new-role-suggestions">
+              {companySuggestions.map((sug) => (
+                <button
+                  key={sug.name}
+                  type="button"
+                  onClick={() => {
+                    setNewRoleCompany(sug.name);
+                    if (!newRoleLocation && sug.city) setNewRoleLocation(sug.city);
+                  }}
+                  className="ed-sheet-sug-row"
+                >
+                  <span className={`ed-sheet-lg ${sug.alt ? "ed-sheet-lg-alt" : ""}`}>{sug.abbr}</span>
+                  <div className="ed-ios-v">
+                    <b>{sug.name}</b>
+                    <span>{sug.meta}</span>
+                  </div>
+                </button>
+              ))}
+              {newRoleCompany.trim().length > 0 && (
+                <button type="button" onClick={() => setNewRoleCompany(newRoleCompany.trim())} className="ed-sheet-sug-row">
+                  <span className="ed-sheet-lg ed-sheet-lg-muted">+</span>
+                  <div className="ed-ios-v">
+                    <b>Use &ldquo;{newRoleCompany.trim()}&rdquo;</b>
+                    <span>Not in the list {"\u00B7"} add as typed</span>
+                  </div>
+                </button>
+              )}
+            </div>
+
+            <p className="ed-ios-gf">
+              Only three things to start. Location, type and lines come after, when you need them.
+            </p>
+            <div className="ed-sheet-kbd-row">
+              <span className="ed-sheet-kbd">Tab</span>
+              <span>next field</span>
+              <span className="ed-sheet-kbd ml-2">{"\u21B5"}</span>
+              <span>add</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeDatesTarget && (
+        <>
+          <div className="ed-sheet-dim" aria-hidden="true" onClick={activeDatesTarget.onDone} />
+          <div
+            className="ed-sheet"
+            role="dialog"
+            aria-label={activeDatesTarget.title}
+            data-testid="dates-sheet"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") activeDatesTarget.onDone();
+            }}
+          >
+            <div className="ed-sheet-grab" aria-hidden="true" />
+            <div className="ed-sheet-hd">
+              <button type="button" data-testid="dates-sheet-back" onClick={activeDatesTarget.onBack} className="ed-sheet-cancel">
+                Back
+              </button>
+              <b>{activeDatesTarget.title}</b>
+              <button type="button" data-testid="dates-sheet-done" onClick={activeDatesTarget.onDone} className="ed-sheet-save">
+                Done
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="ed-ios-g">
+                <div className="ed-ios-fld">
+                  <span className="ed-ios-fld-lb">Start</span>
+                  <input
+                    type="text"
+                    value={formatSmartDate(activeDatesTarget.start, showMonths)}
+                    onFocus={() => setDateFieldFocus("start")}
+                    onChange={(e) => {
+                      const nextStart = parseSmartDateInput(e.target.value);
+                      if (nextStart.year) setDateYearCursor(nextStart.year);
+                      activeDatesTarget.onStart(nextStart);
+                    }}
+                    placeholder="Jan 2026"
+                    className="ed-ios-fld-in"
+                  />
+                </div>
+                <div className="ed-ios-fld">
+                  <span className="ed-ios-fld-lb">End</span>
+                  <input
+                    type="text"
+                    value={activeDatesTarget.current ? "Present" : formatSmartDate(activeDatesTarget.end, showMonths)}
+                    onFocus={() => setDateFieldFocus("end")}
+                    onChange={(e) => {
+                      const nextEnd = parseSmartDateInput(e.target.value);
+                      if (nextEnd.year) setDateYearCursor(nextEnd.year);
+                      activeDatesTarget.onEnd(nextEnd);
+                    }}
+                    placeholder="Present"
+                    className="ed-ios-fld-in"
+                  />
+                </div>
+              </div>
+
+              <div className="ed-mpk">
+                <div className="ed-mpk-h">
+                  <button type="button" onClick={() => setDateYearCursor((y) => y - 1)} className="ed-ib">
+                    <ChevronLeft strokeWidth={2} className="h-4 w-4" />
+                  </button>
+                  <b className="app-tnum">{dateYearCursor}</b>
+                  <button type="button" onClick={() => setDateYearCursor((y) => y + 1)} className="ed-ib">
+                    <ChevronRight strokeWidth={2} className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="ed-mpk-grid">
+                  {MONTHS.map((m, idx) => {
+                    const target = dateFieldFocus === "start" ? activeDatesTarget.start : activeDatesTarget.end;
+                    const active = target.year === dateYearCursor && target.month === idx + 1;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        data-active={active ? "true" : "false"}
+                        onClick={() => {
+                          const picked: SmartDateParsed = { year: dateYearCursor, month: idx + 1, present: false };
+                          if (dateFieldFocus === "start") {
+                            activeDatesTarget.onStart(picked);
+                            setDateFieldFocus("end");
+                          } else {
+                            if (activeDatesTarget.mode === "new-role") setNewRoleCurrent(false);
+                            activeDatesTarget.onEnd(picked);
+                          }
+                        }}
+                        className="ed-mpk-btn"
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="ed-ios-g">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={activeDatesTarget.current}
+                  onClick={activeDatesTarget.onToggleCurrent}
+                  className="ed-ios-c justify-between"
+                >
+                  <div className="ed-ios-v">
+                    <b>I still work here</b>
+                  </div>
+                  <i className="ed-switch" data-on={activeDatesTarget.current ? "true" : "false"} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showMonths}
+                  onClick={activeDatesTarget.onToggleMonths}
+                  className="ed-ios-c justify-between"
+                >
+                  <div className="ed-ios-v">
+                    <b>Show months</b>
+                    <span>Off shows years only, e.g. 2026 {"\u2013"} Present</span>
+                  </div>
+                  <i className="ed-switch" data-on={showMonths ? "true" : "false"} aria-hidden="true" />
+                </button>
+              </div>
+
+              {activeDatesTarget.overlap && (
+                <div className="ed-info-banner">
+                  {activeDatesTarget.overlap.kind === "invalid" ? (
+                    <AlertTriangle strokeWidth={1.7} className="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-stop)]" />
+                  ) : (
+                    <Calendar strokeWidth={1.7} className="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-need)]" />
+                  )}
+                  <div className="text-[12.5px] leading-relaxed text-[var(--app-ink-2)]">
+                    <b className="text-[var(--app-ink)]">{activeDatesTarget.overlap.msg}</b>{" "}
+                    {activeDatesTarget.overlap.kind === "overlap" && activeDatesTarget.start.year && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ov = activeDatesTarget.overlap;
+                          if (!ov || ov.kind !== "overlap") return;
+                          const prevMonth = (activeDatesTarget.start.month || 1) - 1;
+                          const endY = prevMonth <= 0 ? activeDatesTarget.start.year! - 1 : activeDatesTarget.start.year!;
+                          const endM = prevMonth <= 0 ? 12 : prevMonth;
+                          const otherParsed = splitPeriod(ov.other.period, ov.other.current);
+                          applyDateParts(
+                            ov.other,
+                            otherParsed.start,
+                            { year: endY, month: endM, present: false },
+                            showMonths
+                          );
+                          toast.success(`Ended ${ov.other.company || "previous role"} in ${MONTHS[endM - 1]} ${endY}`);
+                        }}
+                        className="font-semibold text-[var(--app-forest)] underline"
+                      >
+                        End {activeDatesTarget.overlap.other.company || "previous role"} in{" "}
+                        {MONTHS[(((activeDatesTarget.start.month || 1) - 2 + 12) % 12)]}{" "}
+                        {(activeDatesTarget.start.month || 1) <= 1 ? (activeDatesTarget.start.year || 2026) - 1 : activeDatesTarget.start.year}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <p className="ed-ios-gf">
+                Type &ldquo;jan 26&rdquo;, &ldquo;01/2026&rdquo; or &ldquo;2026&rdquo;, or pick a month.
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
   if (selectedRole) {
     const roleIdx = exps.findIndex((e) => e.id === selectedRole.id);
     const activeBullets = getBullets(selectedRole);
@@ -1599,159 +2031,7 @@ export function ExperienceSectionEditor({
           </div>
         )}
 
-        {/* Smart Dates Modal Sheet (g06-dates) */}
-        <ResponsiveModal
-          open={Boolean(dateSheetRole && dateSheetParsed)}
-          onOpenChange={(v) => !v && setDateSheetRoleId(null)}
-          title={`Dates \u00B7 ${dateSheetRole?.company || dateSheetRole?.role || "Role"}`}
-          description="Type Mar 2022, 03/22, or 2022 — or pick a month below."
-        >
-          {dateSheetRole && dateSheetParsed && (
-            <div className="space-y-3">
-              <div className="ed-ios-g">
-                <div className="ed-ios-fld">
-                  <span className="ed-ios-fld-lb">Start</span>
-                  <input
-                    type="text"
-                    value={formatSmartDate(dateSheetParsed.start, showMonths)}
-                    onFocus={() => setDateFieldFocus("start")}
-                    onChange={(e) => {
-                      const nextStart = parseSmartDateInput(e.target.value);
-                      if (nextStart.year) setDateYearCursor(nextStart.year);
-                      applyDateParts(dateSheetRole, nextStart, dateSheetParsed.end, showMonths);
-                    }}
-                    placeholder="Mar 2022"
-                    className="ed-ios-fld-in"
-                  />
-                </div>
-                <div className="ed-ios-fld">
-                  <span className="ed-ios-fld-lb">End</span>
-                  <input
-                    type="text"
-                    value={formatSmartDate(dateSheetParsed.end, showMonths)}
-                    onFocus={() => setDateFieldFocus("end")}
-                    onChange={(e) => {
-                      const nextEnd = parseSmartDateInput(e.target.value);
-                      if (nextEnd.year) setDateYearCursor(nextEnd.year);
-                      applyDateParts(dateSheetRole, dateSheetParsed.start, nextEnd, showMonths);
-                    }}
-                    placeholder="Present"
-                    className="ed-ios-fld-in"
-                  />
-                </div>
-              </div>
-
-              <div className="ed-mpk">
-                <div className="ed-mpk-h">
-                  <button type="button" onClick={() => setDateYearCursor((y) => y - 1)} className="ed-ib">
-                    <ChevronLeft strokeWidth={2} className="h-4 w-4" />
-                  </button>
-                  <b className="app-tnum">{dateYearCursor}</b>
-                  <button type="button" onClick={() => setDateYearCursor((y) => y + 1)} className="ed-ib">
-                    <ChevronRight strokeWidth={2} className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="ed-mpk-grid">
-                  {MONTHS.map((m, idx) => {
-                    const target = dateFieldFocus === "start" ? dateSheetParsed.start : dateSheetParsed.end;
-                    const active = target.year === dateYearCursor && target.month === idx + 1;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        data-active={active ? "true" : "false"}
-                        onClick={() => {
-                          const picked: SmartDateParsed = { year: dateYearCursor, month: idx + 1, present: false };
-                          if (dateFieldFocus === "start") {
-                            applyDateParts(dateSheetRole, picked, dateSheetParsed.end, showMonths);
-                            setDateFieldFocus("end");
-                          } else {
-                            applyDateParts(dateSheetRole, dateSheetParsed.start, picked, showMonths);
-                          }
-                        }}
-                        className="ed-mpk-btn"
-                      >
-                        {m}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="ed-ios-g">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(dateSheetRole.current)}
-                  onClick={() => {
-                    const nextCur = !dateSheetRole.current;
-                    const nextEnd: SmartDateParsed = nextCur
-                      ? { year: null, month: null, present: true }
-                      : { year: dateYearCursor, month: 12, present: false };
-                    applyDateParts(dateSheetRole, dateSheetParsed.start, nextEnd, showMonths);
-                  }}
-                  className="ed-ios-c justify-between"
-                >
-                  <div className="ed-ios-v">
-                    <b>I still work here</b>
-                  </div>
-                  <i className="ed-switch" data-on={dateSheetRole.current ? "true" : "false"} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showMonths}
-                  onClick={() => {
-                    const nextM = !showMonths;
-                    setShowMonths(nextM);
-                    applyDateParts(dateSheetRole, dateSheetParsed.start, dateSheetParsed.end, nextM);
-                  }}
-                  className="ed-ios-c justify-between"
-                >
-                  <div className="ed-ios-v">
-                    <b>Show months</b>
-                    <span>Off shows years only, e.g. 2022 {"\u2013"} Present</span>
-                  </div>
-                  <i className="ed-switch" data-on={showMonths ? "true" : "false"} aria-hidden="true" />
-                </button>
-              </div>
-
-              {overlapInfo && (
-                <div className="ed-info-banner">
-                  {overlapInfo.kind === "invalid" ? (
-                    <AlertTriangle strokeWidth={1.7} className="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-stop)]" />
-                  ) : (
-                    <Calendar strokeWidth={1.7} className="mt-0.5 h-4 w-4 shrink-0 text-[var(--app-need)]" />
-                  )}
-                  <div className="text-[12.5px] leading-relaxed text-[var(--app-ink-2)]">
-                    <b className="text-[var(--app-ink)]">{overlapInfo.msg}</b>{" "}
-                    {overlapInfo.kind === "overlap" && dateSheetParsed.start.year && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const prevMonth = (dateSheetParsed.start.month || 1) - 1;
-                          const endY = prevMonth <= 0 ? dateSheetParsed.start.year! - 1 : dateSheetParsed.start.year!;
-                          const endM = prevMonth <= 0 ? 12 : prevMonth;
-                          const otherParsed = splitPeriod(overlapInfo.other.period, overlapInfo.other.current);
-                          applyDateParts(
-                            overlapInfo.other,
-                            otherParsed.start,
-                            { year: endY, month: endM, present: false },
-                            showMonths
-                          );
-                          toast.success(`Ended ${overlapInfo.other.company || "previous role"} in ${MONTHS[endM - 1]} ${endY}`);
-                        }}
-                        className="font-semibold text-[var(--app-forest)] underline"
-                      >
-                        End {overlapInfo.other.company || "previous role"} right before
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </ResponsiveModal>
+        {inPanelSheets}
 
         {/* Preserved Pre-Written Experience Bullets Modal */}
         <ResponsiveModal
@@ -1838,6 +2118,7 @@ export function ExperienceSectionEditor({
       <div className="ed-ios-g mt-3">
         <button
           type="button"
+          data-testid="exp-add-company-btn"
           onClick={() => addRole()}
           className="ed-ios-c ed-ios-add-row"
         >
@@ -1858,6 +2139,7 @@ export function ExperienceSectionEditor({
       <p className="ed-ios-gf">
         Newest first. Open any role to toggle which bullets print on this version.
       </p>
+      {inPanelSheets}
     </div>
   );
 }

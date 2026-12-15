@@ -115,7 +115,7 @@ const STUDIO_INSPECTOR_STORAGE_KEY = "farnavi.studio.inspectorWidth";
 const STUDIO_OUTLINE_OPEN_KEY = "farnavi.studio.outlineOpen";
 const STUDIO_INSPECTOR_DEFAULT = 404;
 const STUDIO_INSPECTOR_WIDE = 440;
-const STUDIO_INSPECTOR_MIN = 340;
+const STUDIO_INSPECTOR_MIN = 360;
 const STUDIO_INSPECTOR_MAX = 560;
 const STUDIO_INSPECTOR_COLLAPSE_BELOW = 290;
 
@@ -433,12 +433,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       const drag = resizeDragRef.current;
       if (!drag) return;
       const next = drag.startWidth + (e.clientX - drag.startX);
-      if (next < STUDIO_INSPECTOR_COLLAPSE_BELOW) {
-        setPanelCollapsed(true);
-        return;
-      }
       if (panelCollapsed) setPanelCollapsed(false);
-      persistInspectorWidth(next);
+      persistInspectorWidth(Math.max(STUDIO_INSPECTOR_MIN, next));
     },
     [panelCollapsed, persistInspectorWidth]
   );
@@ -2378,7 +2374,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             tabIndex={0}
             data-testid="studio-inspector-resize-handle"
             data-dragging={isResizingInspector ? "true" : "false"}
-            title="Drag to resize · Double-click to reset · Drag left to collapse"
+            title="Drag to resize · Double-click to reset"
             onPointerDown={handleResizePointerDown}
             onPointerMove={handleResizePointerMove}
             onPointerUp={endInspectorResize}

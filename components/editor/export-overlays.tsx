@@ -534,23 +534,20 @@ export function ExportPopover({
                 : "Everything on this resume is free. No card, no trial."}
             </div>
 
-            {/* Preserved Advanced Export Options & Master Files */}
-            <div className="ed-ios-g mt-3">
+            {/* Preserved Advanced Export Options & Master Files (compact trigger) */}
+            <div className="mt-1.5">
               <button
                 type="button"
                 data-testid="export-more-toggle"
                 aria-expanded={moreOpen}
                 onClick={() => setMoreOpen((v) => !v)}
-                className="ed-ios-c justify-between"
+                className="ed-exp-more-link"
               >
-                <div className="ed-ios-v">
-                  <b>More formats &amp; master files</b>
-                  <span>Combined PDF, Strict ATS Word, ZIP, Google Docs</span>
-                </div>
+                <span>More formats &amp; master files</span>
                 {moreOpen ? (
-                  <ChevronDown strokeWidth={2} className="ed-ios-chev" />
+                  <ChevronDown strokeWidth={2} className="h-3.5 w-3.5" />
                 ) : (
-                  <ChevronRight strokeWidth={2} className="ed-ios-chev" />
+                  <ChevronRight strokeWidth={2} className="h-3.5 w-3.5" />
                 )}
               </button>
 
