@@ -4938,8 +4938,8 @@
 
 /* Seamless sidebar & top header integration over the ambient halos */
 .app-v5 .app-sidebar {
-  background: var(--app-dash-sidebar-veil);
-  border-right: 1px solid var(--app-dash-hairline);
+  background: transparent;
+  border-right: 0;
 }
 
 .app-v5 .app-topbar {
