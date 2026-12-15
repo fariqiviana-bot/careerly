@@ -4917,3 +4917,102 @@
     transform: none;
   }
 }
+
+/* === DASHBOARD CHIFFON HARMONIZATION (OUTER CANVAS + HERO & RECENT BACKDROPS) === */
+
+/* 1. Outer dashboard canvas: crisp luminous alabaster + muted sage top-left + whisper blush top-right */
+.fnv-ds.app-v5,
+.app-v5 {
+  background-color: var(--app-dash-bg);
+  background-image:
+    radial-gradient(55% 42% at 6% 0%, var(--app-dash-halo-sage-1) 0%, var(--app-dash-halo-sage-2) 48%, var(--app-dash-halo-sage-3) 100%),
+    radial-gradient(48% 40% at 96% 2%, var(--app-dash-halo-blush-1) 0%, var(--app-dash-halo-blush-2) 46%, var(--app-dash-halo-blush-3) 100%);
+  background-size: 100% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-attachment: fixed, fixed;
+}
+
+/* Seamless sidebar & top header integration over the ambient halos */
+.app-v5 .app-sidebar {
+  background: var(--app-dash-sidebar-veil);
+  border-right: 1px solid var(--app-dash-hairline);
+}
+
+.app-v5 .app-topbar {
+  background: transparent;
+}
+
+.app-v5 .app-topbar[data-scrolled="true"]::before {
+  background: linear-gradient(
+    180deg,
+    var(--app-dash-scroll-1),
+    var(--app-dash-scroll-2) 70%,
+    var(--app-dash-scroll-3)
+  );
+}
+
+.app-v5 .app-topbar .app-search-trigger {
+  background: var(--app-dash-pill-bg);
+  border: 1px solid var(--app-dash-hairline);
+}
+
+.app-v5 .app-topbar .app-search-trigger:hover {
+  background: var(--app-dash-pill-bg-hover);
+}
+
+.app-v5 .app-topbar .app-btn-secondary {
+  background: var(--app-dash-pill-bg);
+  border: 1px solid var(--app-dash-hairline);
+}
+
+.app-v5 .app-topbar .app-btn-secondary:hover:not(:disabled) {
+  background: var(--app-dash-pill-bg-hover);
+}
+
+/* Pure crisp white dashboard island cards with delicate 1px separation & minimal shadow */
+.app-v5 .app-island,
+.app-v5 .app-hero,
+.app-v5 .app-sec,
+.app-v5 .app-jm-island,
+.app-v5 .app-cu-island {
+  background: var(--app-island);
+  border: 1px solid var(--app-dash-island-border);
+  box-shadow: var(--app-dash-island-shadow);
+}
+
+/* 2. Hero card right-side resume preview backdrop (promise-chiffon.webp + pure CSS mesh fallback) */
+.app-v5 .app-hero-art {
+  background-color: var(--app-hero-chiffon-bg);
+  background-image:
+    var(--app-hero-chiffon-wash),
+    var(--app-chiffon-image),
+    var(--app-hero-chiffon-mesh);
+  background-size: 100% 100%, cover, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-position: center, 50% 35%, center, center, center, center;
+  background-repeat: no-repeat;
+}
+
+/* 3. Recent documents resume thumbnail backdrops (airier chiffon crop with subtle per-card variation) */
+.app-v5 .app-doc-thumb:not(.app-kpi-shimmer) {
+  background-color: var(--app-thumb-chiffon-bg);
+  background-image:
+    var(--app-thumb-chiffon-wash),
+    var(--app-chiffon-image),
+    var(--app-thumb-chiffon-mesh);
+  background-size: 100% 100%, cover, 100% 100%, 100% 100%, 100% 100%;
+  background-position: center, 50% 45%, center, center, center;
+  background-repeat: no-repeat;
+  border: 1px solid var(--app-dash-hairline);
+}
+
+.app-v5 .app-doc-card:nth-child(3n + 1) .app-doc-thumb:not(.app-kpi-shimmer) {
+  background-position: center, 20% 50%, center, center, center;
+}
+
+.app-v5 .app-doc-card:nth-child(3n + 2) .app-doc-thumb:not(.app-kpi-shimmer) {
+  background-position: center, 50% 45%, center, center, center;
+}
+
+.app-v5 .app-doc-card:nth-child(3n + 3) .app-doc-thumb:not(.app-kpi-shimmer) {
+  background-position: center, 80% 55%, center, center, center;
+}

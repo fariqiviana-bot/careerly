@@ -116,9 +116,9 @@
   --app-tile-heather: linear-gradient(150deg, rgba(234,230,247,.95), rgba(186,176,226,.75));
   --app-tile-mist: linear-gradient(150deg, rgba(226,237,244,.95), rgba(170,198,215,.75));
   --app-tile-gold: linear-gradient(150deg, rgba(247,239,214,.95), rgba(222,201,140,.75));
-  --app-thumb-bg: radial-gradient(80% 70% at 10% 0%, #D6E8DB, transparent 65%),
-                  radial-gradient(80% 80% at 100% 100%, #DED8F1, transparent 60%),
-                  linear-gradient(160deg, #E6F0E8, #EAE6F5);   /* green→heather under resume thumbnails */
+  --app-thumb-bg: radial-gradient(80% 70% at 12% 10%, rgba(198, 208, 189, 0.50) 0%, rgba(198, 208, 189, 0) 70%),
+                  radial-gradient(80% 70% at 88% 92%, rgba(234, 209, 200, 0.52) 0%, rgba(234, 209, 200, 0) 72%),
+                  linear-gradient(135deg, #EAECE5 0%, #F5F2EC 50%, #EFE2DB 100%);   /* soft sage->alabaster->blush chiffon fallback */
 
   /* ---- Glass (functional layer only: top bar, sidebar, menus, sheets, pill, hover bars) ---- */
   --app-glass: rgba(255, 255, 255, .72);
@@ -191,6 +191,37 @@
   --app-scroll-band-3: rgba(241, 242, 240, 0);
   --app-r-island: 24px;
 
+  /* ---- Dashboard Chiffon Harmonization tokens ---- */
+  --app-dash-bg: #F6F6F4;
+  --app-dash-halo-sage-1: rgba(190, 206, 188, 0.34);
+  --app-dash-halo-sage-2: rgba(212, 223, 210, 0.14);
+  --app-dash-halo-sage-3: rgba(246, 246, 244, 0);
+  --app-dash-halo-blush-1: rgba(232, 207, 200, 0.24);
+  --app-dash-halo-blush-2: rgba(240, 226, 220, 0.10);
+  --app-dash-halo-blush-3: rgba(246, 246, 244, 0);
+  --app-dash-sidebar-veil: rgba(255, 255, 255, 0.28);
+  --app-dash-hairline: rgba(32, 33, 36, 0.06);
+  --app-dash-island-border: rgba(32, 33, 36, 0.06);
+  --app-dash-island-shadow: 0 1px 2px rgba(32, 33, 36, 0.03), 0 8px 24px -18px rgba(32, 33, 36, 0.08);
+  --app-dash-pill-bg: rgba(255, 255, 255, 0.65);
+  --app-dash-pill-bg-hover: rgba(255, 255, 255, 0.84);
+  --app-dash-scroll-1: rgba(246, 246, 244, 0.88);
+  --app-dash-scroll-2: rgba(246, 246, 244, 0.42);
+  --app-dash-scroll-3: rgba(246, 246, 244, 0);
+  --app-chiffon-image: url("/marketing/fluid/promise-chiffon.webp");
+  --app-hero-chiffon-bg: #EFECE6;
+  --app-hero-chiffon-wash: linear-gradient(180deg, rgba(246, 246, 244, 0.08) 0%, rgba(255, 255, 255, 0.14) 52%, rgba(255, 248, 245, 0.14) 100%);
+  --app-hero-chiffon-mesh:
+    radial-gradient(85% 65% at 52% 0%, rgba(186, 198, 174, 0.68) 0%, rgba(186, 198, 174, 0) 68%),
+    radial-gradient(75% 65% at 15% 100%, rgba(232, 203, 192, 0.65) 0%, rgba(232, 203, 192, 0) 65%),
+    radial-gradient(70% 60% at 92% 88%, rgba(236, 211, 202, 0.55) 0%, rgba(236, 211, 202, 0) 65%),
+    linear-gradient(180deg, #E2E6DC 0%, #F4F0EA 52%, #EEDFD7 100%);
+  --app-thumb-chiffon-bg: #F2EFEA;
+  --app-thumb-chiffon-wash: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.34) 52%, rgba(255, 250, 248, 0.24) 100%);
+  --app-thumb-chiffon-mesh:
+    radial-gradient(80% 70% at 12% 10%, rgba(198, 208, 189, 0.50) 0%, rgba(198, 208, 189, 0) 70%),
+    radial-gradient(80% 70% at 88% 92%, rgba(234, 209, 200, 0.52) 0%, rgba(234, 209, 200, 0) 72%),
+    linear-gradient(135deg, #EAECE5 0%, #F5F2EC 50%, #EFE2DB 100%);
   /* ---- Editor tokens (frame v20 · approved 2026-12-13) ---- */
   --ed-panel-bg: #F8F9F7;
   --ed-group-bg: #FFFFFF;
