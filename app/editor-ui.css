@@ -3973,3 +3973,77 @@
   box-shadow: 0 0 0 0.5px var(--ed-ios-sep);
   color: var(--app-ink);
 }
+
+/* ==========================================================================
+   MODERN FOCUS POLISH (NO HARSH INPUT OUTLINES · ZERO-HEX)
+   ========================================================================== */
+
+.ed-shell input,
+.ed-shell textarea,
+.ed-shell select,
+.ed-shell [contenteditable="true"],
+.ed-ov-root input,
+.ed-ov-root textarea,
+.ed-ov-root select,
+.ed-sheet input,
+.ed-sheet textarea,
+.ed-sheet select {
+  caret-color: var(--app-forest);
+}
+
+/* Strip harsh rectangular browser/global focus rings on all editor text inputs */
+.ed-shell input:focus,
+.ed-shell input:focus-visible,
+.ed-shell textarea:focus,
+.ed-shell textarea:focus-visible,
+.ed-shell select:focus,
+.ed-shell select:focus-visible,
+.ed-shell [contenteditable="true"]:focus,
+.ed-shell [contenteditable="true"]:focus-visible,
+.ed-ov-root input:focus,
+.ed-ov-root input:focus-visible,
+.ed-ov-root textarea:focus,
+.ed-ov-root textarea:focus-visible,
+.ed-sheet input:focus,
+.ed-sheet input:focus-visible,
+.ed-sheet textarea:focus,
+.ed-sheet textarea:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Subtle Apple/Linear-style row tint while typing inside grouped list rows */
+.ed-ios-fld,
+.ed-ios-c {
+  transition: background-color var(--ed-fast) var(--ed-ease);
+}
+
+.ed-ios-fld:focus-within,
+.ed-ios-c:focus-within {
+  background: color-mix(in srgb, var(--app-forest) 4%, var(--app-paper));
+}
+
+/* Soft rounded ring only on standalone input containers (search, summary note, prompt bar) */
+.ed-ios-srch:focus-within,
+.ed-ios-ta:focus-within,
+.ed-ios-inbar:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-forest) 26%, transparent),
+              0 0 0 3px color-mix(in srgb, var(--app-forest) 9%, transparent);
+}
+
+/* Clean rounded keyboard focus ring on buttons/tabs/switches (never on mouse click) */
+.ed-shell button:focus,
+.ed-shell a:focus,
+.ed-ov-root button:focus,
+.ed-sheet button:focus {
+  outline: none !important;
+}
+
+.ed-shell button:focus-visible,
+.ed-shell a:focus-visible,
+.ed-ov-root button:focus-visible,
+.ed-sheet button:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-forest) 28%, transparent);
+}
