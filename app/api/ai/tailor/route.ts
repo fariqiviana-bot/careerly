@@ -11,6 +11,7 @@ import {
   type SemanticCriticalGap,
   type TransferableSkillItem,
 } from "@/lib/server/semantic-matcher";
+import { buildInterviewDefensibilitySheet } from "@/lib/server/interview-defensibility";
 import { createSseResponse } from "@/lib/server/sse";
 
 export const runtime = "nodejs";
@@ -380,14 +381,24 @@ export async function POST(req: NextRequest) {
                 return { ...item, suggestedRewrite: checked.text };
               });
               const factCheck = mergeFactCheckResults(checkResults);
+              const finalDirectMatches =
+                validated.data.directMatches.length > 0 ? validated.data.directMatches : local.directMatches;
+              const finalCriticalGaps =
+                validated.data.criticalGaps.length > 0 ? validated.data.criticalGaps : local.criticalGaps;
+              const defensibilitySheet = buildInterviewDefensibilitySheet({
+                proposals: sanitizedProposals,
+                directMatches: finalDirectMatches,
+                transferableSkills: sanitizedTransferable,
+                criticalGaps: finalCriticalGaps,
+                jobTitle: d.jobTitle,
+                company: d.company,
+              });
               actualWords = Math.max(1, countWords(sanitizedProposals.map((p) => p.after).join(" ")));
               writer.send("result", {
                 proposals: sanitizedProposals,
-                directMatches:
-                  validated.data.directMatches.length > 0 ? validated.data.directMatches : local.directMatches,
+                directMatches: finalDirectMatches,
                 transferableSkills: sanitizedTransferable,
-                criticalGaps:
-                  validated.data.criticalGaps.length > 0 ? validated.data.criticalGaps : local.criticalGaps,
+                criticalGaps: finalCriticalGaps,
                 beforeMatch: local.beforeMatch,
                 estimatedAfterMatch: local.estimatedAfterMatch,
                 level: d.level,
@@ -395,6 +406,7 @@ export async function POST(req: NextRequest) {
                 provider: ai.provider,
                 model: ai.model,
                 factCheck,
+                defensibilitySheet,
               });
               writer.send("done", { ok: true, wordsUsed: actualWords });
               return;
@@ -426,6 +438,14 @@ export async function POST(req: NextRequest) {
           return { ...item, suggestedRewrite: checked.text };
         });
         const factCheck = mergeFactCheckResults(localChecks);
+        const defensibilitySheet = buildInterviewDefensibilitySheet({
+          proposals: sanitizedLocalProposals,
+          directMatches: local.directMatches,
+          transferableSkills: sanitizedLocalTransferable,
+          criticalGaps: local.criticalGaps,
+          jobTitle: d.jobTitle,
+          company: d.company,
+        });
         actualWords = Math.max(1, countWords(sanitizedLocalProposals.map((p) => p.after).join(" ")));
         writer.send("result", {
           proposals: sanitizedLocalProposals,
@@ -439,6 +459,7 @@ export async function POST(req: NextRequest) {
           provider: "local",
           model: "tailor-deterministic",
           factCheck,
+          defensibilitySheet,
         });
         writer.send("done", { ok: true, wordsUsed: actualWords });
       } finally {
