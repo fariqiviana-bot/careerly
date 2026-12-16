@@ -3,13 +3,19 @@ import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { assertFeature, isProSeries, shouldShowFreePdfBranding } from "@/lib/server/entitlements";
+import { shouldShowFreePdfBranding } from "@/lib/server/entitlements";
+import {
+  checkPdfPayloadSize,
+  validatePdfExportEntitlements,
+} from "@/lib/server/pdf-export-guard";
 import { createPdfRenderToken, deletePdfRenderToken } from "@/lib/server/pdf-render-store";
 import { renderVectorPdfFromLoopback } from "@/lib/server/pdf-renderer";
 import { serializeDocument } from "@/lib/server/workspace";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
 
 const PdfExportSchema = z.object({
   documentId: z.string().trim().min(1).max(120).optional(),
@@ -48,12 +54,30 @@ export async function POST(req: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const raw = await req.json().catch(() => null);
+    const headerSizeCheck = checkPdfPayloadSize({
+      contentLengthHeader: req.headers.get("content-length"),
+    });
+    if (!headerSizeCheck.ok) return headerSizeCheck.response;
+
+    const rawText = await req.text();
+    const bodySizeCheck = checkPdfPayloadSize({ rawText });
+    if (!bodySizeCheck.ok) return bodySizeCheck.response;
+
+    let raw: unknown;
+    try {
+      raw = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON payload" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
     const parsed = PdfExportSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Invalid PDF export payload", issues: parsed.error.flatten() },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -67,14 +91,25 @@ export async function POST(req: NextRequest) {
     }
 
     if (!baseDoc && !d.content) {
-      return NextResponse.json({ error: "Either documentId or content is required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Either documentId or content is required" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
     }
 
     const seriesId = String(d.seriesId || baseDoc?.seriesId || "11");
-    if (isProSeries(seriesId)) {
-      const tplCheck = assertFeature(auth.user, "premiumTemplate");
-      if (!tplCheck.ok) return tplCheck.response;
-    }
+    const effectiveAccent = d.accent || baseDoc?.accent || "#202124";
+    const effectiveFont = d.font || baseDoc?.font || "Merriweather";
+    const mergedContent = d.content || baseDoc?.content || {};
+
+    const entCheck = validatePdfExportEntitlements({
+      user: auth.user,
+      seriesId,
+      accent: d.accent ?? baseDoc?.accent,
+      font: d.font ?? baseDoc?.font,
+      content: mergedContent,
+    });
+    if (!entCheck.ok) return entCheck.response;
 
     const showFreeBranding = shouldShowFreePdfBranding(auth.user);
 
@@ -93,10 +128,10 @@ export async function POST(req: NextRequest) {
       id: docId,
       title,
       seriesId,
-      accent: d.accent || baseDoc?.accent || "#202124",
-      font: d.font || baseDoc?.font || "Merriweather",
+      accent: effectiveAccent,
+      font: effectiveFont,
       language: d.language || baseDoc?.language || "English",
-      content: d.content || baseDoc?.content || {},
+      content: mergedContent,
       settings: mergedSettings,
       visibility: d.visibility || baseDoc?.visibility || {},
       sectionOrder: d.sectionOrder || baseDoc?.sectionOrder || [],
@@ -145,7 +180,7 @@ export async function POST(req: NextRequest) {
     logger.error("export.pdf.failed", { error: err });
     return NextResponse.json(
       { error: "Server PDF generation failed", code: "PDF_RENDER_FAILED" },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

@@ -1,5 +1,7 @@
 import crypto from "crypto";
 
+export const PDF_RENDER_SECRET_HEADER = "x-farnavi-render-secret";
+
 export interface PdfRenderSnapshot {
   id: string;
   title: string;
@@ -19,6 +21,7 @@ export interface PdfRenderSnapshot {
 
 const g = globalThis as unknown as {
   __farnaviPdfSnapshots?: Map<string, PdfRenderSnapshot>;
+  __farnaviPdfRenderSecret?: string;
 };
 
 function getStore(): Map<string, PdfRenderSnapshot> {
@@ -26,6 +29,27 @@ function getStore(): Map<string, PdfRenderSnapshot> {
     g.__farnaviPdfSnapshots = new Map<string, PdfRenderSnapshot>();
   }
   return g.__farnaviPdfSnapshots;
+}
+
+export function getPdfRenderInternalSecret(): string {
+  if (!g.__farnaviPdfRenderSecret) {
+    g.__farnaviPdfRenderSecret = crypto.randomBytes(32).toString("hex");
+  }
+  return g.__farnaviPdfRenderSecret;
+}
+
+function sha256Digest(value: string): Buffer {
+  return crypto.createHash("sha256").update(value, "utf8").digest();
+}
+
+export function verifyPdfRenderInternalSecret(
+  candidate: string | null | undefined
+): boolean {
+  if (typeof candidate !== "string" || candidate.trim().length === 0) {
+    return false;
+  }
+  const expected = getPdfRenderInternalSecret();
+  return crypto.timingSafeEqual(sha256Digest(candidate.trim()), sha256Digest(expected));
 }
 
 export function createPdfRenderToken(
