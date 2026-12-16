@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import https from "node:https";
 import net from "node:net";
 import { z } from "zod";
 import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
@@ -156,10 +157,22 @@ export function classifyJobUrl(rawUrl: string):
   return { ok: true, url: parsed };
 }
 
-async function assertHostResolvesPublicOnly(hostname: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+export interface JsonLdJobPosting {
+  title?: string;
+  company?: string;
+  location?: string;
+  employmentType?: string;
+  description?: string;
+  salary?: string;
+}
+
+export async function assertHostResolvesPublicOnly(
+  hostname: string,
+  lookupFn: typeof dns.lookup = dns.lookup
+): Promise<{ ok: true; address: string; family: 4 | 6 } | { ok: false; reason: string }> {
   try {
-    const records = await dns.lookup(hostname, { all: true, verbatim: true });
-    if (!records || records.length === 0) {
+    const records = await lookupFn(hostname, { all: true, verbatim: true });
+    if (!Array.isArray(records) || records.length === 0) {
       return { ok: false, reason: "Hostname could not be resolved." };
     }
     for (const rec of records) {
@@ -167,19 +180,19 @@ async function assertHostResolvesPublicOnly(hostname: string): Promise<{ ok: tru
         return { ok: false, reason: "Resolved IP address is private or reserved (SSRF protection)." };
       }
     }
-    return { ok: true };
+    const primary = records[0];
+    return {
+      ok: true,
+      address: primary.address,
+      family: primary.family === 6 ? 6 : 4,
+    };
   } catch {
     return { ok: false, reason: "DNS lookup failed for job posting host." };
   }
 }
 
-export function htmlToCleanJobText(html: string): { text: string; pageTitle: string } {
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const pageTitle = titleMatch
-    ? titleMatch[1].replace(/\s+/g, " ").replace(/&amp;/g, "&").trim().slice(0, 180)
-    : "";
-
-  const stripped = html
+function stripHtmlTags(raw: string): string {
+  return raw
     .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
     .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
@@ -196,15 +209,233 @@ export function htmlToCleanJobText(html: string): { text: string; pageTitle: str
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
 
-  return { text: stripped.slice(0, MAX_JOB_TEXT_CHARS), pageTitle };
+function findJobPostingNode(node: any): any {
+  if (!node || typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findJobPostingNode(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  const rawType = node["@type"];
+  const isJobPosting =
+    rawType === "JobPosting" ||
+    (Array.isArray(rawType) && rawType.includes("JobPosting"));
+  if (isJobPosting) return node;
+  if (Array.isArray(node["@graph"])) {
+    return findJobPostingNode(node["@graph"]);
+  }
+  return null;
+}
+
+export function extractJsonLdJobPosting(html: string): JsonLdJobPosting | null {
+  const scriptRe = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  for (const match of html.matchAll(scriptRe)) {
+    const rawJson = (match[1] || "").trim();
+    if (!rawJson || rawJson.length > 256 * 1024) continue;
+    try {
+      const parsed = JSON.parse(rawJson);
+      const node = findJobPostingNode(parsed);
+      if (!node) continue;
+
+      const title = typeof node.title === "string" ? stripHtmlTags(node.title).slice(0, 180) : undefined;
+      const companyRaw =
+        typeof node.hiringOrganization?.name === "string"
+          ? node.hiringOrganization.name
+          : typeof node.hiringOrganization === "string"
+          ? node.hiringOrganization
+          : "";
+      const company = companyRaw ? stripHtmlTags(companyRaw).slice(0, 180) : undefined;
+
+      let location: string | undefined;
+      if (String(node.jobLocationType || "").toUpperCase() === "TELECOMMUTE") {
+        location = "Remote";
+      } else {
+        const locNode = Array.isArray(node.jobLocation) ? node.jobLocation[0] : node.jobLocation;
+        const addr = locNode?.address;
+        if (addr && typeof addr === "object") {
+          const parts = [addr.addressLocality, addr.addressRegion, addr.addressCountry]
+            .map((x) => (typeof x === "string" ? x.trim() : ""))
+            .filter(Boolean);
+          if (parts.length > 0) location = parts.join(", ").slice(0, 180);
+        } else if (typeof locNode?.name === "string") {
+          location = locNode.name.trim().slice(0, 180);
+        }
+      }
+
+      const empRaw = Array.isArray(node.employmentType) ? node.employmentType[0] : node.employmentType;
+      const employmentType = typeof empRaw === "string" ? empRaw.trim().slice(0, 80) : undefined;
+
+      const descRaw = typeof node.description === "string" ? node.description : "";
+      const description = descRaw ? stripHtmlTags(descRaw).slice(0, MAX_JOB_TEXT_CHARS) : undefined;
+
+      let salary: string | undefined;
+      const val = node.baseSalary?.value;
+      if (val && typeof val === "object" && (val.minValue || val.maxValue || val.value)) {
+        const cur = String(node.baseSalary?.currency || "USD").trim();
+        if (val.minValue && val.maxValue) {
+          salary = `${cur} ${val.minValue}-${val.maxValue}`;
+        } else {
+          salary = `${cur} ${val.value || val.minValue || val.maxValue}`;
+        }
+      }
+
+      if (title || company || description) {
+        return { title, company, location, employmentType, description, salary };
+      }
+    } catch {
+      // Ignore malformed JSON-LD blocks
+    }
+  }
+  return null;
+}
+
+export function htmlToCleanJobText(html: string): {
+  text: string;
+  pageTitle: string;
+  structuredJobPosting: JsonLdJobPosting | null;
+} {
+  const structuredJobPosting = extractJsonLdJobPosting(html);
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const pageTitle = titleMatch
+    ? titleMatch[1].replace(/\s+/g, " ").replace(/&amp;/g, "&").trim().slice(0, 180)
+    : "";
+
+  const bodyText = stripHtmlTags(html);
+  const ldDesc = (structuredJobPosting?.description || "").trim();
+  const ldHeader = [
+    structuredJobPosting?.title,
+    structuredJobPosting?.company ? `Company: ${structuredJobPosting.company}` : "",
+    structuredJobPosting?.location ? `Location: ${structuredJobPosting.location}` : "",
+    structuredJobPosting?.employmentType ? `Type: ${structuredJobPosting.employmentType}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  let combined = bodyText;
+  if (ldDesc && (bodyText.length < 200 || ldDesc.length > bodyText.length * 0.6)) {
+    combined = [ldHeader, ldDesc, bodyText.length >= 80 ? bodyText : ""].filter(Boolean).join("\n\n");
+  } else if (ldHeader && bodyText.length >= 40) {
+    combined = `${ldHeader}\n\n${bodyText}`;
+  }
+
+  return {
+    text: combined.slice(0, MAX_JOB_TEXT_CHARS),
+    pageTitle: structuredJobPosting?.title || pageTitle,
+    structuredJobPosting,
+  };
+}
+
+export async function fetchHttpsPinned(params: {
+  url: URL;
+  address: string;
+  family: 4 | 6;
+  timeoutMs: number;
+  maxBytes: number;
+  signal?: AbortSignal;
+}): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
+  const { url, address, family, timeoutMs, maxBytes, signal } = params;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+      reject(err);
+    };
+
+    const req = https.request(
+      {
+        protocol: url.protocol,
+        hostname: url.hostname,
+        port: url.port ? Number(url.port) : 443,
+        path: `${url.pathname}${url.search}`,
+        method: "GET",
+        servername: url.hostname,
+        lookup: (_hostname, _opts, cb) => {
+          cb(null, address, family);
+        },
+        headers: {
+          Host: url.host,
+          "User-Agent": "FarnaviJobClipper/1.0 (+https://farnavi.com)",
+          Accept: "text/html,application/xhtml+xml,text/plain;q=0.9",
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        res.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxBytes) {
+            req.destroy();
+            fail(Object.assign(new Error("PAYLOAD_TOO_LARGE"), { code: "PAYLOAD_TOO_LARGE" }));
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        res.on("end", () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener("abort", onAbort);
+          const headers: Record<string, string> = {};
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (typeof v === "string") headers[k.toLowerCase()] = v;
+            else if (Array.isArray(v) && v.length > 0) headers[k.toLowerCase()] = v[0];
+          }
+          resolve({
+            status: res.statusCode ?? 0,
+            headers,
+            body: Buffer.concat(chunks),
+          });
+        });
+
+        res.on("error", (err) => fail(err));
+      }
+    );
+
+    const timer = setTimeout(() => {
+      req.destroy();
+      fail(Object.assign(new Error("FETCH_TIMEOUT"), { name: "AbortError" }));
+    }, timeoutMs);
+
+    const onAbort = () => {
+      req.destroy();
+      fail(Object.assign(new Error("ABORTED"), { name: "AbortError" }));
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        req.destroy();
+        fail(Object.assign(new Error("ABORTED"), { name: "AbortError" }));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    req.on("error", (err) => fail(err));
+    req.end();
+  });
 }
 
 export async function fetchOpenAtsJobPage(
   rawUrl: string,
   parentSignal?: AbortSignal
 ): Promise<
-  | { ok: true; text: string; pageTitle: string; finalUrl: string }
+  | {
+      ok: true;
+      text: string;
+      pageTitle: string;
+      finalUrl: string;
+      structuredJobPosting: JsonLdJobPosting | null;
+    }
   | { ok: false; code: string; reason: string; fallbackToText: true }
 > {
   let currentUrl = rawUrl;
@@ -220,30 +451,22 @@ export async function fetchOpenAtsJobPage(
       return { ok: false, code: "SSRF_BLOCKED", reason: dnsCheck.reason, fallbackToText: true };
     }
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
-    const onParent = () => ctrl.abort();
-    if (parentSignal) {
-      if (parentSignal.aborted) {
-        clearTimeout(timer);
-        return { ok: false, code: "ABORTED", reason: "Request canceled.", fallbackToText: true };
-      }
-      parentSignal.addEventListener("abort", onParent, { once: true });
+    if (parentSignal?.aborted) {
+      return { ok: false, code: "ABORTED", reason: "Request canceled.", fallbackToText: true };
     }
 
     try {
-      const res = await fetch(check.url.toString(), {
-        method: "GET",
-        redirect: "manual",
-        signal: ctrl.signal,
-        headers: {
-          "User-Agent": "FarnaviJobClipper/1.0 (+https://farnavi.com)",
-          Accept: "text/html,application/xhtml+xml,text/plain;q=0.9",
-        },
+      const res = await fetchHttpsPinned({
+        url: check.url,
+        address: dnsCheck.address,
+        family: dnsCheck.family,
+        timeoutMs: FETCH_TIMEOUT_MS,
+        maxBytes: MAX_FETCH_HTML_BYTES,
+        signal: parentSignal,
       });
 
       if (res.status >= 300 && res.status < 400) {
-        const loc = res.headers.get("location");
+        const loc = res.headers["location"];
         if (!loc || hop === MAX_REDIRECTS) {
           return {
             ok: false,
@@ -256,7 +479,7 @@ export async function fetchOpenAtsJobPage(
         continue;
       }
 
-      if (!res.ok) {
+      if (res.status < 200 || res.status >= 300) {
         return {
           ok: false,
           code: "UPSTREAM_BLOCKED",
@@ -265,7 +488,7 @@ export async function fetchOpenAtsJobPage(
         };
       }
 
-      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      const ct = (res.headers["content-type"] || "").toLowerCase();
       if (!ct.includes("text/html") && !ct.includes("text/plain") && !ct.includes("application/xhtml")) {
         return {
           ok: false,
@@ -275,19 +498,9 @@ export async function fetchOpenAtsJobPage(
         };
       }
 
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > MAX_FETCH_HTML_BYTES) {
-        return {
-          ok: false,
-          code: "PAYLOAD_TOO_LARGE",
-          reason: "Job posting page is too large to fetch automatically. Please paste the job text instead.",
-          fallbackToText: true,
-        };
-      }
-
-      const raw = buf.toString("utf8");
-      const { text, pageTitle } = ct.includes("text/plain")
-        ? { text: raw.trim().slice(0, MAX_JOB_TEXT_CHARS), pageTitle: "" }
+      const raw = res.body.toString("utf8");
+      const { text, pageTitle, structuredJobPosting } = ct.includes("text/plain")
+        ? { text: raw.trim().slice(0, MAX_JOB_TEXT_CHARS), pageTitle: "", structuredJobPosting: null }
         : htmlToCleanJobText(raw);
 
       if (text.length < 40) {
@@ -299,8 +512,16 @@ export async function fetchOpenAtsJobPage(
         };
       }
 
-      return { ok: true, text, pageTitle, finalUrl: check.url.toString() };
+      return { ok: true, text, pageTitle, finalUrl: check.url.toString(), structuredJobPosting };
     } catch (err: any) {
+      if (err?.code === "PAYLOAD_TOO_LARGE") {
+        return {
+          ok: false,
+          code: "PAYLOAD_TOO_LARGE",
+          reason: "Job posting page is too large to fetch automatically. Please paste the job text instead.",
+          fallbackToText: true,
+        };
+      }
       const isTimeout = err?.name === "AbortError";
       return {
         ok: false,
@@ -310,9 +531,6 @@ export async function fetchOpenAtsJobPage(
           : "Could not fetch the job page automatically. Please paste the job description text instead.",
         fallbackToText: true,
       };
-    } finally {
-      clearTimeout(timer);
-      if (parentSignal) parentSignal.removeEventListener("abort", onParent);
     }
   }
 
