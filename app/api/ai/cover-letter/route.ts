@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
-import { ANTI_HALLUCINATION_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
+import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
+import { mergeFactCheckResults, verifyAndSanitizeAiText, type FactCheckResult } from "@/lib/server/ai-fact-guard";
 import { createSseResponse, splitTextChunks } from "@/lib/server/sse";
 
 export const runtime = "nodejs";
@@ -50,6 +51,14 @@ export async function POST(req: NextRequest) {
       year: "numeric",
     });
 
+    // Strictly ground against candidate resume fields only (never jobDescription)
+    const resumeSourceContext = JSON.stringify({
+      role: content.role,
+      summary: content.summary,
+      experience: content.experience,
+      skills: content.skills,
+    });
+
     const aiStatus = getAiStatus();
 
     return createSseResponse(req.signal, async (writer) => {
@@ -80,7 +89,7 @@ export async function POST(req: NextRequest) {
             messages: [
               {
                 role: "system",
-                content: `Write a crisp, human, high-converting cover letter in a "${tone}" tone tailored to the job posting and candidate's actual experience. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON with exactly these 6 keys: { "greeting": string, "openingParagraph": string, "bodyParagraph": string, "bulletHighlights": string[], "closingParagraph": string, "signOff": string }.`,
+                content: `Write a crisp, human, high-converting cover letter in a "${tone}" tone tailored to the job posting and candidate's actual experience. ${ANTI_HALLUCINATION_RULE} ${BANNED_AI_CLICHES_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON with exactly these 6 keys: { "greeting": string, "openingParagraph": string, "bodyParagraph": string, "bulletHighlights": string[], "closingParagraph": string, "signOff": string }.`,
               },
               {
                 role: "user",
@@ -103,6 +112,15 @@ export async function POST(req: NextRequest) {
           }
 
           if (ai.ok && ai.data?.openingParagraph) {
+            const checkResults: FactCheckResult[] = [];
+            const openingCheck = verifyAndSanitizeAiText(ai.data.openingParagraph, resumeSourceContext);
+            const bodyCheck = verifyAndSanitizeAiText(ai.data.bodyParagraph || "", resumeSourceContext);
+            const rawBullets = Array.isArray(ai.data.bulletHighlights) ? ai.data.bulletHighlights.slice(0, 3) : [];
+            const bulletChecks = rawBullets.map((b) => verifyAndSanitizeAiText(String(b), resumeSourceContext));
+            const closingCheck = verifyAndSanitizeAiText(ai.data.closingParagraph || "", resumeSourceContext);
+            checkResults.push(openingCheck, bodyCheck, ...bulletChecks, closingCheck);
+            const factCheck = mergeFactCheckResults(checkResults);
+
             const coverLetter = {
               date: today,
               recipientName: "Hiring Manager",
@@ -111,11 +129,11 @@ export async function POST(req: NextRequest) {
               companyAddress: "",
               reSubject: `Application for ${role}`,
               greeting: ai.data.greeting || "Dear Hiring Manager,",
-              openingParagraph: ai.data.openingParagraph,
-              bodyParagraph: ai.data.bodyParagraph || "",
+              openingParagraph: openingCheck.text,
+              bodyParagraph: bodyCheck.text,
               highlightsIntro: "Key highlights I would bring to this role include:",
-              bulletHighlights: Array.isArray(ai.data.bulletHighlights) ? ai.data.bulletHighlights.slice(0, 3) : [],
-              closingParagraph: ai.data.closingParagraph || "",
+              bulletHighlights: bulletChecks.map((c) => c.text),
+              closingParagraph: closingCheck.text,
               signOff: ai.data.signOff || "Sincerely,",
               signatureText: fullName,
             };
@@ -135,6 +153,7 @@ export async function POST(req: NextRequest) {
               mode: "ai",
               provider: ai.provider,
               model: ai.model,
+              factCheck,
             });
             writer.send("done", { ok: true, wordsUsed: actualWords });
             return;
@@ -153,6 +172,23 @@ export async function POST(req: NextRequest) {
         const latestRole = exp[0]?.role ? `${exp[0].role}${exp[0].company ? ` at ${exp[0].company}` : ""}` : role;
         const skillPhrase = skills.length > 0 ? skills.slice(0, 4).join(", ") : "strategic execution and collaboration";
 
+        const rawOpening = `I am excited to apply for the ${role} position at ${comp}. Having built hands-on experience as ${latestRole}, I bring a practical combination of ${skillPhrase} focused on delivering measurable outcomes.`;
+        const rawBody = `Throughout my career, I have prioritized aligning daily execution with broader product and business goals. I work closely with cross-functional teams where clear communication, ownership, and continuous improvement directly elevate results.`;
+        const rawBullets =
+          topBullets.length > 0
+            ? topBullets.slice(0, 3)
+            : [
+                `Delivered high-priority ${role} initiatives with measurable gains in quality and speed ([X%] improvement).`,
+                `Partnered across [N] teams using ${skillPhrase} to solve complex operational challenges.`,
+              ];
+        const rawClosing = `I would welcome the opportunity to discuss how my background aligns with ${comp}'s roadmap for the ${role} role. Thank you for your time and consideration.`;
+
+        const openingCheck = verifyAndSanitizeAiText(rawOpening, resumeSourceContext);
+        const bodyCheck = verifyAndSanitizeAiText(rawBody, resumeSourceContext);
+        const bulletChecks = rawBullets.map((b) => verifyAndSanitizeAiText(b, resumeSourceContext));
+        const closingCheck = verifyAndSanitizeAiText(rawClosing, resumeSourceContext);
+        const factCheck = mergeFactCheckResults([openingCheck, bodyCheck, ...bulletChecks, closingCheck]);
+
         const coverLetter = {
           date: today,
           recipientName: "Hiring Manager",
@@ -161,17 +197,11 @@ export async function POST(req: NextRequest) {
           companyAddress: "",
           reSubject: `Application for ${role}`,
           greeting: "Dear Hiring Manager,",
-          openingParagraph: `I am excited to apply for the ${role} position at ${comp}. Having built hands-on experience as ${latestRole}, I bring a practical combination of ${skillPhrase} focused on delivering measurable outcomes.`,
-          bodyParagraph: `Throughout my career, I have prioritized aligning daily execution with broader product and business goals. I thrive in collaborative environments where clear communication, ownership, and continuous improvement directly elevate results.`,
+          openingParagraph: openingCheck.text,
+          bodyParagraph: bodyCheck.text,
           highlightsIntro: "A few highlights from my recent work include:",
-          bulletHighlights:
-            topBullets.length > 0
-              ? topBullets.slice(0, 3)
-              : [
-                  `Delivered high-priority ${role} initiatives with measurable gains in quality and speed ([X%] improvement).`,
-                  `Partnered across [N] teams leveraging ${skillPhrase} to solve complex operational challenges.`,
-                ],
-          closingParagraph: `I would welcome the opportunity to discuss how my background aligns with ${comp}'s roadmap for the ${role} role. Thank you for your time and consideration.`,
+          bulletHighlights: bulletChecks.map((c) => c.text),
+          closingParagraph: closingCheck.text,
           signOff: "Sincerely,",
           signatureText: fullName,
         };
@@ -201,6 +231,7 @@ export async function POST(req: NextRequest) {
           mode: "smart-local",
           provider: "local",
           model: "cover-letter-deterministic",
+          factCheck,
         });
         writer.send("done", { ok: true, wordsUsed: actualWords });
       } finally {

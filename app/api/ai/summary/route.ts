@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
-import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
+import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJson } from "@/lib/server/ai-client";
+import { mergeFactCheckResults, verifyAndSanitizeAiText } from "@/lib/server/ai-fact-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,18 +39,18 @@ function buildLocalSummaries(
   return [
     {
       id: "impact",
-      label: "Impact-Driven (Recommended)",
-      text: `Results-focused ${role} with [N]+ years of experience driving measurable outcomes${latestCompany}. Skilled in ${skillText}, with a track record of improving workflow efficiency by [X%] and aligning execution with business goals.`,
+      label: "Outcome-Focused (Recommended)",
+      text: `Focused ${role} with [N]+ years of experience delivering measurable outcomes${latestCompany}. Skilled in ${skillText}, with hands-on experience improving workflow efficiency by [X%] and aligning execution with business goals.`,
     },
     {
       id: "concise",
       label: "Concise & ATS-Crisp",
-      text: `${role} specializing in ${skillText}. Proven ability to translate complex requirements into scalable deliverables, partner with cross-functional teams, and elevate quality across high-priority initiatives.`,
+      text: `${role} specializing in ${skillText}. Experienced in translating complex requirements into scalable deliverables, partnering with cross-functional teams, and raising quality across high-priority initiatives.`,
     },
     {
       id: "executive",
       label: "Leadership & Strategy",
-      text: `Strategic ${role} combining deep expertise in ${skillText} with hands-on leadership${latestCompany}. Recognized for mentoring peers, standardizing best practices, and delivering consistent results across fast-paced environments.`,
+      text: `Strategic ${role} combining deep expertise in ${skillText} with hands-on leadership${latestCompany}. Recognized for mentoring peers, standardizing best practices, and delivering consistent results across high-velocity teams.`,
     },
   ];
 }
@@ -78,6 +79,15 @@ export async function POST(req: NextRequest) {
     });
     if (!guard.ok) return guard.response;
 
+    const sourceContext = JSON.stringify({
+      targetRole,
+      highlightSkills,
+      role: content.role,
+      summary: content.summary,
+      experience: content.experience,
+      skills: content.skills,
+    });
+
     let actualWords = 0;
     try {
       const ai = await callAiJson<{ variants: SummaryVariant[] }>({
@@ -88,7 +98,7 @@ export async function POST(req: NextRequest) {
         messages: [
           {
             role: "system",
-            content: `Write 3 distinct ATS-optimized Professional Summary options (each 280-460 characters, no first-person pronouns I/My). ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "variants": [{ "id": "impact"|"concise"|"executive", "label": string, "text": string }] }.`,
+            content: `Write 3 distinct ATS-optimized Professional Summary options (each 280-460 characters, no first-person pronouns I/My). ${ANTI_HALLUCINATION_RULE} ${BANNED_AI_CLICHES_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "variants": [{ "id": "impact"|"concise"|"executive", "label": string, "text": string }] }.`,
           },
           {
             role: "user",
@@ -118,17 +128,25 @@ export async function POST(req: NextRequest) {
           (v) => v && typeof v.text === "string" && v.text.trim().length > 0
         );
         if (validVariants.length > 0) {
+          const checkResults = validVariants.map((v) => verifyAndSanitizeAiText(v.text, sourceContext));
+          const sanitizedVariants = validVariants.map((v, idx) => ({
+            ...v,
+            text: checkResults[idx].text,
+          }));
+          const factCheck = mergeFactCheckResults(checkResults);
+
           actualWords = Math.max(
             1,
-            countWords(validVariants.map((v) => `${v.label || ""} ${v.text || ""}`).join(" "))
+            countWords(sanitizedVariants.map((v) => `${v.label || ""} ${v.text || ""}`).join(" "))
           );
           await guard.reconcile(actualWords);
           return NextResponse.json(
             {
-              variants: validVariants,
+              variants: sanitizedVariants,
               mode: "ai",
               provider: ai.provider,
               model: ai.model,
+              factCheck,
               ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
             },
             { status: 200, headers: { "Cache-Control": "no-store" } }
@@ -153,13 +171,21 @@ export async function POST(req: NextRequest) {
           ? guard.freeCreditRemaining + (creditRefunded ? 1 : 0)
           : undefined;
 
-      const localVariants = buildLocalSummaries(content, targetRole, highlightSkills);
+      const rawLocalVariants = buildLocalSummaries(content, targetRole, highlightSkills);
+      const localChecks = rawLocalVariants.map((v) => verifyAndSanitizeAiText(v.text, sourceContext));
+      const localVariants = rawLocalVariants.map((v, idx) => ({
+        ...v,
+        text: localChecks[idx].text,
+      }));
+      const factCheck = mergeFactCheckResults(localChecks);
+
       return NextResponse.json(
         {
           variants: localVariants,
           mode: "smart-local",
           provider: "local",
           model: "summary-deterministic",
+          factCheck,
           ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining, creditRefunded } : {}),
         },
         { status: 200, headers: { "Cache-Control": "no-store" } }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
-import { ANTI_HALLUCINATION_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
+import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
+import { mergeFactCheckResults, verifyAndSanitizeAiText, type FactCheckResult } from "@/lib/server/ai-fact-guard";
 import {
   buildDeterministicSemanticMatch,
   collectValidSourceItemIds,
@@ -186,7 +187,7 @@ function buildLocalTailorProposals(params: {
   const keyFocus = (verifiedKeywords.length > 0 ? verifiedKeywords : curSkills).slice(0, 3);
   if (keyFocus.length > 0) {
     const newSummary = isPlaceholderSum || !curSummary
-      ? `Impact-driven ${targetRole || currentRole || "Professional"} with hands-on expertise in ${keyFocus.join(", ")}. Proven track record of collaborating cross-functionally to deliver scalable solutions and measurable results ([X%] improvement)${company ? ` aligned with ${company}'s priorities` : ""}.`
+      ? `Focused ${targetRole || currentRole || "Professional"} with hands-on expertise in ${keyFocus.join(", ")}. Experienced collaborating cross-functionally to deliver scalable solutions and measurable outcomes ([X%] improvement)${company ? ` aligned with ${company}'s priorities` : ""}.`
       : level === "conservative"
       ? `${curSummary.replace(/\.?\s*$/, "")}, with verified strengths in ${keyFocus.slice(0, 2).join(" and ")}.`
       : `${targetRole || currentRole || "Professional"} specializing in ${keyFocus.join(", ")}. ${curSummary}`;
@@ -325,7 +326,7 @@ export async function POST(req: NextRequest) {
             messages: [
               {
                 role: "system",
-                content: `You tailor resumes for a target job description at intensity "${d.level}" (conservative = light keyword polish; balanced = headline + summary + 2 bullets + verified skill alignment; turbo = strong rewrite across headline, summary, and 3-4 bullets). ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "proposals": [{ "id": string, "sourceItemId": string, "target": "role"|"summary"|"skills"|"bullet", "label": string, "reason": string, "expId"?: string, "bulletIndex"?: number, "before": string, "after": string, "addedSkills"?: string[] }], "directMatches": [{ "jdKeyword": string, "matchedTerm": string, "matchType": "exact"|"synonym" }], "transferableSkills": [{ "jdRequirement": string, "sourceItemId": string, "sourceEvidence": string, "transferRationale": string, "suggestedRewrite": string }], "criticalGaps": [{ "keyword": string, "reason": string, "category": "hard_skill"|"soft_skill"|"requirement" }] }. STRICT GROUNDING: For bullet proposals, sourceItemId AND expId MUST equal an exact experience id from the input and bulletIndex MUST be a valid 0-based index. For role/summary/skills proposals, sourceItemId MUST equal target. Every transferableSkills item must use a valid sourceItemId (${Array.from(validSourceIds).join(", ")}). Put unverified JD requirements ONLY in criticalGaps and NEVER inject them into proposals.`,
+                content: `You tailor resumes for a target job description at intensity "${d.level}" (conservative = light keyword polish; balanced = headline + summary + 2 bullets + verified skill alignment; turbo = strong rewrite across headline, summary, and 3-4 bullets). ${ANTI_HALLUCINATION_RULE} ${BANNED_AI_CLICHES_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "proposals": [{ "id": string, "sourceItemId": string, "target": "role"|"summary"|"skills"|"bullet", "label": string, "reason": string, "expId"?: string, "bulletIndex"?: number, "before": string, "after": string, "addedSkills"?: string[] }], "directMatches": [{ "jdKeyword": string, "matchedTerm": string, "matchType": "exact"|"synonym" }], "transferableSkills": [{ "jdRequirement": string, "sourceItemId": string, "sourceEvidence": string, "transferRationale": string, "suggestedRewrite": string }], "criticalGaps": [{ "keyword": string, "reason": string, "category": "hard_skill"|"soft_skill"|"requirement" }] }. STRICT GROUNDING: For bullet proposals, sourceItemId AND expId MUST equal an exact experience id from the input and bulletIndex MUST be a valid 0-based index. For role/summary/skills proposals, sourceItemId MUST equal target. Every transferableSkills item must use a valid sourceItemId (${Array.from(validSourceIds).join(", ")}). Put unverified JD requirements ONLY in criticalGaps and NEVER inject them into proposals.`,
               },
               {
                 role: "user",
@@ -358,16 +359,33 @@ export async function POST(req: NextRequest) {
             const outputSchema = buildTailorAiOutputSchema(validExpBulletCounts, validSourceIds);
             const validated = outputSchema.safeParse(ai.data);
             if (validated.success && validated.data.proposals.length > 0) {
-              const validProposals = validated.data.proposals;
-              actualWords = Math.max(1, countWords(validProposals.map((p) => p.after).join(" ")));
+              // Strictly ground against candidate resume only (never jobDescription)
+              const resumeSourceContext = JSON.stringify(d.content);
+              const checkResults: FactCheckResult[] = [];
+              const sanitizedProposals = validated.data.proposals.map((prop) => {
+                if (prop.target === "summary" || prop.target === "bullet") {
+                  const checked = verifyAndSanitizeAiText(prop.after, resumeSourceContext);
+                  checkResults.push(checked);
+                  return { ...prop, after: checked.text };
+                }
+                return prop;
+              });
+              const rawTransferable =
+                validated.data.transferableSkills.length > 0
+                  ? validated.data.transferableSkills
+                  : local.transferableSkills;
+              const sanitizedTransferable = rawTransferable.map((item) => {
+                const checked = verifyAndSanitizeAiText(item.suggestedRewrite, resumeSourceContext);
+                checkResults.push(checked);
+                return { ...item, suggestedRewrite: checked.text };
+              });
+              const factCheck = mergeFactCheckResults(checkResults);
+              actualWords = Math.max(1, countWords(sanitizedProposals.map((p) => p.after).join(" ")));
               writer.send("result", {
-                proposals: validProposals,
+                proposals: sanitizedProposals,
                 directMatches:
                   validated.data.directMatches.length > 0 ? validated.data.directMatches : local.directMatches,
-                transferableSkills:
-                  validated.data.transferableSkills.length > 0
-                    ? validated.data.transferableSkills
-                    : local.transferableSkills,
+                transferableSkills: sanitizedTransferable,
                 criticalGaps:
                   validated.data.criticalGaps.length > 0 ? validated.data.criticalGaps : local.criticalGaps,
                 beforeMatch: local.beforeMatch,
@@ -376,6 +394,7 @@ export async function POST(req: NextRequest) {
                 mode: "ai",
                 provider: ai.provider,
                 model: ai.model,
+                factCheck,
               });
               writer.send("done", { ok: true, wordsUsed: actualWords });
               return;
@@ -391,11 +410,27 @@ export async function POST(req: NextRequest) {
           text: `Prepared ${local.proposals.length} grounded proposal(s) and ${local.criticalGaps.length} critical gap(s).`,
         });
 
-        actualWords = Math.max(1, countWords(local.proposals.map((p) => p.after).join(" ")));
+        const resumeSourceContext = JSON.stringify(d.content);
+        const localChecks: FactCheckResult[] = [];
+        const sanitizedLocalProposals = local.proposals.map((prop) => {
+          if (prop.target === "summary" || prop.target === "bullet") {
+            const checked = verifyAndSanitizeAiText(prop.after, resumeSourceContext);
+            localChecks.push(checked);
+            return { ...prop, after: checked.text };
+          }
+          return prop;
+        });
+        const sanitizedLocalTransferable = local.transferableSkills.map((item) => {
+          const checked = verifyAndSanitizeAiText(item.suggestedRewrite, resumeSourceContext);
+          localChecks.push(checked);
+          return { ...item, suggestedRewrite: checked.text };
+        });
+        const factCheck = mergeFactCheckResults(localChecks);
+        actualWords = Math.max(1, countWords(sanitizedLocalProposals.map((p) => p.after).join(" ")));
         writer.send("result", {
-          proposals: local.proposals,
+          proposals: sanitizedLocalProposals,
           directMatches: local.directMatches,
-          transferableSkills: local.transferableSkills,
+          transferableSkills: sanitizedLocalTransferable,
           criticalGaps: local.criticalGaps,
           beforeMatch: local.beforeMatch,
           estimatedAfterMatch: local.estimatedAfterMatch,
@@ -403,6 +438,7 @@ export async function POST(req: NextRequest) {
           mode: "smart-local",
           provider: "local",
           model: "tailor-deterministic",
+          factCheck,
         });
         writer.send("done", { ok: true, wordsUsed: actualWords });
       } finally {

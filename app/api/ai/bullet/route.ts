@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
-import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
+import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJson } from "@/lib/server/ai-client";
+import { mergeFactCheckResults, verifyAndSanitizeAiText } from "@/lib/server/ai-fact-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,18 +30,18 @@ function buildLocalBullets(d: z.infer<typeof BulletReqSchema>): string[] {
       .replace(/^\s*(?:I|We)\s+/i, "")
       .trim();
     const cap = cleaned ? cleaned.charAt(0).toLowerCase() + cleaned.slice(1) : "core initiatives";
-    const kwSuffix = kw ? ` leveraging ${kw}` : "";
+    const kwSuffix = kw ? ` using ${kw}` : "";
     return [
-      `Spearheaded ${cap}${kwSuffix}, improving key delivery metrics by [X%] across [N] stakeholders.`,
+      `Led ${cap}${kwSuffix}, improving key delivery metrics by [X%] across [N] stakeholders.`,
       `Streamlined ${cap}${kwSuffix}, cutting turnaround time by [X%] while maintaining quality standards.`,
-      `Led cross-functional execution to ${cap}${kwSuffix}, driving measurable impact for [N users/clients].`,
+      `Built cross-functional execution to ${cap}${kwSuffix}, driving measurable outcomes for [N users/clients].`,
     ].slice(0, d.count);
   }
 
   if (kw) {
     return [
-      `Applied ${kw} as ${role}${comp} to optimize core workflows, reducing manual effort by [X%] across [N] deliverables.`,
-      `Partnered with cross-functional teams using ${kw} to ship high-impact solutions, lifting performance by [X%].`,
+      `Applied ${kw} as ${role}${comp} to optimize core workflows, cutting manual effort by [X%] across [N] deliverables.`,
+      `Partnered with cross-functional teams using ${kw} to ship production solutions, lifting performance by [X%].`,
       `Built repeatable ${kw} standards${comp}, improving accuracy and team velocity across [N] projects.`,
     ].slice(0, d.count);
   }
@@ -48,7 +49,7 @@ function buildLocalBullets(d: z.infer<typeof BulletReqSchema>): string[] {
   return [
     `Led end-to-end ${role} initiatives${comp}, improving operational efficiency by [X%] within [N] months.`,
     `Collaborated with cross-functional stakeholders to deliver [N] priority projects on schedule and within budget.`,
-    `Implemented data-informed process improvements${comp}, boosting customer or team outcomes by [X%].`,
+    `Implemented data-informed process improvements${comp}, lifting customer or team outcomes by [X%].`,
   ].slice(0, d.count);
 }
 
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
     });
     if (!guard.ok) return guard.response;
 
+    const sourceContext = [d.role, d.company, d.existingBullet, d.keyword].join(" ");
     let actualWords = 0;
     try {
       const ai = await callAiJson<{ bullets: string[] }>({
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest) {
         messages: [
           {
             role: "system",
-            content: `You are an elite executive resume writer. Write ATS-friendly resume bullet points using the Google XYZ formula (Accomplished X, as measured by Y, by doing Z). Start every bullet with a strong past/present action verb. No first-person pronouns. Keep each bullet 12-26 words. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "bullets": string[] }.`,
+            content: `You are an elite executive resume writer. Write ATS-friendly resume bullet points using the Google XYZ formula (Accomplished X, as measured by Y, by doing Z). Start every bullet with a strong past/present action verb. No first-person pronouns. Keep each bullet 12-26 words. ${ANTI_HALLUCINATION_RULE} ${BANNED_AI_CLICHES_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "bullets": string[] }.`,
           },
           {
             role: "user",
@@ -118,14 +120,19 @@ export async function POST(req: NextRequest) {
           .map((b) => String(b).replace(/^[\u2022\-*]\s*/, "").trim())
           .filter(Boolean);
         if (cleaned.length > 0) {
-          actualWords = Math.max(1, countWords(cleaned.join(" ")));
+          const checked = cleaned.map((b) => verifyAndSanitizeAiText(b, sourceContext));
+          const sanitizedBullets = checked.map((r) => r.text);
+          const factCheck = mergeFactCheckResults(checked);
+
+          actualWords = Math.max(1, countWords(sanitizedBullets.join(" ")));
           await guard.reconcile(actualWords);
           return NextResponse.json(
             {
-              bullets: cleaned,
+              bullets: sanitizedBullets,
               mode: "ai",
               provider: ai.provider,
               model: ai.model,
+              factCheck,
               ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
             },
             { status: 200, headers: { "Cache-Control": "no-store" } }
@@ -150,13 +157,17 @@ export async function POST(req: NextRequest) {
           ? guard.freeCreditRemaining + (creditRefunded ? 1 : 0)
           : undefined;
 
-      const localBullets = buildLocalBullets(d);
+      const localChecked = buildLocalBullets(d).map((b) => verifyAndSanitizeAiText(b, sourceContext));
+      const localBullets = localChecked.map((r) => r.text);
+      const factCheck = mergeFactCheckResults(localChecked);
+
       return NextResponse.json(
         {
           bullets: localBullets,
           mode: "smart-local",
           provider: "local",
           model: "xyz-deterministic",
+          factCheck,
           ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining, creditRefunded } : {}),
         },
         { status: 200, headers: { "Cache-Control": "no-store" } }

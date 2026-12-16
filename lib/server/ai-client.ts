@@ -291,6 +291,8 @@ export async function callAiJsonStream<T = Record<string, any>>(params: {
   }
 }
 
+export { BANNED_AI_CLICHES_RULE } from "@/lib/server/ai-fact-guard";
+
 export const ANTI_HALLUCINATION_RULE =
   "STRICT ANTI-HALLUCINATION RULE: Never invent metrics, percentages, revenue figures, team sizes, dates, degrees, certifications, skills, or employers that are not present in the user's resume. Whenever a metric would strengthen a bullet point but is not provided in the source resume, you MUST insert a clear bracketed placeholder such as [X%] or [N] (e.g. [N users], [$Xk]) so the user can fill in their real verified number. Never fabricate experience to fill job-description gaps; list missing requirements separately as criticalGaps instead.";
 
