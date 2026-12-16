@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import type { BillingSku } from "@/lib/billing/features";
 import { withKeyLock } from "@/lib/server/concurrency";
+import { sendRenewalReminderEmail } from "@/lib/server/mailer";
 import { prisma } from "@/lib/server/prisma";
 
 export const PAYMENT_GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000; // 3-day grace period on failed invoice
@@ -26,6 +27,31 @@ export function normalizeBillingSku(raw: unknown): BillingSku | undefined {
       return "yearly_pro";
     default:
       return undefined;
+  }
+}
+
+function formatBillingAmount(cents?: number, currency?: string): string | null {
+  if (typeof cents !== "number" || !Number.isFinite(cents) || cents <= 0) return null;
+  const code = (currency || "usd").trim().toUpperCase() || "USD";
+  const amount = (cents / 100).toFixed(2);
+  const symbol = code === "USD" ? "$" : code === "EUR" ? "EUR " : code === "GBP" ? "GBP " : `${code} `;
+  return code === "USD" ? `${symbol}${amount} ${code}` : `${symbol}${amount}`;
+}
+
+function resolvePlanDisplayLabel(planOrSku?: string | null): string {
+  switch (String(planOrSku || "").trim().toLowerCase()) {
+    case "yearly_pro":
+    case "pro_yearly":
+      return "Yearly Pro";
+    case "monthly_pro":
+    case "pro_monthly":
+      return "Monthly Pro";
+    case "pass_90d":
+      return "90-Day Pass";
+    case "pass_30d":
+      return "30-Day Pass";
+    default:
+      return "Pro";
   }
 }
 
@@ -114,6 +140,9 @@ export interface NormalizedWebhookEvent {
   periodEndIso?: string;
   sku?: string;
   eventCreatedAt?: string | number | Date;
+  amountDueCents?: number;
+  currency?: string;
+  nextPaymentAtIso?: string;
 }
 
 export async function processNormalizedBillingEvent(
@@ -172,6 +201,9 @@ export async function processNormalizedBillingEvent(
       const subStatus = (ev.subscriptionStatus || "").trim().toLowerCase();
       const normalizedSku = normalizeBillingSku(ev.sku);
 
+      const isUpcomingReminderEvent =
+        t === "invoice.upcoming" || t === "subscription.renewal_upcoming";
+
       const isRefundOrDisputeEvent =
         t === "charge.refunded" ||
         t === "charge.dispute.created" ||
@@ -180,6 +212,7 @@ export async function processNormalizedBillingEvent(
 
       if (
         !isRefundOrDisputeEvent &&
+        !isUpcomingReminderEvent &&
         user.lastBillingEventAt &&
         eventCreatedAtMs < user.lastBillingEventAt.getTime()
       ) {
@@ -232,7 +265,23 @@ export async function processNormalizedBillingEvent(
 
       let action = "noop";
 
-      if (isRefundOrDisputeEvent) {
+      if (isUpcomingReminderEvent) {
+        const renewalDateIso =
+          ev.nextPaymentAtIso ||
+          ev.periodEndIso ||
+          user.proUntil?.toISOString() ||
+          new Date(now + 3 * ONE_DAY_MS).toISOString();
+        const amountFormatted = formatBillingAmount(ev.amountDueCents, ev.currency);
+        const planLabel = resolvePlanDisplayLabel(normalizedSku || user.plan);
+        const mail = await sendRenewalReminderEmail({
+          to: user.email,
+          name: user.name,
+          planLabel,
+          renewalDateIso,
+          amountFormatted,
+        });
+        action = mail.delivered ? "renewal-reminder-sent" : "renewal-reminder-logged";
+      } else if (isRefundOrDisputeEvent) {
         const isDispute = t.includes("dispute");
         await prisma.user.update({
           where: { id: user.id },

@@ -120,6 +120,28 @@ export async function POST(req: NextRequest) {
       periodEndIso = obj.periodEnd;
     }
 
+    const rawAmountDue = obj?.amount_due ?? obj?.total ?? payload?.amountDueCents;
+    const amountDueCents =
+      typeof rawAmountDue === "number" && Number.isFinite(rawAmountDue) && rawAmountDue >= 0
+        ? Math.floor(rawAmountDue)
+        : undefined;
+
+    const rawCurrency = String(obj?.currency ?? payload?.currency ?? "").trim().toLowerCase();
+    const currency = rawCurrency || undefined;
+
+    let nextPaymentAtIso: string | undefined;
+    if (typeof obj?.next_payment_attempt === "number" && Number.isFinite(obj.next_payment_attempt) && obj.next_payment_attempt > 0) {
+      const ms = obj.next_payment_attempt > 1e12 ? obj.next_payment_attempt : obj.next_payment_attempt * 1000;
+      nextPaymentAtIso = new Date(ms).toISOString();
+    } else if (typeof obj?.period_end === "number" && Number.isFinite(obj.period_end) && obj.period_end > 0) {
+      const ms = obj.period_end > 1e12 ? obj.period_end : obj.period_end * 1000;
+      nextPaymentAtIso = new Date(ms).toISOString();
+    } else if (typeof obj?.renews_at === "string" && !Number.isNaN(Date.parse(obj.renews_at))) {
+      nextPaymentAtIso = new Date(obj.renews_at).toISOString();
+    } else if (typeof payload?.nextPaymentAtIso === "string" && !Number.isNaN(Date.parse(payload.nextPaymentAtIso))) {
+      nextPaymentAtIso = new Date(payload.nextPaymentAtIso).toISOString();
+    }
+
     const provider = req.headers.get("stripe-signature")
       ? "stripe"
       : req.headers.get("x-signature")
@@ -138,6 +160,9 @@ export async function POST(req: NextRequest) {
       periodEndIso,
       sku,
       eventCreatedAt,
+      amountDueCents,
+      currency,
+      nextPaymentAtIso,
     });
 
     return NextResponse.json(result, { status: 200 });
