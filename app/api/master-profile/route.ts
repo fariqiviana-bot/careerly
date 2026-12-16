@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { withKeyLock } from "@/lib/server/concurrency";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { UpdateMasterProfileSchema, MAX_DOCUMENT_PAYLOAD_BYTES } from "@/lib/server/schemas";
@@ -81,49 +83,82 @@ export async function PUT(req: NextRequest) {
   }
 }
 
+const SyncContactPayloadSchema = z.object({
+  action: z.literal("sync-contact-to-all"),
+  contact: z
+    .object({
+      name: z.string().max(180).optional(),
+      role: z.string().max(180).optional(),
+      email: z.string().max(180).optional(),
+      phone: z.string().max(80).optional(),
+      location: z.string().max(180).optional(),
+      linkedin: z.string().max(300).optional(),
+      website: z.string().max(300).optional(),
+    })
+    .passthrough(),
+});
+
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
     const user = auth.user;
 
-    const body = await req.json().catch(() => null);
-    if (body?.action !== "sync-contact-to-all") {
-      return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+    const raw = await req.json().catch(() => null);
+    const parsed = SyncContactPayloadSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid sync contact request", issues: parsed.error.flatten() },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
     }
 
-    const contact = body.contact || {};
-    await prisma.masterProfile.upsert({
-      where: { userId: user.id },
-      update: { contactJson: JSON.stringify(contact) },
-      create: { userId: user.id, contactJson: JSON.stringify(contact) },
+    const contact = parsed.data.contact;
+    const updatedCount = await withKeyLock(`master-profile-sync:${user.id}`, async () => {
+      return prisma.$transaction(async (tx) => {
+        await tx.masterProfile.upsert({
+          where: { userId: user.id },
+          update: { contactJson: JSON.stringify(contact) },
+          create: { userId: user.id, contactJson: JSON.stringify(contact) },
+        });
+
+        const docs = await tx.document.findMany({
+          where: { userId: user.id, deletedAt: null },
+          select: { id: true, contentJson: true },
+        });
+
+        let count = 0;
+        for (const doc of docs) {
+          const prev = safeJsonParse<Record<string, any>>(doc.contentJson, {});
+          const next = {
+            ...prev,
+            ...(contact.name ? { name: contact.name } : {}),
+            ...(contact.role ? { role: contact.role } : {}),
+            ...(contact.email !== undefined ? { email: contact.email } : {}),
+            ...(contact.phone !== undefined ? { phone: contact.phone } : {}),
+            ...(contact.location !== undefined ? { location: contact.location } : {}),
+            ...(contact.linkedin !== undefined ? { linkedin: contact.linkedin } : {}),
+            ...(contact.website !== undefined ? { website: contact.website } : {}),
+          };
+          await tx.document.update({
+            where: { id: doc.id },
+            data: { contentJson: JSON.stringify(next) },
+          });
+          count++;
+        }
+        return count;
+      });
     });
 
-    const docs = await prisma.document.findMany({ where: { userId: user.id, deletedAt: null } });
-    let updatedCount = 0;
-
-    for (const doc of docs) {
-      const prev = safeJsonParse<Record<string, any>>(doc.contentJson, {});
-      const next = {
-        ...prev,
-        ...(contact.name ? { name: contact.name } : {}),
-        ...(contact.role ? { role: contact.role } : {}),
-        ...(contact.email !== undefined ? { email: contact.email } : {}),
-        ...(contact.phone !== undefined ? { phone: contact.phone } : {}),
-        ...(contact.location !== undefined ? { location: contact.location } : {}),
-        ...(contact.linkedin !== undefined ? { linkedin: contact.linkedin } : {}),
-        ...(contact.website !== undefined ? { website: contact.website } : {}),
-      };
-      await prisma.document.update({
-        where: { id: doc.id },
-        data: { contentJson: JSON.stringify(next) },
-      });
-      updatedCount++;
-    }
-
-    return NextResponse.json({ ok: true, updatedCount });
+    return NextResponse.json(
+      { ok: true, updatedCount },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("[POST /api/master-profile]", err);
-    return NextResponse.json({ error: "Failed to sync contact to all resumes" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to sync contact to all resumes" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
   }
 }
