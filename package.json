@@ -13,7 +13,8 @@
     "db:use:postgres": "node scripts/use-db-provider.js postgresql && npx prisma generate",
     "db:push": "npx prisma db push",
     "typecheck": "tsc --noEmit",
-    "db:validate:postgres": "prisma validate --schema prisma/schema.postgresql.prisma",
+    "db:validate:postgres": "node scripts/check-prisma-parity.js --validate-postgres",
+    "db:check:parity": "node scripts/check-prisma-parity.js",
     "db:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
