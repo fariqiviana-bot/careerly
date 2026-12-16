@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser, toPublicUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { getUserEntitlements, startTrial, userToBillingAccount } from "@/lib/server/entitlements";
+import { claimOneTimeTrial } from "@/lib/server/entitlements";
 
 export const runtime = "nodejs";
 
@@ -19,35 +18,16 @@ export async function POST(req: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const currentEnt = getUserEntitlements(auth.user);
-    if (currentEnt.plan === "pro") {
-      return NextResponse.json({ error: "Account already has an active Pro subscription" }, { status: 409 });
+    const outcome = await claimOneTimeTrial(auth.user.id);
+    if (!outcome.ok) {
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
-    if (auth.user.trialStartedAt) {
-      return NextResponse.json(
-        { error: "Your one-time 7-day free trial has already been used." },
-        { status: 409 }
-      );
-    }
-
-    const now = Date.now();
-    const nextAcc = startTrial(userToBillingAccount(auth.user), now);
-    const updated = await prisma.user.update({
-      where: { id: auth.user.id },
-      data: {
-        plan: "trial",
-        trialStartedAt: new Date(nextAcc.trialStartedAt!),
-        trialEndsAt: new Date(nextAcc.trialEndsAt!),
-        aiWordsUsed: 0,
-        aiQuotaResetAt: new Date(nextAcc.trialEndsAt!),
-      },
-    });
 
     return NextResponse.json(
       {
         ok: true,
-        user: toPublicUser(updated),
-        entitlements: getUserEntitlements(updated),
+        user: toPublicUser(outcome.user),
+        entitlements: outcome.entitlements,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );

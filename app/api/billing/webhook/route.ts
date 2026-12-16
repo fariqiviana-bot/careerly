@@ -41,17 +41,48 @@ export async function POST(req: NextRequest) {
 
     const obj = payload?.data?.object || payload?.data?.attributes || payload?.data || {};
     const custom = payload?.meta?.custom_data || obj?.custom_data || obj?.metadata || {};
+
     const userId =
-      String(obj?.client_reference_id || custom?.userId || payload?.userId || "").trim() || undefined;
+      String(
+        obj?.client_reference_id ||
+          custom?.userId ||
+          obj?.metadata?.userId ||
+          payload?.userId ||
+          ""
+      ).trim() || undefined;
+
     const userEmail =
       String(
         obj?.customer_email ||
           obj?.customer_details?.email ||
+          obj?.billing_details?.email ||
+          obj?.receipt_email ||
           obj?.user_email ||
           custom?.email ||
           payload?.email ||
           ""
       ).trim() || undefined;
+
+    const sku =
+      String(
+        custom?.sku ||
+          obj?.metadata?.sku ||
+          obj?.subscription_details?.metadata?.sku ||
+          payload?.sku ||
+          ""
+      ).trim() || undefined;
+
+    let eventCreatedAt: string;
+    if (typeof payload?.created === "number" && Number.isFinite(payload.created) && payload.created > 0) {
+      const ms = payload.created > 1e12 ? payload.created : payload.created * 1000;
+      eventCreatedAt = new Date(ms).toISOString();
+    } else if (typeof payload?.occurred_at === "string" && !Number.isNaN(Date.parse(payload.occurred_at))) {
+      eventCreatedAt = new Date(payload.occurred_at).toISOString();
+    } else if (typeof payload?.meta?.created_at === "string" && !Number.isNaN(Date.parse(payload.meta.created_at))) {
+      eventCreatedAt = new Date(payload.meta.created_at).toISOString();
+    } else {
+      eventCreatedAt = new Date().toISOString();
+    }
 
     const rawCust = obj?.customer ?? obj?.customer_id ?? payload?.customerId;
     const customerId =
@@ -105,6 +136,8 @@ export async function POST(req: NextRequest) {
       subscriptionId,
       subscriptionStatus,
       periodEndIso,
+      sku,
+      eventCreatedAt,
     });
 
     return NextResponse.json(result, { status: 200 });

@@ -16,6 +16,8 @@ export const AI_WORDS: Record<PlanId, number> = { free: 0, trial: 2000, pro: 200
 export const PDF_WATERMARK_ON_FREE_TEMPLATES = false;
 
 const PRO_SKU_VALUES = new Set(["pro", "monthly_pro", "yearly_pro", "pass_30d", "pass_90d"]);
+const PASS_30D_TRANSLATE_REASON =
+  "Resume translation is included with the 90-day Pass and Monthly Pro.";
 
 export type Account = {
   plan: PlanId | string;
@@ -97,11 +99,15 @@ export function resolveEntitlements(
   now: number,
   opts?: { pdfWatermarkOnFreeTemplates?: boolean }
 ): Entitlements {
+  const rawSku = String(a.plan || "free").trim().toLowerCase();
   const plan = effectivePlan(a, now);
   const isPro = plan === "pro" || plan === "trial";
   const can = {} as Record<FeatureId, boolean>;
   for (const id of Object.keys(FEATURES) as FeatureId[]) {
     can[id] = FEATURES[id].minPlan === "free" ? true : isPro;
+  }
+  if (plan === "pro" && rawSku === "pass_30d") {
+    can.translate = false;
   }
   const watermarkEnabled = opts?.pdfWatermarkOnFreeTemplates ?? PDF_WATERMARK_ON_FREE_TEMPLATES;
   const quota = AI_WORDS[plan];
@@ -114,6 +120,11 @@ export function resolveEntitlements(
     pdfBranding: !isPro && watermarkEnabled ? FREE_PDF_BRANDING : null,
     sharePageBranded: !isPro,
     lockedFeatures: PRO_FEATURE_IDS.filter((id) => !can[id]),
-    reasonFor: (id) => FEATURES[id].reason,
+    reasonFor: (id) => {
+      if (id === "translate" && rawSku === "pass_30d") {
+        return PASS_30D_TRANSLATE_REASON;
+      }
+      return FEATURES[id].reason;
+    },
   };
 }

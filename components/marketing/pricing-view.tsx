@@ -114,12 +114,33 @@ export function PricingView() {
     }
   };
 
-  const handlePassSelect = (label: string) => {
+  const handlePassSelect = async (sku: "pass_30d" | "pass_90d", label: string) => {
     if (!authenticated) {
       router.push("/login?mode=register");
       return;
     }
-    openPendingModal(label);
+    setBusyPlan(sku);
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sku }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.url) {
+        window.location.assign(data.url);
+        return;
+      }
+      if (res.status === 503 || data?.code === "BILLING_NOT_CONFIGURED") {
+        openPendingModal(label);
+        return;
+      }
+      toast.error(data?.error || "Could not start checkout right now.");
+    } catch {
+      toast.error("Could not start checkout right now.");
+    } finally {
+      setBusyPlan(null);
+    }
   };
 
   const handleOpenPortal = async () => {
@@ -347,7 +368,7 @@ export function PricingView() {
               variant="outline"
               size="sm"
               disabled={busyPlan !== null || isPro}
-              onClick={() => handlePassSelect("30-Day Job Hunt Pass ($15 one-time)")}
+              onClick={() => handlePassSelect("pass_30d", "30-Day Job Hunt Pass ($15 one-time)")}
               className="mt-7 w-full"
             >
               {isPro ? "Active on your account" : "Get 30-Day Pass"}
@@ -396,7 +417,7 @@ export function PricingView() {
             <FarnaviPillButton
               size="sm"
               disabled={busyPlan !== null || isPro}
-              onClick={() => handlePassSelect("90-Day Job Hunt Pass ($39 one-time)")}
+              onClick={() => handlePassSelect("pass_90d", "90-Day Job Hunt Pass ($39 one-time)")}
               className="relative z-10 mt-7 w-full"
             >
               {isPro ? (
