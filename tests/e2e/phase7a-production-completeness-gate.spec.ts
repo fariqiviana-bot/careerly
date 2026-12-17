@@ -98,6 +98,7 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       { file: "ai/bullet/route.ts", method: "POST", url: "/api/ai/bullet", body: { text: "Built API" } },
       { file: "ai/chat/route.ts", method: "POST", url: "/api/ai/chat", body: { message: "Help" } },
       { file: "ai/cover-letter/route.ts", method: "POST", url: "/api/ai/cover-letter", body: { role: "SWE" } },
+      { file: "ai/defensibility/route.ts", method: "POST", url: "/api/ai/defensibility", body: { proposals: [] } },
       { file: "ai/status/route.ts", method: "GET", url: "/api/ai/status" },
       { file: "ai/semantic-match/route.ts", method: "POST", url: "/api/ai/semantic-match", body: { content: {}, jobDescription: "Senior Backend Engineer with TypeScript" } },
       { file: "ai/summary/route.ts", method: "POST", url: "/api/ai/summary", body: { role: "SWE" } },
@@ -147,10 +148,12 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       "auth/reset-password/route.ts",
       "auth/verify-email/confirm/route.ts",
       "billing/webhook/route.ts",
+      "cron/renewal-reminders/route.ts",
       "cv/[slug]/route.ts",
       "export/pdf/snapshot/[token]/route.ts",
       "health/route.ts",
       "internal/maintenance/cleanup/route.ts",
+      "public/ats-xray/route.ts",
       "share/[token]/route.ts",
     ]);
 
@@ -174,7 +177,8 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
     expect((await request.post("/api/auth/demo")).status()).toBe(403);
     expect((await request.post("/api/billing/webhook", { data: "{}" })).status()).toBe(401);
     expect((await request.post("/api/internal/maintenance/cleanup")).status()).toBe(401);
-    expect((await request.get("/api/export/pdf/snapshot/invalid_token_123")).status()).toBe(404);
+    expect((await request.post("/api/cron/renewal-reminders")).status()).toBe(401);
+    expect((await request.get("/api/export/pdf/snapshot/invalid_token_123")).status()).toBe(403);
     expect((await request.get("/api/share/nonexistent_share_token")).status()).toBe(404);
     expect((await request.get("/api/cv/nonexistent_public_cv")).status()).toBe(404);
 

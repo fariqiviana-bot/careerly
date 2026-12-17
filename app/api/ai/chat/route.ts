@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
-import { ANTI_HALLUCINATION_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
+import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
+import { mergeFactCheckResults, verifyAndSanitizeAiText, type FactCheckResult } from "@/lib/server/ai-fact-guard";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
 import { createSseResponse, splitTextChunks } from "@/lib/server/sse";
 
@@ -44,7 +45,7 @@ function buildLocalCopilotReply(message: string, content: Record<string, any>, s
   if (/summary|bio|intro|about/.test(lower)) {
     const role = String(content.role || "Professional");
     const skills = Array.isArray(content.skills) ? content.skills.slice(0, 4).join(", ") : "cross-functional delivery";
-    const suggested = `Results-oriented ${role} with expertise in ${skills}. Proven record of streamlining workflows by [X%], partnering across teams, and delivering measurable impact on high-priority business goals.`;
+    const suggested = `${role} focused on ${skills}, streamlining workflows by [X%], collaborating across teams, and shipping reliable work against core business goals.`;
     patches.push({
       id: `patch-sum-${Date.now()}`,
       label: "Update Professional Summary",
@@ -160,6 +161,7 @@ export async function POST(req: NextRequest) {
     return createSseResponse(req.signal, async (writer) => {
       let actualWords = 0;
       let streamedChars = "";
+      let usedFallback = false;
 
       try {
         writer.send("status", { stage: "analyzing", message: "Reviewing your resume context..." });
@@ -178,7 +180,7 @@ export async function POST(req: NextRequest) {
             messages: [
               {
                 role: "system",
-                content: `You are Farnavi AI Copilot, an expert career coach embedded inside a resume editor. Be concise, specific, and practical. ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} When the user asks to edit, improve, or rewrite part of their resume, include actionable patches in JSON. Return strict JSON: { "reply": string, "patches": [{ "id": string, "label": string, "target": "summary"|"role"|"add-skills"|"replace-bullet", "expId"?: string, "bulletIndex"?: number, "value": string | string[] }] }.`,
+                content: `You are Farnavi AI Copilot, an expert career coach embedded inside a resume editor. Be concise, specific, and practical. ${ANTI_HALLUCINATION_RULE} ${BANNED_AI_CLICHES_RULE} ${PROMPT_INJECTION_DEFENSE} When the user asks to edit, improve, or rewrite part of their resume, include actionable patches in JSON. Return strict JSON: { "reply": string, "patches": [{ "id": string, "label": string, "target": "summary"|"role"|"add-skills"|"replace-bullet", "expId"?: string, "bulletIndex"?: number, "value": string | string[] }] }.`,
               },
               {
                 role: "user",
@@ -206,14 +208,28 @@ export async function POST(req: NextRequest) {
           }
 
           if (ai.ok && ai.data?.reply) {
-            const patches = Array.isArray(ai.data.patches) ? ai.data.patches : [];
-            actualWords = Math.max(1, countWords(ai.data.reply));
+            const resumeSourceContext = JSON.stringify(content);
+            const checks: FactCheckResult[] = [];
+            const replyCheck = verifyAndSanitizeAiText(ai.data.reply, resumeSourceContext);
+            checks.push(replyCheck);
+            const rawPatches = Array.isArray(ai.data.patches) ? ai.data.patches : [];
+            const sanitizedPatches = rawPatches.map((patch) => {
+              if ((patch.target === "summary" || patch.target === "replace-bullet") && typeof patch.value === "string") {
+                const checked = verifyAndSanitizeAiText(patch.value, resumeSourceContext);
+                checks.push(checked);
+                return { ...patch, value: checked.text };
+              }
+              return patch;
+            });
+            const factCheck = mergeFactCheckResults(checks);
+            actualWords = Math.max(1, countWords(replyCheck.text));
             writer.send("result", {
-              reply: ai.data.reply,
-              patches,
+              reply: replyCheck.text,
+              patches: sanitizedPatches,
               mode: "ai",
               provider: ai.provider,
               model: ai.model,
+              factCheck,
             });
             writer.send("done", { ok: true, wordsUsed: actualWords });
             return;
@@ -221,30 +237,47 @@ export async function POST(req: NextRequest) {
         }
 
         if (writer.aborted) return;
+        usedFallback = true;
+        actualWords = 0;
         writer.send("status", { stage: "generating", message: "Composing structured recommendations..." });
         const local = buildLocalCopilotReply(message, content, seriesId);
-        for (const chunk of splitTextChunks(local.reply, 44)) {
+        const resumeSourceContext = JSON.stringify(content);
+        const localChecks: FactCheckResult[] = [];
+        const localReplyCheck = verifyAndSanitizeAiText(local.reply, resumeSourceContext);
+        localChecks.push(localReplyCheck);
+        const sanitizedLocalPatches = local.patches.map((patch) => {
+          if ((patch.target === "summary" || patch.target === "replace-bullet") && typeof patch.value === "string") {
+            const checked = verifyAndSanitizeAiText(patch.value, resumeSourceContext);
+            localChecks.push(checked);
+            return { ...patch, value: checked.text };
+          }
+          return patch;
+        });
+        const factCheck = mergeFactCheckResults(localChecks);
+        for (const chunk of splitTextChunks(localReplyCheck.text, 44)) {
           if (writer.aborted) break;
           streamedChars += chunk;
           writer.sendDelta({ text: chunk });
         }
 
         if (writer.aborted) {
-          actualWords = Math.max(1, countWords(streamedChars));
+          actualWords = 0;
           return;
         }
 
-        actualWords = Math.max(1, countWords(local.reply));
+        actualWords = 0;
         writer.send("result", {
-          reply: local.reply,
-          patches: local.patches,
+          reply: localReplyCheck.text,
+          patches: sanitizedLocalPatches,
           mode: "smart-local",
           provider: "local",
           model: "copilot-deterministic",
+          factCheck,
         });
-        writer.send("done", { ok: true, wordsUsed: actualWords });
+        writer.send("done", { ok: true, wordsUsed: 0 });
       } finally {
-        await guard.reconcile(actualWords > 0 ? actualWords : countWords(streamedChars)).catch(() => {});
+        const finalWords = usedFallback ? 0 : (actualWords > 0 ? actualWords : countWords(streamedChars));
+        await guard.reconcile(finalWords).catch(() => {});
       }
     });
   } catch (err: any) {

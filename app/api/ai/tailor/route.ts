@@ -295,6 +295,7 @@ export async function POST(req: NextRequest) {
     return createSseResponse(req.signal, async (writer) => {
       let actualWords = 0;
       let streamedChars = "";
+      let usedFallback = false;
 
       try {
         writer.send("status", { stage: "analyzing_jd", message: "Extracting target role requirements and skill gaps..." });
@@ -415,6 +416,8 @@ export async function POST(req: NextRequest) {
         }
 
         if (writer.aborted) return;
+        usedFallback = true;
+        actualWords = 0;
         writer.send("status", { stage: "finalizing", message: "Building grounded diff proposals..." });
         writer.sendDelta({
           stage: "proposals_ready",
@@ -446,7 +449,7 @@ export async function POST(req: NextRequest) {
           jobTitle: d.jobTitle,
           company: d.company,
         });
-        actualWords = Math.max(1, countWords(sanitizedLocalProposals.map((p) => p.after).join(" ")));
+        actualWords = 0;
         writer.send("result", {
           proposals: sanitizedLocalProposals,
           directMatches: local.directMatches,
@@ -461,9 +464,10 @@ export async function POST(req: NextRequest) {
           factCheck,
           defensibilitySheet,
         });
-        writer.send("done", { ok: true, wordsUsed: actualWords });
+        writer.send("done", { ok: true, wordsUsed: 0 });
       } finally {
-        await guard.reconcile(actualWords > 0 ? actualWords : countWords(streamedChars)).catch(() => {});
+        const finalWords = usedFallback ? 0 : (actualWords > 0 ? actualWords : countWords(streamedChars));
+        await guard.reconcile(finalWords).catch(() => {});
       }
     });
   } catch (err: any) {

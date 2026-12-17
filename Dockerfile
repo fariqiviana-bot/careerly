@@ -10,7 +10,7 @@ COPY . .
 ARG DB_PROVIDER=postgresql
 ENV DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build"
 ENV DIRECT_URL="postgresql://build:build@127.0.0.1:5432/build"
-RUN node scripts/use-db-provider.js "$DB_PROVIDER" && npx prisma generate
+RUN npm run db:check:parity && node scripts/use-db-provider.js "$DB_PROVIDER" && npx prisma generate
 RUN npm run build
 
 # Stage 2: Production runtime with preinstalled Chromium for Vector PDF rendering

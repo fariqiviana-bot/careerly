@@ -46,6 +46,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Log Node.js Version
+        run: node -v
+
       - name: Install dependencies
         run: npm ci
 
@@ -54,6 +57,7 @@ jobs:
           DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
           DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
         run: |
+          npm run db:check:parity
           npm run db:validate:postgres
           test -f prisma/migrations/migration_lock.toml
           ls -1 prisma/migrations/*/migration.sql
@@ -65,6 +69,19 @@ jobs:
 
       - name: TypeScript Strict Check
         run: npm run typecheck
+
+      - name: Run Cycle 1 & 2 Verification Suite (Real Prisma & Security Gates)
+        run: |
+          node scripts/verify-p0-2-billing.mjs
+          node scripts/verify-p0-3-pdf-security.mjs
+          node scripts/verify-p0-4-ai-quota.mjs
+          node scripts/verify-p1-1-fact-guard.mjs
+          node scripts/verify-p1-2-renewal-seo.mjs
+          node scripts/verify-p1-3-job-clipper.mjs
+          node scripts/verify-d1-ats-xray.mjs
+          node scripts/verify-d2-defensibility.mjs
+          node scripts/verify-p2-1-prisma-profile.mjs
+          node scripts/verify-c2-sse-and-copilot.mjs
 
       - name: Production Next.js Build
         run: npm run build
@@ -108,3 +125,60 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  postgres-migrate-smoke:
+    name: Real PostgreSQL 16 Migrate Deploy & Billing/Profile Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: farnavi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
+      DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
+      BILLING_WEBHOOK_SECRET: "whsec_ci_gate_secret_key"
+      CRON_SECRET: "cron_ci_gate_secret_token_32chars"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Prisma Schema & Migration Parity
+        run: npm run db:check:parity
+
+      - name: Switch Prisma to PostgreSQL & Generate Client
+        run: npm run db:use:postgres
+
+      - name: Run PostgreSQL 16 Migrate Deploy & Status
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate status
+
+      - name: Run Real PostgreSQL 16 Billing & Profile Smoke Checks
+        run: |
+          node -v
+          node scripts/verify-p0-2-billing.mjs
+          node scripts/verify-p2-1-prisma-profile.mjs
