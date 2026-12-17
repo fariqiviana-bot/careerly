@@ -1700,6 +1700,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Search strokeWidth={1.7} className="h-4 w-4" />
               </button>
 
+              <Link
+                href="/pricing"
+                data-testid="app-header-pricing-link"
+                className={`app-focus hidden sm:inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
+                  (path ?? "") === "/pricing"
+                    ? "border-[var(--app-forest)]/30 bg-[var(--app-sage-100)] text-[var(--app-forest)]"
+                    : "border-[var(--app-line)] bg-[var(--app-surface)] text-[var(--app-ink-2)] hover:border-[var(--app-forest)]/30 hover:text-[var(--app-ink)]"
+                }`}
+              >
+                Pricing
+              </Link>
+
               <Tooltip delayDuration={400}>
                 <TooltipTrigger asChild>
                   <button

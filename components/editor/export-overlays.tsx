@@ -311,7 +311,7 @@ export function ExportPopover({
               </div>
               <div className="ed-exp-opt-d">
                 Keep {tplMeta.name}, plus Word, all {TOTAL_TEMPLATE_COUNT} templates and Sage rewrites. Paid once.{" "}
-                <b className="font-semibold text-[var(--app-forest)]">Never renews.</b>
+                <b className="font-semibold text-[var(--app-forest)]">Never auto-renews.</b>
               </div>
             </button>
 
@@ -660,7 +660,7 @@ export function PlansModal({
 
   if (!open) return null;
 
-  const endDate30 = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", {
+  const endDate30 = new Date(Date.now() + PLAN_PRICING.pass30dDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -685,12 +685,11 @@ export function PlansModal({
           <div className="ed-pl-card">
             <div className="ed-pl-n">Free</div>
             <div className="ed-pl-pr app-tnum">${PLAN_PRICING.freeUsd}</div>
-            <div className="ed-pl-rn">Forever. No card.</div>
+            <div className="ed-pl-rn">Forever. No credit card required.</div>
             <ul className="ed-pl-ul">
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Write, Check and ATS view</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Unlimited PDF and text downloads</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{PDF_WATERMARK_ON_FREE_TEMPLATES ? "Footer attribution" : "No watermark"}</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{FREE_TEMPLATE_COUNT} ATS templates</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Real PDF with no credit card on {FREE_TEMPLATE_COUNT} ATS templates</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{PDF_WATERMARK_ON_FREE_TEMPLATES ? "Footer attribution" : "No watermark"} {"\u00B7"} unlimited PDF &amp; TXT</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{FREE_AI_REWRITES_LIMIT} AI bullet rewrites {"\u00B7"} {FREE_SEMANTIC_AUDITS_LIMIT} JD scans</li>
               <li className="ed-pl-no"><Minus strokeWidth={2.2} className="h-3.5 w-3.5" />Streaming Sage Tailor &amp; Copilot</li>
             </ul>
@@ -706,7 +705,7 @@ export function PlansModal({
               ${PLAN_PRICING.pass30dUsd}<small>once</small>
             </div>
             <div className="ed-pl-rn">
-              <b>Never renews.</b> Ends {endDate30}.
+              <b>Never auto-renews.</b> Ends {endDate30}.
             </div>
             <ul className="ed-pl-ul">
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in Free</li>
@@ -722,22 +721,22 @@ export function PlansModal({
               onClick={() => onSelectPlan("pass_30")}
               className="ed-pl-btn"
             >
-              Get 30 days
+              Get {PLAN_PRICING.pass30dDays} days
             </button>
           </div>
 
           {/* 90-day Pass (Best value) */}
           <div className="ed-pl-card ed-pl-best">
-            <span className="ed-pl-tag">Best value</span>
+            <span className="ed-pl-tag">Best Value</span>
             <div className="ed-pl-n">{PLAN_PRICING.pass90dDays}-day Pass</div>
             <div className="ed-pl-pr app-tnum">
               ${PLAN_PRICING.pass90dUsd}<small>once</small>
             </div>
             <div className="ed-pl-rn">
-              <b>Never renews.</b> ${PASS_90D_MONTHLY_EQUIVALENT_USD} a month.
+              <b>Never auto-renews.</b> ${PASS_90D_MONTHLY_EQUIVALENT_USD}/mo equivalent.
             </div>
             <ul className="ed-pl-ul">
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in 30-day</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in {PLAN_PRICING.pass30dDays}-day</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Enough for a full job hunt</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Translate your resume</li>
             </ul>
@@ -747,7 +746,7 @@ export function PlansModal({
               onClick={() => onSelectPlan("pass_90")}
               className="ed-pl-btn ed-pl-pri"
             >
-              Get 90 days
+              Get {PLAN_PRICING.pass90dDays} days
             </button>
           </div>
 
@@ -755,11 +754,11 @@ export function PlansModal({
           <div className="ed-pl-card">
             <div className="ed-pl-n">Monthly Pro</div>
             <div className="ed-pl-pr app-tnum">
-              ${PLAN_PRICING.monthlyProUsd}<small>/ month</small>
+              ${PLAN_PRICING.monthlyProUsd}<small>/mo</small>
             </div>
-            <div className="ed-pl-rn">Renews monthly. Cancel in 2 clicks.</div>
+            <div className="ed-pl-rn">Renews monthly. 1-click cancel anytime.</div>
             <ul className="ed-pl-ul">
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in 90-day</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in {PLAN_PRICING.pass90dDays}-day</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Reminder 3 days before each charge</li>
             </ul>
             <button
@@ -780,7 +779,7 @@ export function PlansModal({
           </span>
           <span>
             <Check strokeWidth={2.4} className="h-3.5 w-3.5 text-[var(--app-forest)]" />
-            14-day refund
+            {PLAN_PRICING.refundWindowDays}-day refund
           </span>
         </div>
       </div>
