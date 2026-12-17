@@ -335,6 +335,54 @@ try {
   assert.equal(uPastDue.billingStatus, "past_due");
   assert.equal(uPastDue.aiWordsUsed, 750, "past_due grace period must preserve aiWordsUsed");
 
+  // Duplicate recurring checkout MUST be blocked (409) during past_due without calling Dodo /checkouts
+  const checkoutsBeforePastDue = fetchCalls.filter((c) => c.url.endsWith("/checkouts")).length;
+  const pastDueCheckoutRes = await checkoutPost(
+    makeAuthPostReq("http://127.0.0.1:3000/api/billing/checkout", { sku: "monthly_pro" }, 24)
+  );
+  assert.equal(pastDueCheckoutRes.status, 409, "past_due checkout must return 409 ALREADY_SUBSCRIBED");
+  const pastDueCheckoutJson = await pastDueCheckoutRes.json();
+  assert.equal(pastDueCheckoutJson.code, "ALREADY_SUBSCRIBED");
+  assert.match(pastDueCheckoutJson.error, /payment method update/i);
+  assert.equal(
+    fetchCalls.filter((c) => c.url.endsWith("/checkouts")).length,
+    checkoutsBeforePastDue,
+    "past_due blocked checkout must not call Dodo /checkouts"
+  );
+
+  // Transition to subscription.on_hold -> duplicate recurring checkout MUST also return 409 without calling Dodo /checkouts
+  const t2Hold = nowSec + 25;
+  const onHoldEvId = `msg_dodo_onhold_${runTag}`;
+  createdEventIds.push(onHoldEvId);
+  const onHoldRes = await webhookPost(
+    makeDodoWebhookReq(onHoldEvId, nowSec, {
+      business_id: "bus_farnavi_test",
+      type: "subscription.on_hold",
+      timestamp: new Date(t2Hold * 1000).toISOString(),
+      data: {
+        subscription_id: subId,
+        status: "on_hold",
+        customer: { customer_id: custId, email: userEmail },
+      },
+    })
+  );
+  assert.equal(onHoldRes.status, 200);
+  const uOnHold = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(uOnHold.billingStatus, "on_hold");
+  const checkoutsBeforeOnHold = fetchCalls.filter((c) => c.url.endsWith("/checkouts")).length;
+  const onHoldCheckoutRes = await checkoutPost(
+    makeAuthPostReq("http://127.0.0.1:3000/api/billing/checkout", { sku: "yearly_pro" }, 25)
+  );
+  assert.equal(onHoldCheckoutRes.status, 409, "on_hold checkout must return 409 ALREADY_SUBSCRIBED");
+  const onHoldCheckoutJson = await onHoldCheckoutRes.json();
+  assert.equal(onHoldCheckoutJson.code, "ALREADY_SUBSCRIBED");
+  assert.match(onHoldCheckoutJson.error, /payment method update/i);
+  assert.equal(
+    fetchCalls.filter((c) => c.url.endsWith("/checkouts")).length,
+    checkoutsBeforeOnHold,
+    "on_hold blocked checkout must not call Dodo /checkouts"
+  );
+
   // Send subscription.cancelled -> downgrades to free
   const t3 = nowSec + 30;
   const cancelEvId = `msg_dodo_cancel_${runTag}`;
@@ -355,6 +403,17 @@ try {
   const uCanceled = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   assert.equal(uCanceled.plan, "free");
   assert.equal(uCanceled.billingStatus, "canceled");
+
+  // Once canceled, recurring checkout for monthly_pro MUST succeed (200) and call Dodo /checkouts
+  const checkoutsBeforeCanceled = fetchCalls.filter((c) => c.url.endsWith("/checkouts")).length;
+  const canceledCheckoutRes = await checkoutPost(
+    makeAuthPostReq("http://127.0.0.1:3000/api/billing/checkout", { sku: "monthly_pro" }, 26)
+  );
+  assert.equal(canceledCheckoutRes.status, 200, "canceled user checkout must succeed with 200");
+  const canceledCheckoutJson = await canceledCheckoutRes.json();
+  assert.equal(canceledCheckoutJson.provider, "dodo");
+  assert.equal(canceledCheckoutJson.url, "https://test.checkout.dodopayments.com/session/chk_123");
+  assert.equal(fetchCalls.filter((c) => c.url.endsWith("/checkouts")).length, checkoutsBeforeCanceled + 1);
 
   // Out-of-order stale subscription.active (t2 < t3) MUST be ignored by lastBillingEventAt monotonicity
   const staleOrderEvId = `msg_dodo_stale_order_${runTag}`;

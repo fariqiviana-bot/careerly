@@ -81,14 +81,18 @@ export async function POST(req: NextRequest) {
 
     const canonicalSku = resolveCanonicalSku(parsed.data);
 
-    if (
-      auth.user.billingStatus === "active" &&
-      Boolean(auth.user.billingSubscriptionId) &&
-      (canonicalSku === "monthly_pro" || canonicalSku === "yearly_pro")
-    ) {
+    const existingSubStatus = (auth.user.billingStatus || "").trim().toLowerCase();
+    const hasBlockingSubscription =
+      (existingSubStatus === "active" || existingSubStatus === "past_due" || existingSubStatus === "on_hold") &&
+      Boolean(auth.user.billingSubscriptionId);
+
+    if (hasBlockingSubscription && (canonicalSku === "monthly_pro" || canonicalSku === "yearly_pro")) {
+      const isRecoveryState = existingSubStatus === "past_due" || existingSubStatus === "on_hold";
       return NextResponse.json(
         {
-          error: "You already have an active subscription. Open the billing portal to manage or change your plan.",
+          error: isRecoveryState
+            ? "Your existing subscription needs a payment method update. Open the billing portal to resolve it instead of starting a duplicate subscription."
+            : "You already have an active subscription. Open the billing portal to manage or change your plan.",
           code: "ALREADY_SUBSCRIBED",
         },
         { status: 409 }
