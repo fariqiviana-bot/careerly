@@ -4,6 +4,7 @@ import type { BillingSku } from "@/lib/billing/features";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { dodoFetch, getDodoConfig, getDodoProductIdForSku, resolveActiveBillingProvider } from "@/lib/server/dodo-payments";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
@@ -79,6 +80,69 @@ export async function POST(req: NextRequest) {
     }
 
     const canonicalSku = resolveCanonicalSku(parsed.data);
+
+    if (
+      auth.user.billingStatus === "active" &&
+      Boolean(auth.user.billingSubscriptionId) &&
+      (canonicalSku === "monthly_pro" || canonicalSku === "yearly_pro")
+    ) {
+      return NextResponse.json(
+        {
+          error: "You already have an active subscription. Open the billing portal to manage or change your plan.",
+          code: "ALREADY_SUBSCRIBED",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (resolveActiveBillingProvider() === "dodo") {
+      const { apiKey, baseUrl: dodoBaseUrl } = getDodoConfig();
+      const productId = getDodoProductIdForSku(canonicalSku);
+      if (!apiKey || !productId) {
+        return NextResponse.json(
+          {
+            error: "Dodo Payments checkout is not configured for this plan yet.",
+            code: "BILLING_NOT_CONFIGURED",
+            sku: canonicalSku,
+          },
+          { status: 503 }
+        );
+      }
+
+      const appBaseUrl = getAppBaseUrl(req);
+      const dodoRes = await dodoFetch(`${dodoBaseUrl}/checkouts`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          product_cart: [{ product_id: productId, quantity: 1 }],
+          customer: { email: auth.user.email, name: auth.user.name || auth.user.email },
+          return_url: `${appBaseUrl}/pricing?checkout=success&sku=${encodeURIComponent(canonicalSku)}`,
+          cancel_url: `${appBaseUrl}/pricing?checkout=canceled`,
+          metadata: { userId: auth.user.id, sku: canonicalSku },
+        }),
+      });
+
+      if (!dodoRes.ok) {
+        logger.error("billing.checkout.dodo_upstream_error", {
+          status: dodoRes.status,
+          userId: auth.user.id,
+          sku: canonicalSku,
+        });
+        return NextResponse.json({ error: "Could not initialize checkout session" }, { status: 502 });
+      }
+
+      const data = await dodoRes.json();
+      return NextResponse.json({
+        url: data.checkout_url,
+        sessionId: data.session_id,
+        sku: canonicalSku,
+        provider: "dodo",
+      });
+    }
+
     const { mode, priceId } = getStripeConfigForSku(canonicalSku);
     const stripeKey = (process.env.STRIPE_SECRET_KEY || "").trim();
 

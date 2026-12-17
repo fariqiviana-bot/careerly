@@ -1,12 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processNormalizedBillingEvent, verifyWebhookSignature } from "@/lib/server/billing-webhook";
+import { resolveSkuFromDodoProductId } from "@/lib/server/dodo-payments";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   try {
-    const secret = (process.env.BILLING_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET || "").trim();
+    const standardWebhookId = req.headers.get("webhook-id");
+    const standardWebhookTimestamp = req.headers.get("webhook-timestamp");
+    const standardWebhookSignature = req.headers.get("webhook-signature");
+    const stripeHeader = req.headers.get("stripe-signature");
+    const genericHeader = req.headers.get("x-farnavi-signature") || req.headers.get("x-signature");
+
+    const secret = standardWebhookSignature
+      ? (process.env.DODO_PAYMENTS_WEBHOOK_KEY || process.env.BILLING_WEBHOOK_SECRET || "").trim()
+      : stripeHeader || genericHeader
+      ? (process.env.BILLING_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET || "").trim()
+      : (
+          process.env.DODO_PAYMENTS_WEBHOOK_KEY ||
+          process.env.BILLING_WEBHOOK_SECRET ||
+          process.env.STRIPE_WEBHOOK_SECRET ||
+          ""
+        ).trim();
     if (!secret) {
       return NextResponse.json({ error: "Webhook secret is not configured" }, { status: 503 });
     }
@@ -18,8 +34,11 @@ export async function POST(req: NextRequest) {
 
     const sigCheck = verifyWebhookSignature({
       rawBody,
-      stripeHeader: req.headers.get("stripe-signature"),
-      genericHeader: req.headers.get("x-farnavi-signature") || req.headers.get("x-signature"),
+      stripeHeader,
+      genericHeader,
+      standardWebhookId,
+      standardWebhookTimestamp,
+      standardWebhookSignature,
       secret,
     });
     if (!sigCheck.ok) {
@@ -33,7 +52,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON webhook payload" }, { status: 400 });
     }
 
-    const eventId = String(payload?.id || payload?.event_id || payload?.meta?.event_name || "").trim();
+    const eventId = String(standardWebhookId || payload?.id || payload?.event_id || payload?.meta?.event_name || "").trim();
     const eventType = String(payload?.type || payload?.event_type || payload?.meta?.event_name || "").trim();
     if (!eventId || !eventType) {
       return NextResponse.json({ error: "Missing event id or type" }, { status: 400 });
@@ -53,7 +72,8 @@ export async function POST(req: NextRequest) {
 
     const userEmail =
       String(
-        obj?.customer_email ||
+        obj?.customer?.email ||
+          obj?.customer_email ||
           obj?.customer_details?.email ||
           obj?.billing_details?.email ||
           obj?.receipt_email ||
@@ -63,12 +83,19 @@ export async function POST(req: NextRequest) {
           ""
       ).trim() || undefined;
 
+    const dodoProductId =
+      typeof obj?.product_id === "string"
+        ? obj.product_id
+        : Array.isArray(obj?.product_cart) && typeof obj.product_cart[0]?.product_id === "string"
+        ? obj.product_cart[0].product_id
+        : undefined;
     const sku =
       String(
         custom?.sku ||
           obj?.metadata?.sku ||
           obj?.subscription_details?.metadata?.sku ||
           payload?.sku ||
+          resolveSkuFromDodoProductId(dodoProductId) ||
           ""
       ).trim() || undefined;
 
@@ -76,6 +103,8 @@ export async function POST(req: NextRequest) {
     if (typeof payload?.created === "number" && Number.isFinite(payload.created) && payload.created > 0) {
       const ms = payload.created > 1e12 ? payload.created : payload.created * 1000;
       eventCreatedAt = new Date(ms).toISOString();
+    } else if (typeof payload?.timestamp === "string" && !Number.isNaN(Date.parse(payload.timestamp))) {
+      eventCreatedAt = new Date(payload.timestamp).toISOString();
     } else if (typeof payload?.occurred_at === "string" && !Number.isNaN(Date.parse(payload.occurred_at))) {
       eventCreatedAt = new Date(payload.occurred_at).toISOString();
     } else if (typeof payload?.meta?.created_at === "string" && !Number.isNaN(Date.parse(payload.meta.created_at))) {
@@ -84,12 +113,14 @@ export async function POST(req: NextRequest) {
       eventCreatedAt = new Date().toISOString();
     }
 
-    const rawCust = obj?.customer ?? obj?.customer_id ?? payload?.customerId;
+    const rawCust = obj?.customer?.customer_id ?? obj?.customer_id ?? obj?.customer ?? payload?.customerId;
     const customerId =
       typeof rawCust === "string"
         ? rawCust.trim() || undefined
         : typeof rawCust === "number"
         ? String(rawCust)
+        : typeof rawCust?.customer_id === "string"
+        ? rawCust.customer_id.trim() || undefined
         : typeof rawCust?.id === "string"
         ? rawCust.id.trim() || undefined
         : undefined;
@@ -116,6 +147,10 @@ export async function POST(req: NextRequest) {
       periodEndIso = new Date(obj.current_period_end * 1000).toISOString();
     } else if (typeof obj?.renews_at === "string") {
       periodEndIso = obj.renews_at;
+    } else if (typeof obj?.next_billing_date === "string" && !Number.isNaN(Date.parse(obj.next_billing_date))) {
+      periodEndIso = new Date(obj.next_billing_date).toISOString();
+    } else if (typeof obj?.expires_at === "string" && !Number.isNaN(Date.parse(obj.expires_at))) {
+      periodEndIso = new Date(obj.expires_at).toISOString();
     } else if (typeof obj?.periodEnd === "string") {
       periodEndIso = obj.periodEnd;
     }
@@ -142,11 +177,14 @@ export async function POST(req: NextRequest) {
       nextPaymentAtIso = new Date(payload.nextPaymentAtIso).toISOString();
     }
 
-    const provider = req.headers.get("stripe-signature")
-      ? "stripe"
-      : req.headers.get("x-signature")
-      ? "lemonsqueezy"
-      : "paddle";
+    const provider =
+      standardWebhookSignature || payload?.business_id
+        ? "dodo"
+        : stripeHeader
+        ? "stripe"
+        : req.headers.get("x-signature")
+        ? "lemonsqueezy"
+        : "paddle";
 
     const result = await processNormalizedBillingEvent({
       provider,

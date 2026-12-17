@@ -82,6 +82,7 @@ jobs:
           node scripts/verify-d2-defensibility.mjs
           node scripts/verify-p2-1-prisma-profile.mjs
           node scripts/verify-c2-sse-and-copilot.mjs
+          node scripts/verify-c3-dodo-billing.mjs
 
       - name: Production Next.js Build
         run: npm run build
@@ -191,3 +192,4 @@ jobs:
           node -v
           node scripts/verify-p0-2-billing.mjs
           node scripts/verify-p2-1-prisma-profile.mjs
+          node scripts/verify-c3-dodo-billing.mjs
