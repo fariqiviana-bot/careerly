@@ -8,6 +8,23 @@ export function buildDatasourceUrlWithPoolDefaults(rawUrl: string | undefined): 
   const trimmed = (rawUrl || "").trim();
   if (!trimmed) return undefined;
 
+  if (trimmed.startsWith("file:")) {
+    const qIndex = trimmed.indexOf("?");
+    const base = qIndex >= 0 ? trimmed.slice(0, qIndex) : trimmed;
+    const rawQuery = qIndex >= 0 ? trimmed.slice(qIndex + 1) : "";
+    const params = new URLSearchParams(rawQuery);
+
+    if (!params.has("connection_limit")) {
+      params.set("connection_limit", "1");
+    }
+    if (!params.has("socket_timeout")) {
+      params.set("socket_timeout", "15");
+    }
+
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  }
+
   if (!trimmed.startsWith("postgresql://") && !trimmed.startsWith("postgres://")) {
     return trimmed;
   }

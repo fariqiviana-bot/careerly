@@ -73,8 +73,15 @@ const { buildDatasourceUrlWithPoolDefaults, prisma } = await import("@/lib/serve
 const { createSessionForUser } = await import("@/lib/server/auth");
 const { POST: masterProfilePost } = await import("@/app/api/master-profile/route");
 
-// 1. PostgreSQL pool & statement_timeout defaults
-assert.equal(buildDatasourceUrlWithPoolDefaults("file:./dev.db"), "file:./dev.db");
+// 1. SQLite serialization/timeout & PostgreSQL pool/statement_timeout defaults
+assert.equal(
+  buildDatasourceUrlWithPoolDefaults("file:./dev.db"),
+  "file:./dev.db?connection_limit=1&socket_timeout=15"
+);
+assert.equal(
+  buildDatasourceUrlWithPoolDefaults("file:./ci-test.db?connection_limit=2"),
+  "file:./ci-test.db?connection_limit=2&socket_timeout=15"
+);
 const pgOut = new URL(buildDatasourceUrlWithPoolDefaults("postgresql://user:pass@db.example.com:5432/farnavi?sslmode=require"));
 assert.equal(pgOut.searchParams.get("connection_limit"), "10");
 assert.equal(pgOut.searchParams.get("pool_timeout"), "15");
