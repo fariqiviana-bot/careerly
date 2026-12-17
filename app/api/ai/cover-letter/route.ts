@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
     return createSseResponse(req.signal, async (writer) => {
       let actualWords = 0;
       let streamedChars = "";
+      let usedFallback = false;
 
       try {
         writer.send("status", { stage: "analyzing", message: `Mapping your experience to ${role}...` });
@@ -161,6 +162,8 @@ export async function POST(req: NextRequest) {
         }
 
         if (writer.aborted) return;
+        usedFallback = true;
+        actualWords = 0;
         writer.send("status", { stage: "writing", message: "Composing cover letter from verified resume highlights..." });
 
         const topBullets: string[] = [];
@@ -221,11 +224,11 @@ export async function POST(req: NextRequest) {
         }
 
         if (writer.aborted) {
-          actualWords = Math.max(1, countWords(streamedChars));
+          actualWords = 0;
           return;
         }
 
-        actualWords = Math.max(1, countWords(previewText));
+        actualWords = 0;
         writer.send("result", {
           coverLetter,
           mode: "smart-local",
@@ -233,9 +236,10 @@ export async function POST(req: NextRequest) {
           model: "cover-letter-deterministic",
           factCheck,
         });
-        writer.send("done", { ok: true, wordsUsed: actualWords });
+        writer.send("done", { ok: true, wordsUsed: 0 });
       } finally {
-        await guard.reconcile(actualWords > 0 ? actualWords : countWords(streamedChars)).catch(() => {});
+        const finalWords = usedFallback ? 0 : (actualWords > 0 ? actualWords : countWords(streamedChars));
+        await guard.reconcile(finalWords).catch(() => {});
       }
     });
   } catch (err: any) {

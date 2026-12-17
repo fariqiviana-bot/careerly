@@ -67,7 +67,7 @@ jobs:
       - name: TypeScript Strict Check
         run: npm run typecheck
 
-      - name: Run Cycle 1 Verification Suite (Real Prisma & Security Gates)
+      - name: Run Cycle 1 & 2 Verification Suite (Real Prisma & Security Gates)
         run: |
           node scripts/verify-p0-2-billing.mjs
           node scripts/verify-p0-3-pdf-security.mjs
@@ -78,6 +78,7 @@ jobs:
           node scripts/verify-d1-ats-xray.mjs
           node scripts/verify-d2-defensibility.mjs
           node scripts/verify-p2-1-prisma-profile.mjs
+          node scripts/verify-c2-sse-and-copilot.mjs
 
       - name: Production Next.js Build
         run: npm run build

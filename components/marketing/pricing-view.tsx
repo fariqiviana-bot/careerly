@@ -44,7 +44,7 @@ const COMPARE_ROWS: Array<{
   { feature: "Rule-based ATS analyzer & skill synonyms", free: "Unlimited & instant", pro: "Unlimited & instant" },
   { feature: "Smart Import (PDF / DOCX / TXT)", free: "Unlimited text + 2 Vision", pro: "Unlimited text + 20 Vision/mo" },
   { feature: "AI Bullet & Summary rewrites (Before/After diff)", free: "5 free credits", pro: "20,000 AI words/cycle" },
-  { feature: "Semantic JD Match scan", free: "1 free scan", pro: "Full access" },
+  { feature: "Semantic JD Match scan", free: "3 free scans", pro: "Full access" },
   { feature: "Streaming AI Tailor, Cover Letter & Copilot", free: false, pro: true },
   { feature: "Version history restore & public share links", free: false, pro: true },
 ];
