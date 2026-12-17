@@ -5,6 +5,15 @@ export interface SendEmailInput {
   text: string;
 }
 
+function escapeHtml(value: string): string {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export async function sendTransactionalEmail(
   input: SendEmailInput
 ): Promise<{ delivered: boolean; provider: "resend" | "console" }> {
@@ -53,4 +62,69 @@ export function getAppBaseUrl(req?: Request): string {
     return `${proto}://${host}`;
   }
   return "http://localhost:3000";
+}
+
+export interface RenewalReminderEmailInput {
+  to: string;
+  name?: string | null;
+  planLabel: string;
+  renewalDateIso: string;
+  amountFormatted?: string | null;
+  manageUrl?: string;
+}
+
+export async function sendRenewalReminderEmail(
+  params: RenewalReminderEmailInput
+): Promise<{ delivered: boolean; provider: "resend" | "console" }> {
+  const manageUrl = (params.manageUrl || `${getAppBaseUrl()}/settings`).trim();
+  const parsedDate = new Date(params.renewalDateIso);
+  const formattedDate = Number.isNaN(parsedDate.getTime())
+    ? params.renewalDateIso
+    : parsedDate.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+
+  const greetingName = params.name?.trim() ? ` ${params.name.trim()}` : "";
+  const amountLine = params.amountFormatted ? ` for ${params.amountFormatted}` : "";
+  const subject = `Reminder: Your ${params.planLabel} plan renews on ${formattedDate}`;
+
+  const text = [
+    `Hi${greetingName},`,
+    "",
+    `This is a quick heads-up that your ${params.planLabel} subscription on Farnavi is scheduled to renew on ${formattedDate}${amountLine}.`,
+    "",
+    `If you would like to continue, no action is needed. If you prefer to review or cancel before the charge, you can do so in one click here:`,
+    manageUrl,
+    "",
+    "- The Farnavi Team",
+  ].join("\n");
+
+  const safeGreetingName = escapeHtml(greetingName);
+  const safePlanLabel = escapeHtml(params.planLabel);
+  const safeDate = escapeHtml(formattedDate);
+  const safeAmountHtml = params.amountFormatted ? ` for <strong>${escapeHtml(params.amountFormatted)}</strong>` : "";
+  const safeManageUrl = escapeHtml(manageUrl);
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; color: #1f2937; line-height: 1.6;">
+      <p>Hi${safeGreetingName},</p>
+      <p>This is a quick heads-up that your <strong>${safePlanLabel}</strong> subscription on Farnavi is scheduled to renew on <strong>${safeDate}</strong>${safeAmountHtml}.</p>
+      <p>If you'd like to keep your Pro access, no action is needed. If you prefer to review your plan or cancel before the charge, you can manage it anytime in your account settings:</p>
+      <p style="margin: 24px 0;">
+        <a href="${safeManageUrl}" style="display: inline-block; background: #111827; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-weight: 600;">Review or Cancel Subscription</a>
+      </p>
+      <p style="font-size: 13px; color: #6b7280;">Direct link: <a href="${safeManageUrl}" style="color: #374151;">${safeManageUrl}</a></p>
+      <p style="margin-top: 24px;">- The Farnavi Team</p>
+    </div>
+  `.trim();
+
+  return sendTransactionalEmail({
+    to: params.to,
+    subject,
+    html,
+    text,
+  });
 }

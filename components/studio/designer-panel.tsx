@@ -4,6 +4,8 @@ import React, { useRef, useState } from "react";
 import { toast } from "sonner";
 import { apiUploadMedia } from "@/lib/api/media-client";
 import { useStore, type Doc, type DocLayoutSettings } from "@/lib/store";
+import { useEntitlements } from "@/lib/api/entitlements-client";
+import { Lock as LockIcon } from "lucide-react";
 import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
 import { getSeriesDesign } from "@/lib/editor/design-tokens";
 
@@ -101,6 +103,10 @@ export function DesignerPanel({
   onCustomLabelsChange?: (next: Record<string, string>) => void;
 }) {
   const { updateDoc, resetDocToTemplateSample } = useStore();
+  const { authenticated: _dsAuth } = useStore();
+  const { entitlements } = useEntitlements(_dsAuth);
+  const isProTier = entitlements?.tier === "pro";
+  const proSeriesIds = entitlements?.limits?.proSeriesIds ?? ["2", "3", "4", "22", "24"];
   const [subTab, setSubTab] = useState<SubTab>("templates");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [loadSampleOnSwitch, setLoadSampleOnSwitch] = useState(false);
@@ -363,9 +369,15 @@ export function DesignerPanel({
             <Switch checked={loadSampleOnSwitch} onCheckedChange={setLoadSampleOnSwitch} />
           </label>
 
+          {!isProTier && (
+            <div className="rounded-xl border border-[#c9d7c2] bg-[#eef2ea]/75 px-3 py-2 text-[11px] leading-relaxed text-[#2e4636]">
+              All <strong>8 templates</strong> are open to edit &amp; preview. Series 11, 12 &amp; 14 export clean watermark-free PDFs on Free; <strong>Pro Preview</strong> series unlock at Export &amp; Share.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2.5">
             {filteredTemplates.map((t) => {
               const active = t.id === sId;
+              const isProSeries = proSeriesIds.includes(String(t.id));
               return (
                 <button
                   key={t.id}
@@ -394,11 +406,14 @@ export function DesignerPanel({
                       alt={t.name}
                       className="h-full w-full object-cover object-top"
                     />
-                    {t.columns === 1 && (
-                      <span className="absolute left-1.5 top-1.5 rounded-full bg-[#e6f0e8] px-2 py-0.5 text-[9px] font-semibold text-[#33613d]">
-                        ATS 1-Col
-                      </span>
-                    )}
+                    <span className={cn(
+                      "absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold shadow-xs",
+                      isProSeries && !isProTier
+                        ? "bg-[#fffdf8]/95 text-[#2e4636] border border-[#c9d7c2]"
+                        : "bg-[#e6f0e8] text-[#33613d]"
+                    )}>
+                      {isProSeries && !isProTier ? (<><LockIcon className="h-2.5 w-2.5" /> Pro Preview</>) : (t.columns === 1 ? "Free · ATS 1-Col" : "Pro Unlocked")}
+                    </span>
                     {active && (
                       <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
                         <Check className="h-3 w-3" />

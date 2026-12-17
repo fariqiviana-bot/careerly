@@ -7,14 +7,49 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, Dr
 import { Button } from "@/components/ui/button";
 import { STATUS, type TrackStatus } from "@/lib/catalog";
 
-export function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  sub,
+  actions,
+  count,
+}: {
+  title: string;
+  sub?: string;
+  actions?: React.ReactNode;
+  count?: number;
+}) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-3xl md:text-4xl">{title}</h1>
-        {sub && <p className="mt-1 text-sm text-muted-foreground">{sub}</p>}
+    <div className="mb-[20px] flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="v5-page-title">{title}</h1>
+          {typeof count === "number" && (
+            <span className="inline-flex items-center rounded-full bg-[#F4F4F5] px-2.5 py-0.5 text-[13px] font-medium tabular-nums text-[#878C89]">
+              {count}
+            </span>
+          )}
+        </div>
+        {sub && (
+          <p className="mt-1 text-[13.5px] leading-snug text-[#878C89] md:truncate">
+            {sub}
+          </p>
+        )}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function PageCanvas({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("v5-panel p-[26px_28px_30px] mt-[10px]", className)}>
+      {children}
     </div>
   );
 }
@@ -23,8 +58,8 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: strin
 export function GradientPanel({ className, children, calm = false }: { className?: string; children: React.ReactNode; calm?: boolean }) {
   return (
     <div className={cn("relative overflow-hidden rounded-2xl bg-cream", className)}>
-      <div className="absolute -left-[15%] -top-[25%] h-[75%] w-[60%] rounded-full bg-peach-soft blur-3xl animate-blob-a" />
-      <div className="absolute -right-[10%] top-[5%] h-[70%] w-[55%] rounded-full bg-peach blur-3xl opacity-80 animate-blob-b" />
+      <div className="absolute -left-[15%] -top-[25%] h-[75%] w-[60%] rounded-full bg-[#EDF4EF] blur-3xl animate-blob-a" />
+      <div className="absolute -right-[10%] top-[5%] h-[70%] w-[55%] rounded-full bg-[#E7E7E6] blur-3xl opacity-80 animate-blob-b" />
       <div className="absolute -bottom-[30%] left-[10%] h-[80%] w-[60%] rounded-full bg-sage-soft blur-3xl animate-blob-c" />
       <div className="absolute -bottom-[20%] -right-[15%] h-[70%] w-[55%] rounded-full bg-sage blur-3xl opacity-70 animate-blob-a" />
       {!calm && <div className="noise absolute inset-0" />}
@@ -33,23 +68,45 @@ export function GradientPanel({ className, children, calm = false }: { className
   );
 }
 
-export function ScoreRing({ value, size = 96, label }: { value: number; size?: number; label?: string }) {
-  const r = (size - 10) / 2, c = 2 * Math.PI * r;
-  const color = value >= 75 ? "#4e8a5a" : value >= 50 ? "#b98a4e" : "#c05b49";
+export function ScoreRing({
+  value,
+  size = 96,
+  label,
+  ringColor,
+}: {
+  value: number;
+  size?: number;
+  label?: string;
+  ringColor?: string;
+}) {
+  const r = (size - 10) / 2;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.min(100, Math.max(0, value));
+  const color =
+    ringColor ?? (clamped >= 70 ? "#22704C" : clamped >= 40 ? "#4A4F4C" : "#A34E62");
   return (
-    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+    <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eaf0ea" strokeWidth="8" />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#E7E7E6" strokeWidth="7" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="7"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - clamped / 100)}
+        />
       </svg>
       <div className="absolute text-center">
-        <div className="text-xl font-semibold">{value}</div>
-        {label && <div className="text-[10px] text-muted-foreground">{label}</div>}
+        <div className="v5-num text-[26px] leading-none font-normal text-[#0E100F]">{value}</div>
+        {label && <div className="mt-1 text-[10.5px] text-[#878C89]">{label}</div>}
       </div>
     </div>
   );
 }
-
 export function StatusBadge({ status }: { status: TrackStatus }) {
   const s = STATUS[status];
   return <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", s.chip)}><span className={cn("h-1.5 w-1.5 rounded-full", s.dot)} />{s.label}</span>;

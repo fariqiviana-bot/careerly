@@ -7,13 +7,28 @@ import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
 import { LANGS } from "@/lib/catalog";
 import { ResumeRender } from "@/components/render";
 import { WebsiteView } from "@/components/website-view";
-import { ContentEditorPanel } from "@/components/studio/content-editor-panel";
+import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel";
+import { CoverLetterPanel, ReferencesPanel } from "@/components/editor/doc-sheet-panels";
+import { DesignPanel } from "@/components/editor/design-panel";
+import { CheckPanel, TailorPanel, AtsCanvasView } from "@/components/editor/check-tailor-panels";
+import { ExportPopover, PlansModal, ExportDoneCard, type ExportDoneInfo } from "@/components/editor/export-overlays";
+import { getTemplateManifest } from "@/lib/editor/template-manifest";
+import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
+import { estimateLivePageFit, MIN_SAFE_FONT_PT } from "@/lib/editor/page-fit";
+import { filterExportableReferences, getWaitingReferences } from "@/lib/editor/doc-sheets";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
-import { AnalyzerTailorPanel } from "@/components/studio/analyzer-tailor-panel";
+import { AnalyzerTailorPanel, type TailorPreviewPayload } from "@/components/studio/analyzer-tailor-panel";
+import { StudioOutline, OutlineToggleChip } from "@/components/studio/studio-outline";
+import { FarnaviMonogram } from "@/components/farnavi-logo";
+import { getBullets } from "@/components/render/series-all";
 import { ImportResumeModal } from "@/components/studio/import-resume-modal";
 import { AtsPlainView } from "@/components/studio/ats-plain-view";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
 import { apiTranslateResume } from "@/lib/api/ai-client";
+import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
+import { FarnaviPaywallModal } from "@/components/ds/primitives";
+import { Lock as LockIcon } from "lucide-react";
+import { defaultSeriesAccent } from "@/lib/editor/design-tokens";
 import { apiSmartAutoFit } from "@/lib/api/editor-client";
 import {
   apiDownloadInjectedDocx,
@@ -63,6 +78,20 @@ import {
   Package,
   Copy,
   Layers,
+  Mail,
+  Users,
+  PenLine,
+  Target,
+  ChevronLeft,
+  ChevronUp,
+  ChevronDown,
+  Leaf,
+  CircleHelp,
+  MoreHorizontal,
+  Minus,
+  Plus,
+  PanelLeftOpen,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -81,6 +110,118 @@ import {
 
 type StudioTab = "content" | "designer" | "analyzer" | "tailor";
 type SaveState = "syncing" | "saving" | "saved" | "offline" | "conflict";
+
+const STUDIO_INSPECTOR_STORAGE_KEY = "farnavi.studio.inspectorWidth";
+const STUDIO_OUTLINE_OPEN_KEY = "farnavi.studio.outlineOpen";
+const STUDIO_INSPECTOR_DEFAULT = 404;
+const STUDIO_INSPECTOR_WIDE = 440;
+const STUDIO_INSPECTOR_MIN = 360;
+const STUDIO_INSPECTOR_MAX = 560;
+const STUDIO_INSPECTOR_COLLAPSE_BELOW = 290;
+
+function getDefaultInspectorWidth(): number {
+  if (typeof window !== "undefined" && window.innerWidth > 1600) {
+    return STUDIO_INSPECTOR_WIDE;
+  }
+  return STUDIO_INSPECTOR_DEFAULT;
+}
+
+function clampInspectorWidth(w: number): number {
+  if (!Number.isFinite(w)) return STUDIO_INSPECTOR_DEFAULT;
+  return Math.min(STUDIO_INSPECTOR_MAX, Math.max(STUDIO_INSPECTOR_MIN, Math.round(w)));
+}
+
+function dispatchEditorLiveJob(detail: {
+  id: string;
+  status: "running" | "done" | "need" | "error";
+  title: string;
+  progressLabel?: string;
+  percent?: number;
+} | null) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("farnavi:live-job", { detail }));
+}
+
+function buildTailoredPreviewContent(base: Content, proposals: TailorPreviewPayload["proposals"]): Content {
+  const next: any = JSON.parse(JSON.stringify(base));
+  for (const prop of proposals) {
+    if (prop.target === "role") {
+      next.role = prop.after;
+    } else if (prop.target === "summary") {
+      next.summary = prop.after;
+    } else if (prop.target === "skills") {
+      const additions =
+        prop.addedSkills && prop.addedSkills.length > 0
+          ? prop.addedSkills
+          : prop.after.split(",").map((s) => s.trim()).filter(Boolean);
+      const merged = Array.from(new Set([...(next.skills || []), ...additions]));
+      next.skills = merged;
+      next.areasOfExpertise = merged;
+    } else if (prop.target === "bullet" && prop.expId && prop.bulletIndex !== undefined) {
+      next.experience = (next.experience || []).map((e: any) => {
+        if (e.id !== prop.expId) return e;
+        const bl = getBullets(e);
+        if (prop.bulletIndex! < 0 || prop.bulletIndex! >= bl.length) return e;
+        const copy = [...bl];
+        copy[prop.bulletIndex!] = prop.after;
+        return { ...e, bullets: copy, description: copy.map((b: string) => `\u2022 ${b}`).join("\n") };
+      });
+    }
+  }
+  return next as Content;
+}
+
+function renderInlineWordDiff(beforeText: string, afterText: string): React.ReactNode {
+  const a = (beforeText || "").trim().split(/\s+/).filter(Boolean);
+  const b = (afterText || "").trim().split(/\s+/).filter(Boolean);
+  const m = a.length;
+  const n = b.length;
+  if (m * n > 2500) {
+    return (
+      <>
+        <span className="v5-diff-del">{beforeText}</span>{" "}
+        <span className="v5-diff-add">{afterText}</span>
+      </>
+    );
+  }
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const parts: { kind: "eq" | "del" | "add"; word: string }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      parts.push({ kind: "eq", word: a[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      parts.push({ kind: "del", word: a[i] });
+      i++;
+    } else {
+      parts.push({ kind: "add", word: b[j] });
+      j++;
+    }
+  }
+  while (i < m) { parts.push({ kind: "del", word: a[i++] }); }
+  while (j < n) { parts.push({ kind: "add", word: b[j++] }); }
+
+  return parts.map((p, idx) => (
+    <React.Fragment key={idx}>
+      {idx > 0 ? " " : ""}
+      {p.kind === "add" ? (
+        <span className="v5-diff-add">{p.word}</span>
+      ) : p.kind === "del" ? (
+        <span className="v5-diff-del">{p.word}</span>
+      ) : (
+        <span>{p.word}</span>
+      )}
+    </React.Fragment>
+  ));
+}
 
 export default function EditorStudioPage() {
   const params = useParams<{ id: string }>();
@@ -137,17 +278,26 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const {
     docs,
     addDoc,
+    authenticated,
     updateDoc,
     translateDoc,
     resetDocToTemplateSample,
   } = useStore();
+  const { entitlements } = useEntitlements(authenticated);
+  const isProTier = entitlements?.tier === "pro";
+  const proSeriesIds = entitlements?.limits?.proSeriesIds ?? ["2", "3", "4", "22", "24"];
 
   // doc is guaranteed by EditorStudioPage wrapper (never falls back to docs[0])
   const [studioTab, setStudioTab] = useState<StudioTab>("content");
   const [activeSection, setActiveSection] = useState<string>("personal");
+  const [writeView, setWriteView] = useState<WriteViewMode>("section");
+  const [hoverSeriesId, setHoverSeriesId] = useState<string | null>(null);
+  const [hydratedTargetJob, setHydratedTargetJob] = useState<{ title?: string; company?: string; jd?: string }>({});
   const [undoStack, setUndoStack] = useState<Content[]>([]);
   const [redoStack, setRedoStack] = useState<Content[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [exportDone, setExportDone] = useState<ExportDoneInfo | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
@@ -156,6 +306,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [autoFitBusy, setAutoFitBusy] = useState(false);
+  const [keepRolesTogether, setKeepRolesTogether] = useState(true);
+  const [fitChangeCard, setFitChangeCard] = useState<{ detail: string; prevSettings: any } | null>(null);
+  const [editOnPage, setEditOnPage] = useState(true);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig>({
     headerText: "",
     footerText: "",
@@ -163,6 +316,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   });
   const [customLabels, setCustomLabels] = useState<Record<string, string>>({});
   const [exportBusy, setExportBusy] = useState<string | null>(null);
+  const [exportStatusMsg, setExportStatusMsg] = useState<string>("");
+  const [paywallInfo, setPaywallInfo] = useState<PaywallErrorInfo | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareLink, setShareLink] = useState<ShareLinkRecord | null>(null);
@@ -172,6 +328,150 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   // Backend persistence state
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
+  const [addSectionSignal, setAddSectionSignal] = useState(0);
+  const [tailorPreview, setTailorPreview] = useState<TailorPreviewPayload | null>(null);
+  const [tailorViewMode, setTailorViewMode] = useState<"before" | "after">("after");
+  const [tailorResetSignal, setTailorResetSignal] = useState(0);
+  const [inspectorWidth, setInspectorWidth] = useState<number>(STUDIO_INSPECTOR_DEFAULT);
+  const [panelCollapsed, setPanelCollapsed] = useState<boolean>(false);
+  const [zoomPct, setZoomPct] = useState<number>(92);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState<boolean>(false);
+  const [isResizingInspector, setIsResizingInspector] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STUDIO_INSPECTOR_STORAGE_KEY);
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) {
+          setInspectorWidth(clampInspectorWidth(parsed));
+        }
+      } else {
+        setInspectorWidth(getDefaultInspectorWidth());
+      }
+      const savedOpen = window.localStorage.getItem(STUDIO_OUTLINE_OPEN_KEY);
+      if (savedOpen === "true") {
+        setOutlineOpen(true);
+      }
+      if (window.innerWidth < 1024) {
+        setZoomPct(100);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key === "\\") {
+        e.preventDefault();
+        e.stopPropagation();
+        setPanelCollapsed((v) => !v);
+      } else if (e.key === "Escape") {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onAskSage = (e: Event) => {
+      e.preventDefault();
+      setAiDrawerOpen((v) => !v);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("farnavi:ask-sage", onAskSage);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("farnavi:ask-sage", onAskSage);
+    };
+  }, []);
+
+  const persistInspectorWidth = useCallback((nextWidth: number) => {
+    const clamped = clampInspectorWidth(nextWidth);
+    setInspectorWidth(clamped);
+    try {
+      window.localStorage.setItem(STUDIO_INSPECTOR_STORAGE_KEY, String(clamped));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
+
+  const toggleOutlineOpen = useCallback(() => {
+    setOutlineOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(STUDIO_OUTLINE_OPEN_KEY, next ? "true" : "false");
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+  }, []);
+
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      resizeDragRef.current = { startX: e.clientX, startWidth: inspectorWidth };
+      setIsResizingInspector(true);
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+    },
+    [inspectorWidth]
+  );
+
+  const handleResizePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = resizeDragRef.current;
+      if (!drag) return;
+      const next = drag.startWidth + (e.clientX - drag.startX);
+      if (panelCollapsed) setPanelCollapsed(false);
+      persistInspectorWidth(Math.max(STUDIO_INSPECTOR_MIN, next));
+    },
+    [panelCollapsed, persistInspectorWidth]
+  );
+
+  const endInspectorResize = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    setIsResizingInspector(false);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+  }, []);
+
+  const handleResizeKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        persistInspectorWidth(inspectorWidth - 16);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        persistInspectorWidth(inspectorWidth + 16);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        persistInspectorWidth(STUDIO_INSPECTOR_MIN);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        persistInspectorWidth(STUDIO_INSPECTOR_MAX);
+      }
+    },
+    [inspectorWidth, persistInspectorWidth]
+  );
   const [dbVersions, setDbVersions] = useState<BackendVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState("");
@@ -179,6 +479,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [masterBusy, setMasterBusy] = useState(false);
 
   const initialSeriesRef = useRef<string | null>(null);
+  const prevSeriesForManifestRef = useRef<string | null>(null);
   const hydratedDocRef = useRef<string | null>(null);
   const isSavingRef = useRef(false);
   const lastSyncedSnapshotRef = useRef<{
@@ -201,15 +502,61 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const pendingSaveRef = useRef<{ docId: string; sig: string; payload: Record<string, any> } | null>(null);
 
   useEffect(() => {
-    const t = sp.get("tab");
-    if (t === "tailor" || t === "analyzer" || t === "designer" || t === "content") {
-      setStudioTab(t);
+    const panelParam = sp.get("panel") || sp.get("tab");
+    if (panelParam === "write" || panelParam === "content") {
+      setStudioTab("content");
+      const viewParam = sp.get("view");
+      const secParam = sp.get("section");
+      if (secParam) {
+        setActiveSection(secParam);
+        setWriteView("section");
+      } else if (
+        viewParam === "root" ||
+        viewParam === "sections" ||
+        viewParam === "pages" ||
+        viewParam === "add" ||
+        viewParam === "custom"
+      ) {
+        setWriteView(viewParam);
+      } else if (panelParam === "write") {
+        setWriteView("root");
+      }
     }
+    else if (panelParam === "design" || panelParam === "designer") setStudioTab("designer");
+    else if (panelParam === "check" || panelParam === "analyzer") { setStudioTab("analyzer"); if (sp.get("view") === "ats") setCanvasView("ats"); }
+    else if (panelParam === "tailor") setStudioTab("tailor");
+    const overlayParam = (sp.get("overlay") || "").toLowerCase();
+    if (overlayParam === "export") {
+      setExportOpen(true);
+      setPlansOpen(false);
+    } else if (overlayParam === "plans") {
+      setPlansOpen(true);
+      setExportOpen(false);
+    } else if (overlayParam === "done") {
+      setExportOpen(false);
+      setExportDone({
+        fileName: `${(doc.content.name || doc.title || "Resume").replace(/\s+/g, "-")}.pdf`,
+        format: "PDF",
+        pageCount: Number(doc.settings?.pageCount) || 1,
+        pageSize: String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4",
+        isFree: !proSeriesIds.includes(String(doc.series || doc.template || "11")),
+        versionLabel: `Downloaded ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+        companyName: doc.tailoredCompany || hydratedTargetJob.company,
+      });
+    }
+
+    const docParam = sp.get("doc");
+    if (docParam === "resume" || docParam === "cover" || docParam === "references") {
+      if (doc.activeTab !== docParam) {
+        updateDocRef.current(doc.id, { activeTab: docParam });
+      }
+    }
+
     const dl = sp.get("download");
     if (dl) {
       setExportOpen(true);
     }
-  }, [sp]);
+  }, [sp, doc.id, doc.activeTab]);
 
   const [hydratedTick, setHydratedTick] = useState(0);
   const latestDocRef = useRef(doc);
@@ -230,7 +577,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: String(cur.series || cur.template || "11"),
         activeTab: cur.activeTab || "resume",
         language: cur.language || "English",
-        accent: cur.accent || "#202124",
+        accent: cur.accent || defaultSeriesAccent("11"),
         font: cur.font || "Merriweather",
         score: calculateDocScore(cur.content).score,
         pinned: Boolean(cur.pinned),
@@ -254,6 +601,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         if (cancelled) return;
         if (remote) {
           if (remote.updatedAt) serverUpdatedAtRef.current = remote.updatedAt;
+          if (remote.targetJobTitle || remote.targetCompany || remote.targetJd) {
+            setHydratedTargetJob({
+              title: remote.targetJobTitle || undefined,
+              company: remote.targetCompany || undefined,
+              jd: remote.targetJd || undefined,
+            });
+          }
           hydratedDocRef.current = doc.id;
           setHydratedTick((t) => t + 1);
           lastSavedSigRef.current = JSON.stringify({
@@ -288,6 +642,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               settings: remote.settings,
               visibility: remote.visibility,
               sectionOrder: remote.sectionOrder,
+              tailoredJobTitle: remote.targetJobTitle ?? doc.tailoredJobTitle,
+              tailoredCompany: remote.targetCompany ?? doc.tailoredCompany,
+              tailoredJd: remote.targetJd ?? doc.tailoredJd,
             });
           }
           setSaveState("saved");
@@ -678,7 +1035,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: String(doc.series || doc.template || "11"),
         activeTab: doc.activeTab || "resume",
         language: doc.language || "English",
-        accent: doc.accent || "#202124",
+        accent: doc.accent || defaultSeriesAccent(sId),
         font: doc.font || "Merriweather",
         score: calculateDocScore(doc.content).score,
         targetJobTitle: doc.tailoredJobTitle || null,
@@ -882,8 +1239,13 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       };
       setSaveState("saved");
       toast.success("Version restored (previous state auto-backed up)");
-    } catch {
-      toast.error("Failed to restore version");
+    } catch (err: any) {
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Failed to restore version");
+      }
     }
   };
 
@@ -1013,7 +1375,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: sId,
         activeTab: doc.activeTab || "resume",
         language: doc.language || "English",
-        accent: doc.accent || "#202124",
+        accent: doc.accent || defaultSeriesAccent(sId),
         font: doc.font || "Merriweather",
         score: calculateDocScore(doc.content).score,
         pinned: Boolean(doc.pinned),
@@ -1037,37 +1399,63 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   };
 
-  const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume") => {
+  const handlePrintVectorPdf = async (mode: "resume" | "cover" | "references" | "combined" = "resume", overrideContent?: Content, opts?: { overrideSeriesId?: string; fileName?: string }) => {
     setExportBusy(`pdf-${mode}`);
+    setExportStatusMsg("Preparing your print-ready PDF\u2026");
+    dispatchEditorLiveJob({ id: "editor-export", status: "running", title: "Exporting PDF\u2026", progressLabel: "Preparing", percent: 35 });
     try {
       await flushSaveBeforeExternal();
       const pageSize = (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter";
       const pageCount = (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3;
-      await apiDownloadVectorPdf({
-        documentId: doc.id,
-        seriesId: sId,
-        mode,
-        pageSize,
-        pageCount,
-        fileName: doc.content.name || doc.title,
-        accent: doc.accent || "#202124",
-        font: doc.font || "Merriweather",
-        language: doc.language || "English",
-        content: doc.content,
-        settings: doc.settings || {},
-        visibility: doc.visibility || {},
-        sectionOrder: doc.sectionOrder || [],
-        customLabels,
-        headerFooter,
-      });
+      await apiDownloadVectorPdf(
+        {
+          documentId: doc.id,
+          seriesId: opts?.overrideSeriesId || sId,
+          mode,
+          pageSize,
+          pageCount,
+          fileName: opts?.fileName || doc.content.name || doc.title,
+          accent: doc.accent || defaultSeriesAccent(sId),
+          font: doc.font || "Merriweather",
+          language: doc.language || "English",
+          content: filterExportableReferences(overrideContent || doc.content),
+          settings: doc.settings || {},
+          visibility: doc.visibility || {},
+          sectionOrder: doc.sectionOrder || [],
+          customLabels,
+          headerFooter,
+        },
+        {
+          onStatus: (msg) => {
+            setExportStatusMsg(msg);
+            dispatchEditorLiveJob({ id: "editor-export", status: "running", title: "Exporting PDF\u2026", progressLabel: msg, percent: 72 });
+          },
+        }
+      );
       setExportOpen(false);
+      dispatchEditorLiveJob({ id: "editor-export", status: "done", title: "PDF downloaded", progressLabel: "Ready" });
+      const dlStamp = `Downloaded ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+      apiCreateVersion(doc.id, dlStamp, "manual").catch(() => {});
+      const usedSeries = opts?.overrideSeriesId || sId;
+      setExportDone({
+        fileName: `${(opts?.fileName || doc.content.name || doc.title || "Resume").replace(/\s+/g, "-")}.pdf`,
+        format: "PDF",
+        pageCount,
+        pageSize,
+        isFree: !proSeriesIds.includes(usedSeries),
+        versionLabel: dlStamp,
+        companyName: doc.tailoredCompany || hydratedTargetJob.company,
+      });
       toast.success(
         mode === "combined"
           ? "Vector PDF (Resume + Cover Letter) downloaded!"
           : "High-resolution 1:1 Vector PDF downloaded!"
       );
     } catch (err: any) {
-      if (String(err?.message || "").includes("PRO") || String(err?.message || "").includes("Pro")) {
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else if (String(err?.message || "").includes("PRO") || String(err?.message || "").includes("Pro")) {
         toast.error(err.message);
       } else {
         try {
@@ -1092,12 +1480,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       }
     } finally {
       setExportBusy(null);
+      setExportStatusMsg("");
     }
   };
 
   const handleExportLiveDocx = async (
     kind: "resume" | "cover" | "references" = "resume",
-    mode: "visual" | "ats" = "visual"
+    mode: "visual" | "ats" = "visual",
+    overrideContent?: Content
   ) => {
     setExportBusy(`docx-${mode}-${kind}`);
     try {
@@ -1105,12 +1495,12 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         seriesId: sId,
         kind,
         mode,
-        accent: doc.accent || "#1F3A5F",
+        accent: doc.accent || defaultSeriesAccent(sId),
         font: doc.font || "Calibri",
         pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
         pageCount: (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3,
         fileName: doc.content.name || doc.title,
-        content: doc.content,
+        content: filterExportableReferences(overrideContent || doc.content),
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
@@ -1121,7 +1511,12 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           : `Live-injected Word (.docx) downloaded using original ${tplMeta.name} template`
       );
     } catch (err: any) {
-      toast.error(err?.message || "DOCX export failed");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "DOCX export failed");
+      }
     } finally {
       setExportBusy(null);
     }
@@ -1135,14 +1530,19 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
         pageCount: (Math.min(3, Math.max(1, Number(doc.settings?.pageCount) || 1))) as 1 | 2 | 3,
         fileName: doc.content.name || doc.title,
-        content: doc.content,
+        content: filterExportableReferences(doc.content),
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
       });
       toast.success("Complete Application Package (.zip) downloaded");
     } catch (err: any) {
-      toast.error(err?.message || "ZIP export failed");
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "ZIP export failed");
+      }
     } finally {
       setExportBusy(null);
     }
@@ -1153,7 +1553,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     try {
       await apiDownloadTxt({
         fileName: doc.content.name || doc.title,
-        content: doc.content,
+        content: filterExportableReferences(doc.content),
         visibility: doc.visibility || {},
         sectionOrder: doc.sectionOrder || [],
         customLabels,
@@ -1190,7 +1590,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       <div className="space-y-4">
         <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => router.push("/documents")}>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push("/documents")}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <Input
@@ -1199,7 +1599,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               className="h-8 w-64 border-transparent bg-transparent font-medium hover:border-border focus:bg-background"
             />
           </div>
-          <Button className="rounded-full" onClick={() => router.push(`/cv/${doc.slug || doc.id}`)}>
+          <Button onClick={() => router.push(`/cv/${doc.slug || doc.id}`)}>
             <ExternalLink className="mr-1.5 h-4 w-4" /> Open Live Portfolio Website
           </Button>
         </div>
@@ -1208,514 +1608,1240 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     );
   }
 
+  const switchActiveDoc = useCallback(
+    (nextDoc: "resume" | "cover" | "references") => {
+      updateDoc(doc.id, { activeTab: nextDoc });
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("doc", nextDoc);
+        window.history.replaceState(null, "", u.pathname + u.search);
+      } catch {}
+    },
+    [doc.id, updateDoc]
+  );
+
+  const activeSheetTab: "resume" | "cover" | "references" =
+    doc.activeTab === "cover" || doc.activeTab === "references" ? doc.activeTab : "resume";
+
+  const previewDocForCanvas: Doc =
+    tailorPreview && tailorViewMode === "after"
+      ? { ...doc, content: buildTailoredPreviewContent(doc.content, tailorPreview.proposals) }
+      : doc;
+
+  const pageSizeLabel =
+    String(doc.settings?.pageSize || "A4").toLowerCase() === "letter"
+      ? "US LETTER · 8.5 × 11 IN"
+      : "A4 · 210 × 297 MM";
+  const maxPagesForSeries = ["11", "12", "14"].includes(sId) ? 2 : 3;
+  const activePageSize: "A4" | "Letter" =
+    String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4";
+  const totalPages = Math.min(
+    maxPagesForSeries,
+    Math.max(1, Number(doc.settings?.pageCount) || 1)
+  );
+  const sheetMetaLabel =
+    activeSheetTab === "cover"
+      ? "COVER LETTER"
+      : activeSheetTab === "references"
+        ? "REFERENCES"
+        : `PAGE 1 OF ${totalPages}`;
+
+  const handleRunAutoFit = async (targetOverride?: 1 | 2 | 3) => {
+    const goalPages = (targetOverride ?? totalPages) as 1 | 2 | 3;
+    const prevSettings = { ...(doc.settings || {}) };
+    setAutoFitBusy(true);
+    dispatchEditorLiveJob({
+      id: "editor-autofit",
+      status: "running",
+      title: `Fitting to ${goalPages} ${goalPages === 1 ? "page" : "pages"}\u2026`,
+      progressLabel: `${goalPages}p`,
+      percent: 55,
+    });
+    try {
+      const res = await apiSmartAutoFit({
+        content: doc.content,
+        seriesId: sId,
+        pageSize: activePageSize,
+        targetPages: goalPages,
+      });
+      const safeFont = Math.max(MIN_SAFE_FONT_PT, Number(res.settings?.fontSize) || 10);
+      const nextSettings = {
+        ...(doc.settings || {}),
+        ...res.settings,
+        pageCount: goalPages,
+        fontSize: safeFont,
+      };
+      updateDoc(doc.id, {
+        activeTab: "resume",
+        settings: nextSettings as any,
+      });
+      const spacingLabel =
+        (nextSettings.sectionSpacing ?? 14) <= 11
+          ? "spacing compact"
+          : (nextSettings.sectionSpacing ?? 14) >= 16
+            ? "spacing airy"
+            : "spacing balanced";
+      setFitChangeCard({
+        detail: `${spacingLabel}, text ${safeFont} pt`,
+        prevSettings,
+      });
+      dispatchEditorLiveJob({
+        id: "editor-autofit",
+        status: "done",
+        title: `Fitted to ${goalPages} ${goalPages === 1 ? "page" : "pages"}`,
+        progressLabel: `${safeFont} pt`,
+      });
+    } catch {
+      toast.error("Auto-Fit failed");
+    } finally {
+      setAutoFitBusy(false);
+    }
+  };
+
+  const handleAcceptAndSaveTailoredCopy = () => {
+    if (!tailorPreview) return;
+    const tailoredContent = buildTailoredPreviewContent(doc.content, tailorPreview.proposals);
+    const cleanBase = (doc.title || "Resume").replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
+    const copyTitle = tailorPreview.company
+      ? `${tailorPreview.company} · ${tailorPreview.jobTitle || cleanBase}`
+      : `${cleanBase} (Tailored)`;
+
+    const created = addDoc("tailored", copyTitle, {
+      series: sId,
+      template: sId,
+      content: tailoredContent,
+      settings: doc.settings,
+      visibility: doc.visibility,
+      tailoredJobTitle: tailorPreview.jobTitle,
+      tailoredCompany: tailorPreview.company,
+      tailoredJd: tailorPreview.jobDescription,
+    });
+    setTailorPreview(null);
+    setTailorResetSignal((n) => n + 1);
+    toast.success(`Saved tailored copy "${copyTitle}" (original untouched)`);
+    router.push(`/editor/${created.id}`);
+  };
+
+  const handleRejectAllTailorPreview = () => {
+    setTailorPreview(null);
+    setTailorResetSignal((n) => n + 1);
+    toast.info("Tailor diff rejected — original resume unchanged");
+  };
+
+  const coreSectionsOrder = [
+    { id: "personal", label: "Personal Details", sub: "Your name, role, and contact details." },
+    { id: "summary", label: "Professional Summary", sub: "A focused pitch tailored to your target role." },
+    { id: "experience", label: "Experience", sub: "Newest first. Reorder or refine your impact bullets." },
+    { id: "education", label: "Education", sub: "Degrees, institutions, and academic highlights." },
+    { id: "certifications", label: "Certifications", sub: "Licenses, credentials, and specialized training." },
+    { id: "skills", label: "Skills", sub: "Core strengths and technical competencies." },
+  ] as const;
+
+  const activeCoreIdx = coreSectionsOrder.findIndex((s) => s.id === activeSection);
+  const currentSectionMeta =
+    activeCoreIdx >= 0
+      ? coreSectionsOrder[activeCoreIdx]
+      : activeSection.startsWith("extra:")
+        ? {
+            id: activeSection,
+            label: activeSection.slice(6),
+            sub: "Custom section included in your resume.",
+          }
+        : coreSectionsOrder[0];
+
+  const stepSection = (dir: -1 | 1) => {
+    const baseIdx = activeCoreIdx >= 0 ? activeCoreIdx : 0;
+    const nextIdx = (baseIdx + dir + coreSectionsOrder.length) % coreSectionsOrder.length;
+    setActiveSection(coreSectionsOrder[nextIdx].id);
+  };
+
+  const checkTotal = liveAnalysis?.stats?.totalChecks ?? 0;
+  const checkPassed = liveAnalysis?.stats?.passedChecks ?? 0;
+  const checkToFix =
+    (liveAnalysis?.stats?.warningCount ?? 0) + (liveAnalysis?.stats?.errorCount ?? 0);
+  const checkRingR = 8.5;
+  const checkRingCirc = 2 * Math.PI * checkRingR;
+  const checkRingPct = checkTotal > 0 ? Math.min(1, Math.max(0, checkPassed / checkTotal)) : 0;
+
+  const railInitials = (() => {
+    const raw = (doc.content?.name || doc.title || "FN").trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0] || "FN").slice(0, 2).toUpperCase();
+  })();
+
+  const modeTiles = [
+    {
+      id: "content" as const,
+      shortLabel: "Write",
+      ariaLabel: "Write - Content Editor",
+      icon: PenLine,
+      badge: 0,
+    },
+    {
+      id: "designer" as const,
+      shortLabel: "Design",
+      ariaLabel: "Design - Designer & Layout",
+      icon: Palette,
+      badge: 0,
+    },
+    {
+      id: "analyzer" as const,
+      shortLabel: "Check",
+      ariaLabel: "Check - Analyzer & Fix",
+      icon: ScanSearch,
+      badge: checkToFix,
+    },
+    {
+      id: "tailor" as const,
+      shortLabel: "Tailor",
+      ariaLabel: "Tailor - Job Matcher",
+      icon: Target,
+      badge: 0,
+    },
+  ];
+
+  // Lossless template switch reconciliation (toast ONLY when sidebar sections move to main column)
+  useEffect(() => {
+    if (!prevSeriesForManifestRef.current) {
+      prevSeriesForManifestRef.current = sId;
+      return;
+    }
+    const prevId = prevSeriesForManifestRef.current;
+    if (prevId === sId) return;
+    prevSeriesForManifestRef.current = sId;
+    const prevManifest = getTemplateManifest(prevId);
+    const nextManifest = getTemplateManifest(sId);
+    if (prevManifest.columns === 2 && nextManifest.columns === 1) {
+      const movedNames = ["Skills", "Education", ...(doc.content.extras || []).filter((x) => x === "Languages")];
+      if (movedNames.length > 0) {
+        const label = movedNames.slice(0, 2).join(" & ");
+        toast(`${label} moved to the main column in ${nextManifest.name}`, {
+          action: {
+            label: "Undo",
+            onClick: () => updateDoc(doc.id, { series: prevId, template: prevId }),
+          },
+        });
+      }
+    }
+  }, [sId, doc.id, doc.content.extras, updateDoc]);
+
+  // Panel <-> Canvas sync: highlight active section heading on paper & scroll to it
+  useEffect(() => {
+    if (studioTab !== "content" || writeView !== "section" || canvasView !== "recruiter") return;
+    const host = document.querySelector<HTMLElement>("[data-ed-paper]");
+    if (!host) return;
+    host.querySelectorAll<HTMLElement>('[data-ed-hl="1"]').forEach((el) => {
+      el.removeAttribute("data-ed-hl");
+    });
+    const keywords: Record<string, string[]> = {
+      personal: [(doc.content.name || "").trim().toLowerCase()].filter(Boolean),
+      summary: ["summary", "profile", "about"],
+      experience: ["experience", "employment", "work history"],
+      education: ["education", "academic"],
+      skills: ["skills", "expertise", "competencies"],
+      certifications: ["certifications", "licenses", "credentials"],
+    };
+    const targets = activeSection.startsWith("extra:")
+      ? [activeSection.slice(6).toLowerCase()]
+      : keywords[activeSection] || [];
+    if (targets.length === 0) return;
+
+    const nodes = Array.from(host.querySelectorAll<HTMLElement>("h1, h2, h3, h4, div, span, p"));
+    const match = nodes.find((el) => {
+      if (el.children.length > 2) return false;
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (!t || t.length > 48) return false;
+      return targets.some((k) => t === k || t.includes(k));
+    });
+    if (match) {
+      match.setAttribute("data-ed-hl", "1");
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      match.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    }
+  }, [studioTab, writeView, activeSection, canvasView, doc.content.name]);
+
+  const unfilledBlanks = findUnfilledBlanks(doc.content);
+  const blankCount = unfilledBlanks.length;
+
+  const jumpToFirstBlank = () => {
+    const first = unfilledBlanks[0];
+    if (!first) return;
+    setExportOpen(false);
+    if (first.section === "cover") {
+      updateDoc(doc.id, { activeTab: "cover" });
+      return;
+    }
+    setStudioTab("content");
+    if (panelCollapsed) setPanelCollapsed(false);
+    setActiveSection(first.section);
+    setWriteView("section");
+  };
+
+  useEffect(() => { if (studioTab !== "designer" && hoverSeriesId) setHoverSeriesId(null); }, [studioTab, hoverSeriesId]);
+
+  const hoverTplMeta = hoverSeriesId ? TEMPLATE_CATALOG.find((t) => t.id === hoverSeriesId) || null : null;
+  const livePageFit = estimateLivePageFit(doc.content, sId, activePageSize, totalPages as 1 | 2 | 3);
+  const isFreeSeries = !proSeriesIds.includes(sId);
+  const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0.89) * 100)}%`;
+
   return (
-    <div className="no-print-shell space-y-4">
-      {/* UNIFIED STUDIO TOPBAR */}
-      <div className="sticky top-14 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 px-3.5 py-2.5 shadow-xs backdrop-blur">
-        {/* Left: Back + Document Title + Live DB Autosave Badge */}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full"
-            onClick={() => router.push("/documents")}
-            title="Back to My Documents"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <Input
-            data-testid="editor-title-input"
-            value={doc.title}
-            onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
-            className="h-8 w-44 border-transparent bg-transparent px-2 text-sm font-semibold hover:border-border focus:border-border focus:bg-background sm:w-52"
-          />
-          {saveState === "offline" ? (
+    <div className="no-print-shell ed-shell">
+      {/* LEFT 76PX TRANSPARENT MODE RAIL (Desktop >= 1024px) */}
+      <aside className="ed-rail" aria-label="Studio workspace modes">
+        <button
+          type="button"
+          onClick={() => router.push("/documents")}
+          title="Back to Documents"
+          aria-label="Farnavi Home"
+          className="ed-rmark"
+        >
+          <FarnaviMonogram alt="" className="h-[28px] w-auto" />
+        </button>
+
+        {modeTiles.map((tile) => {
+          const active = studioTab === tile.id;
+          const Icon = tile.icon;
+          return (
             <button
+              key={tile.id}
               type="button"
-              data-testid="save-retry-btn"
+              data-mode={tile.id}
+              data-active={active ? "true" : "false"}
+              aria-pressed={active}
+              aria-label={tile.ariaLabel}
+              title={tile.ariaLabel}
               onClick={() => {
-                retryAttemptRef.current = 0;
-                if (retryTimerRef.current) {
-                  clearTimeout(retryTimerRef.current);
-                  retryTimerRef.current = null;
+                if (tile.id === "content" && studioTab === "content") {
+                  setWriteView("root");
                 }
-                flushAutosave();
+                setStudioTab(tile.id);
+                if (panelCollapsed) setPanelCollapsed(false);
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-200"
-              title="Connection lost or save failed. Click to retry saving."
+              className="ed-rail-tile"
             >
-              <Database className="h-3 w-3" /> Offline · Retry
+              <Icon strokeWidth={1.7} />
+              <span>{tile.shortLabel}</span>
+              {tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>}
             </button>
-          ) : saveState === "conflict" ? (
+          );
+        })}
+
+        <div className="ed-rail-bot">
+          <button
+            type="button"
+            onClick={() => router.push("/help")}
+            title="Help"
+            aria-label="Help"
+            className="ed-rail-help"
+          >
+            <CircleHelp strokeWidth={1.7} className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/settings")}
+            title="Account settings"
+            aria-label="Account settings"
+            className="ed-rail-avatar"
+          >
+            {railInitials}
+          </button>
+        </div>
+      </aside>
+
+      {/* MAIN AREA: CARDLESS TOP BAR + FLAT PANEL + CENTER CANVAS */}
+      <div className="ed-main">
+        <header className="ed-top">
+          <div className="ed-top-left">
             <button
               type="button"
-              data-testid="save-conflict-reload-btn"
-              onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-semibold text-red-800 hover:bg-red-200"
-              title="Updated in another tab. Click to reload latest version."
+              onClick={() => router.push("/documents")}
+              title="Back to Documents"
+              aria-label="Back to Documents"
+              className="ed-ib"
             >
-              <Database className="h-3 w-3" /> Conflict · Reload
+              <ChevronLeft strokeWidth={1.7} className="h-4 w-4" />
             </button>
-          ) : (
-            <span
-              data-testid="save-status-badge"
-              className={cn(
-                "hidden items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium sm:inline-flex",
-                saveState === "saved" && "bg-[#e6f0e8] text-[#33613d]",
-                (saveState === "saving" || saveState === "syncing") && "bg-amber-50 text-amber-800"
-              )}
+
+            <Input
+              data-testid="editor-title-input"
+              value={doc.title}
+              onChange={(e) => updateDoc(doc.id, { title: e.target.value })}
+              className="ed-doc-input shadow-none focus-visible:ring-0"
+            />
+
+            {saveState === "offline" ? (
+              <button
+                type="button"
+                data-testid="save-retry-btn"
+                onClick={() => {
+                  retryAttemptRef.current = 0;
+                  if (retryTimerRef.current) {
+                    clearTimeout(retryTimerRef.current);
+                    retryTimerRef.current = null;
+                  }
+                  flushAutosave();
+                }}
+                className="ed-saved-err"
+                title="Connection lost or save failed. Click to retry saving."
+              >
+                <Database strokeWidth={1.7} className="h-3 w-3" /> Not saved {"\u00B7"} Retry
+              </button>
+            ) : saveState === "conflict" ? (
+              <button
+                type="button"
+                data-testid="save-conflict-reload-btn"
+                onClick={() => window.location.reload()}
+                className="ed-saved-err"
+                title="Updated in another tab. Click to reload latest version."
+              >
+                <Database strokeWidth={1.7} className="h-3 w-3" /> Conflict {"\u00B7"} Reload
+              </button>
+            ) : (
+              <span data-testid="save-status-badge" className="ed-saved hidden sm:inline-flex">
+                {saveState === "saving" || saveState === "syncing" ? (
+                  <>
+                    <Loader2 strokeWidth={1.7} className="h-3 w-3 animate-spin" />
+                    <span>{saveState === "syncing" ? "Syncing\u2026" : "Saving\u2026"}</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="ed-saved-dot" aria-hidden="true" />
+                    <span>Saved</span>
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+
+          <div className="ed-tabs" role="tablist" aria-label="Document tabs">
+            {[
+              { id: "resume" as const, label: "Resume", icon: FileText },
+              { id: "cover" as const, label: "Cover letter", icon: Mail },
+              { id: "references" as const, label: "References", icon: Users },
+            ].map((sheet) => {
+              const active = activeSheetTab === sheet.id;
+              return (
+                <button
+                  key={sheet.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-active={active ? "true" : "false"}
+                  onClick={() => switchActiveDoc(sheet.id)}
+                  className="ed-tab"
+                >
+                  <sheet.icon strokeWidth={1.7} className="h-3.5 w-3.5" />
+                  <span>{sheet.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="ed-top-right">
+            <button
+              type="button"
+              className="ed-ib"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              title="Undo"
+              aria-label="Undo"
             >
-              {saveState === "saving" || saveState === "syncing" ? (
+              <Undo2 strokeWidth={1.7} className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className="ed-ib"
+              disabled={redoStack.length === 0}
+              onClick={handleRedo}
+              title="Redo"
+              aria-label="Redo"
+            >
+              <Redo2 strokeWidth={1.7} className="h-4 w-4" />
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                className="ed-ib"
+                onClick={() => setToolsMenuOpen((v) => !v)}
+                aria-expanded={toolsMenuOpen}
+                aria-label="More editor tools"
+                title="Import, History, Master Profile, Translate, Share"
+              >
+                <MoreHorizontal strokeWidth={1.7} className="h-4 w-4" />
+              </button>
+              {toolsMenuOpen && (
                 <>
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  {saveState === "syncing" ? "Syncing..." : "Saving..."}
-                </>
-              ) : (
-                <>
-                  <Check className="h-3 w-3" /> Saved
+                  <div className="fixed inset-0 z-50" onClick={() => setToolsMenuOpen(false)} />
+                  <div role="menu" className="ed-glass-menu absolute right-0 top-10">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setImportOpen(true);
+                      }}
+                    >
+                      <Upload strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Import PDF / DOCX</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openMasterModal();
+                      }}
+                    >
+                      <UserCheck strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Master Profile Sync</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openHistoryModal();
+                      }}
+                    >
+                      <History strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Version History</span>
+                    </button>
+                    <div className="ed-menu-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setTranslateOpen(true);
+                      }}
+                    >
+                      <Languages strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Translate Resume</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openShareModal();
+                      }}
+                    >
+                      <Share2 strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Share Live Link</span>
+                    </button>
+                    <div className="ed-menu-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        toggleOutlineOpen();
+                      }}
+                    >
+                      <Layers strokeWidth={1.7} className="h-4 w-4" />
+                      <span>{outlineOpen ? "Hide Section Outline" : "Show Section Outline"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ed-menu-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        handleRunAutoFit();
+                      }}
+                    >
+                      <Maximize2 strokeWidth={1.7} className="h-4 w-4" />
+                      <span>Auto-Fit to {totalPages} {totalPages === 1 ? "page" : "pages"}</span>
+                    </button>
+                  </div>
                 </>
               )}
-            </span>
-          )}
-        </div>
+            </div>
 
-        {/* Center: 4 Primary Studio Mode Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto rounded-full bg-muted p-1">
-          {[
-            { id: "content", label: "Content Editor", icon: FileText },
-            { id: "designer", label: "Designer & Layout", icon: Palette },
-            {
-              id: "analyzer",
-              label: "Analyzer & Fix",
-              icon: ScanSearch,
-              badge: liveAnalysis ? ((liveAnalysis.stats.errorCount + liveAnalysis.stats.warningCount) > 0 ? String(liveAnalysis.stats.errorCount + liveAnalysis.stats.warningCount) : undefined) : (calc.issues.length > 0 ? String(calc.issues.length) : undefined),
-            },
-            { id: "tailor", label: "Job Matcher", icon: Sparkles },
-          ].map((tab) => {
-            const active = studioTab === tab.id;
-            return (
+            {checkTotal > 0 && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setStudioTab(tab.id as StudioTab)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all",
-                  active ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-                )}
+                onClick={() => {
+                  setStudioTab("analyzer");
+                  if (panelCollapsed) setPanelCollapsed(false);
+                }}
+                className="ed-hp hidden xl:inline-flex"
+                title="Open Resume Check"
               >
-                <tab.icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span className="rounded-full bg-[#c05b49] px-1.5 py-0.2 text-[10px] font-bold text-white">
-                    {tab.badge}
-                  </span>
-                )}
+                <span
+                  className="ed-hp-ring"
+                  style={{ "--ed-ring-pct": checkPctCss } as React.CSSProperties}
+                  aria-hidden="true"
+                />
+                <b className="app-tnum font-semibold">
+                  {checkPassed}/{checkTotal}
+                </b>
+                <span className="text-[var(--app-ink-3)]">checks</span>
               </button>
-            );
-          })}
-        </div>
-
-        {/* Right: Undo/Redo + Master Profile + History + Translate + Export */}
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full"
-            disabled={undoStack.length === 0}
-            onClick={handleUndo}
-            title="Undo"
-          >
-            <Undo2 className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full"
-            disabled={redoStack.length === 0}
-            onClick={handleRedo}
-            title="Redo"
-          >
-            <Redo2 className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 rounded-full border-primary/40 bg-sage-mist/40 px-2.5 text-xs font-semibold text-primary hover:bg-sage-mist"
-            onClick={() => setAiDrawerOpen(true)}
-            title="Open Farnavi AI Copilot"
-          >
-            <Sparkles className="mr-1 h-3.5 w-3.5" /> AI Copilot
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs md:inline-flex"
-            onClick={() => setImportOpen(true)}
-            title="Import PDF, DOCX, or LinkedIn resume"
-          >
-            <Upload className="mr-1 h-3.5 w-3.5" /> Import
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs lg:inline-flex"
-            onClick={openMasterModal}
-            title="Sync with Master Profile"
-          >
-            <UserCheck className="mr-1 h-3.5 w-3.5" /> Master
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs lg:inline-flex"
-            onClick={openHistoryModal}
-          >
-            <History className="mr-1 h-3.5 w-3.5" /> History
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs xl:inline-flex"
-            onClick={() => setTranslateOpen(true)}
-          >
-            <Languages className="mr-1 h-3.5 w-3.5" /> Translate
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="hidden h-8 rounded-full px-2.5 text-xs xl:inline-flex"
-            onClick={openShareModal}
-            title="Share via live link"
-          >
-            <Share2 className="mr-1 h-3.5 w-3.5" /> Share
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 rounded-full px-3.5 text-xs font-semibold"
-            onClick={() => setExportOpen(true)}
-          >
-            <Download className="mr-1.5 h-3.5 w-3.5" /> Download / Export
-          </Button>
-        </div>
-      </div>
-
-      {/* Mobile-only Edit / Preview Switcher */}
-      <div className="flex items-center justify-center lg:hidden" data-testid="mobile-pane-switcher">
-        <div className="inline-flex w-full max-w-xs items-center rounded-full border border-border bg-muted p-1 text-xs">
-          <button
-            type="button"
-            data-testid="mobile-pane-edit"
-            onClick={() => setMobilePane("edit")}
-            className={cn(
-              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all",
-              mobilePane === "edit" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
             )}
-          >
-            <FileText className="h-3.5 w-3.5" /> Editor
-          </button>
-          <button
-            type="button"
-            data-testid="mobile-pane-preview"
-            onClick={() => setMobilePane("preview")}
-            className={cn(
-              "flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all",
-              mobilePane === "preview" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
-            )}
-          >
-            <Eye className="h-3.5 w-3.5" /> Live Preview
-          </button>
-        </div>
-      </div>
 
-      {/* MAIN SPLIT-SCREEN STUDIO WORKSPACE */}
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className={cn("space-y-3.5 lg:col-span-6 xl:col-span-5", mobilePane === "preview" && "hidden lg:block")}>
-          {studioTab === "content" && (
-            <ContentEditorPanel
-              doc={doc}
-              activeSection={activeSection}
-              onSelectSection={setActiveSection}
-              onRequestUpgrade={() => router.push("/pricing")}
-            />
-          )}
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen(true)}
+              title="Ask Sage (Cmd+J)"
+              className="ed-btn ed-btn-sage hidden md:inline-flex"
+            >
+              <Sparkles strokeWidth={1.7} className="h-4 w-4" />
+              <span>Ask Sage</span>
+              <span className="ed-kbd">{"\u2318J"}</span>
+            </button>
 
-          {studioTab === "designer" && (
-            <DesignerPanel
-              doc={doc}
-              headerFooter={headerFooter}
-              customLabels={customLabels}
-              onHeaderFooterChange={setHeaderFooter}
-              onCustomLabelsChange={setCustomLabels}
-              onRequestUpgrade={() => router.push("/pricing")}
-            />
-          )}
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              aria-label="Export — Download / Export"
+              className="ed-btn ed-btn-primary"
+            >
+              <Download strokeWidth={1.7} className="h-[15px] w-[15px]" />
+              <span>Export</span>
+            </button>
+          </div>
+        </header>
 
-          {(studioTab === "analyzer" || studioTab === "tailor") && (
-            <AnalyzerTailorPanel
-              doc={doc}
-              mode={studioTab}
-              onRequestUpgrade={() => router.push("/pricing")}
-              onJumpToSection={(sec) => {
-                if (sec === "designer") {
-                  setStudioTab("designer");
-                  return;
-                }
-                setStudioTab("content");
-                setActiveSection(sec);
-              }}
-            />
-          )}
-        </div>
-
-        <div className={cn("space-y-2.5 lg:sticky lg:top-28 lg:col-span-6 xl:col-span-7", mobilePane === "edit" && "hidden lg:block")}>
-          {/* Recruiter View vs What ATS Sees Toggle (Enhancv Pattern — 100% non-invasive to templates) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3 py-1.5 shadow-xs">
-            <div className="inline-flex items-center gap-1 rounded-full bg-muted p-0.5 text-xs">
+        {/* MOBILE CONTROLS (< 1024px) */}
+        <div className="ed-mob-bar">
+          <div className="flex items-center justify-center" data-testid="mobile-pane-switcher">
+            <div className="ed-mob-pane-wrap">
               <button
                 type="button"
-                onClick={() => setCanvasView("recruiter")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-all",
-                  canvasView === "recruiter"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
+                data-testid="mobile-pane-edit"
+                data-active={mobilePane === "edit" ? "true" : "false"}
+                onClick={() => setMobilePane("edit")}
+                className="ed-mob-pane-btn"
               >
-                <Eye className="h-3.5 w-3.5" /> What Recruiters See
+                <FileText strokeWidth={1.7} className="h-3.5 w-3.5" /> Editor
               </button>
               <button
                 type="button"
-                onClick={() => setCanvasView("ats")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-all",
-                  canvasView === "ats"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
+                data-testid="mobile-pane-preview"
+                data-active={mobilePane === "preview" ? "true" : "false"}
+                onClick={() => setMobilePane("preview")}
+                className="ed-mob-pane-btn"
               >
-                <Cpu className="h-3.5 w-3.5" /> What ATS Sees
+                <Eye strokeWidth={1.7} className="h-3.5 w-3.5" /> Live Preview
               </button>
             </div>
-            <div className="flex items-center gap-2 text-[11px]">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 rounded-full px-2.5 text-[11px]"
-                disabled={autoFitBusy}
-                onClick={async () => {
-                  setAutoFitBusy(true);
+          </div>
+
+          <div className={cn("ed-mob-modes", mobilePane === "preview" && "hidden")}>
+            {modeTiles.map((tile) => {
+              const active = studioTab === tile.id;
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  data-mode={tile.id}
+                  data-active={active ? "true" : "false"}
+                  aria-pressed={active}
+                  aria-label={tile.ariaLabel}
+                  onClick={() => setStudioTab(tile.id)}
+                  className="ed-rail-tile"
+                >
+                  <Icon strokeWidth={1.7} />
+                  <span>{tile.shortLabel}</span>
+                  {tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* WORKSPACE BODY */}
+        <div
+          className="ed-body"
+          style={{ "--ed-panel-cur-w": `${inspectorWidth}px` } as React.CSSProperties}
+        >
+          <section
+            data-collapsed={panelCollapsed ? "true" : "false"}
+            data-resizing={isResizingInspector ? "true" : "false"}
+            className={cn(
+              "ed-panel",
+              mobilePane === "preview" && "hidden lg:flex"
+            )}
+          >
+            {studioTab === "content" && activeSheetTab === "cover" ? (
+              <CoverLetterPanel
+                doc={doc}
+                onSwitchDoc={switchActiveDoc}
+                onBackToDocs={() => router.push("/documents")}
+                onOpenTailor={() => setStudioTab("tailor")}
+                onSaveSentSnapshot={async (label) => {
                   try {
-                    const res = await apiSmartAutoFit({
-                      content: doc.content,
-                      seriesId: sId,
-                      pageSize: (String(doc.settings?.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4") as "A4" | "Letter",
-                      targetPages: (doc.settings?.pageCount || 1) as 1 | 2 | 3,
-                    });
-                    updateDoc(doc.id, {
-                      settings: {
-                        ...(doc.settings || {}),
-                        ...res.settings,
-                      } as any,
-                    });
-                    toast.success(res.summary);
+                    await apiCreateVersion(doc.id, label, "manual");
+                    toast.success(`Saved & locked "${label}"`);
                   } catch {
-                    toast.error("Auto-Fit failed");
-                  } finally {
-                    setAutoFitBusy(false);
+                    toast.success(`Locked "${label}"`);
                   }
                 }}
-              >
-                {autoFitBusy ? (
-                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                ) : (
-                  <Maximize2 className="mr-1 h-3 w-3" />
-                )}
-                Auto-Fit
-              </Button>
-              {liveAnalysis && (
-                <>
-                  <span className="hidden text-muted-foreground sm:inline">
-                    Score: <strong className="text-foreground">{liveAnalysis.overallScore}/100</strong>
-                  </span>
-                  <Badge variant="secondary" className="bg-[#e6f0e8] text-[10px] text-[#33613d]">
-                    ATS {liveAnalysis.atsView.parseRate}%
-                  </Badge>
-                </>
-              )}
-            </div>
+              />
+            ) : studioTab === "content" && activeSheetTab === "references" ? (
+              <ReferencesPanel
+                doc={doc}
+                onSwitchDoc={switchActiveDoc}
+                onBackToDocs={() => router.push("/documents")}
+              />
+            ) : studioTab === "content" ? (
+              <WritePanel
+                doc={doc}
+                viewMode={writeView}
+                onViewModeChange={setWriteView}
+                activeSection={activeSection}
+                onSelectSection={setActiveSection}
+                customLabels={customLabels}
+                onCustomLabelsChange={setCustomLabels}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onOpenImport={() => setImportOpen(true)}
+                onOpenSage={() => setAiDrawerOpen(true)}
+                onRunAutoFit={handleRunAutoFit}
+                onPatchContent={handlePatchContent}
+                keepRolesTogether={keepRolesTogether}
+                onToggleKeepRolesTogether={() => setKeepRolesTogether((v) => !v)}
+                addSectionSignal={addSectionSignal}
+              />
+            ) : studioTab === "designer" ? (
+              <DesignPanel
+                doc={doc}
+                hoverSeriesId={hoverSeriesId}
+                onHoverSeriesChange={setHoverSeriesId}
+                headerFooter={headerFooter}
+                customLabels={customLabels}
+                onHeaderFooterChange={setHeaderFooter}
+                onCustomLabelsChange={setCustomLabels}
+                onRequestUpgrade={() => router.push("/pricing")}
+              />
+            ) : studioTab === "analyzer" ? (
+              <CheckPanel
+                doc={doc}
+                canvasView={canvasView}
+                onCanvasViewChange={setCanvasView}
+                onOpenTailor={() => setStudioTab("tailor")}
+                onOpenSage={() => setAiDrawerOpen(true)}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onJumpToSection={(sec) => {
+                  if (sec === "designer") {
+                    setStudioTab("designer");
+                    return;
+                  }
+                  setStudioTab("content");
+                  setActiveSection(sec);
+                  setWriteView("section");
+                }}
+              />
+            ) : (
+              <TailorPanel
+                hydratedTargetJob={hydratedTargetJob}
+                doc={doc}
+                onRequestUpgrade={() => router.push("/pricing")}
+                onTailorPreviewChange={(preview) => {
+                  setTailorPreview(preview);
+                  if (preview) setTailorViewMode("after");
+                }}
+                externalTailorResetSignal={tailorResetSignal}
+                onJumpToSection={(sec) => {
+                  if (sec === "designer") {
+                    setStudioTab("designer");
+                    return;
+                  }
+                  setStudioTab("content");
+                  setActiveSection(sec);
+                  setWriteView("section");
+                }}
+              />
+            )}
+          </section>
+
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize editor panel"
+            aria-valuemin={STUDIO_INSPECTOR_MIN}
+            aria-valuemax={STUDIO_INSPECTOR_MAX}
+            aria-valuenow={inspectorWidth}
+            tabIndex={0}
+            data-testid="studio-inspector-resize-handle"
+            data-dragging={isResizingInspector ? "true" : "false"}
+            title="Drag to resize · Double-click to reset"
+            onPointerDown={handleResizePointerDown}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={endInspectorResize}
+            onPointerCancel={endInspectorResize}
+            onDoubleClick={() => {
+              setPanelCollapsed(false);
+              persistInspectorWidth(getDefaultInspectorWidth());
+            }}
+            onKeyDown={handleResizeKeyDown}
+            className="ed-resize-handle"
+          >
+            {isResizingInspector && <span className="ed-resize-badge">{inspectorWidth} px</span>}
           </div>
 
-          {canvasView === "recruiter" ? (
-            <ResumeRender
-              doc={doc}
-              onPatch={handlePatchContent}
-              onSelectSection={(sec) => {
-                if (studioTab !== "content") setStudioTab("content");
-                setActiveSection(sec);
-              }}
-            />
-          ) : (
-            <AtsPlainView data={liveAnalysis?.atsView || null} />
-          )}
+          <section className={cn("ed-canvas", mobilePane === "edit" && "hidden lg:flex")}>
+            <div className="ed-canvas-top">
+              <div className="flex items-center gap-2">
+                {panelCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setPanelCollapsed(false)}
+                    className="ed-vt-btn hidden lg:inline-flex"
+                    title="Show panel (Cmd+\)"
+                    aria-label="Show panel"
+                  >
+                    <PanelLeftOpen strokeWidth={1.7} className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                <div className="ed-vt" role="tablist" aria-label="Canvas view">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={canvasView === "recruiter"}
+                    data-active={canvasView === "recruiter" ? "true" : "false"}
+                    onClick={() => setCanvasView("recruiter")}
+                    className="ed-vt-btn"
+                  >
+                    <Eye strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    <span>Recruiter view</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={canvasView === "ats"}
+                    data-active={canvasView === "ats" ? "true" : "false"}
+                    onClick={() => setCanvasView("ats")}
+                    className="ed-vt-btn"
+                  >
+                    <Cpu strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    <span>ATS view</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="hidden items-center gap-2 sm:flex">
+                <OutlineToggleChip doc={doc} open={outlineOpen} onToggle={toggleOutlineOpen} />
+              </div>
+            </div>
+
+            <div className="ed-stage scrollbar-thin">
+              {canvasView === "recruiter" ? (
+                <div className="ed-paper-wrap">
+                  {studioTab === "tailor" && !hoverTplMeta && (
+                    <div className="ed-pvpill-wrap w-full">
+                      <div data-testid="tailor-copy-pill" className="ed-tbar">
+                        <span className="ed-pill ed-pill-gold">Tailored copy</span>
+                        <span className="truncate">
+                          {tailorPreview?.company || doc.tailoredCompany || hydratedTargetJob.company || "Target"}{" "}
+                          {"\u00B7"} {tailorPreview?.jobTitle || doc.tailoredJobTitle || hydratedTargetJob.title || doc.content.role || "Role"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTailorPreview(null);
+                            setTailorResetSignal((n) => n + 1);
+                            setStudioTab("content");
+                            setWriteView("root");
+                          }}
+                          className="ed-dock-fit-btn h-6 px-2.5 text-[11.5px]"
+                        >
+                          Open original
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {hoverTplMeta && (
+                    <div className="ed-pvpill-wrap w-full">
+                      <div data-testid="design-hover-pill" className="ed-pvpill">
+                        <span className="ed-pvpill-dot" aria-hidden="true" />
+                        <span>
+                          Previewing <strong>{hoverTplMeta.name}</strong> {"\u00B7"} click card to apply
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  <div
+                    data-ed-paper=""
+                    data-ed-keep-together={keepRolesTogether ? "true" : "false"}
+                    className="fnv-v5-render-host min-w-0 max-w-full overflow-x-hidden"
+                    style={
+                      zoomPct !== 100
+                        ? { transform: `scale(${zoomPct / 100})`, transformOrigin: "top center" }
+                        : undefined
+                    }
+                  >
+                    <ResumeRender
+                      doc={
+                        hoverSeriesId
+                          ? {
+                              ...previewDocForCanvas,
+                              series: hoverSeriesId,
+                              template: hoverSeriesId,
+                              accent: defaultSeriesAccent(hoverSeriesId),
+                            }
+                          : previewDocForCanvas
+                      }
+                      activeTab={activeSheetTab}
+                      onPatch={!tailorPreview && !hoverSeriesId && editOnPage ? handlePatchContent : undefined}
+                      onSelectSection={(sec) => {
+                        if (studioTab !== "content") setStudioTab("content");
+                        if (panelCollapsed) setPanelCollapsed(false);
+                        setActiveSection(sec); setWriteView("section");
+                      }}
+                    />
+                  </div>
+                  {activeSheetTab === "references" && getWaitingReferences(doc.content).length > 0 && (
+                    <div data-testid="ref-waiting-canvas-tag" className="ed-ref-wait-pill no-print">
+                      <span>
+                        Waiting for OK {"\u00B7"} not sent yet ({getWaitingReferences(doc.content).map((r) => r.name || "Reference").join(", ")})
+                      </span>
+                    </div>
+                  )}
+
+                  {activeSheetTab === "resume" && (totalPages >= 2 || livePageFit.isOverflowing) && (
+                    <div className="ed-page-break-bar" aria-label="Page break indicator">
+                      <span className="ed-page-break-line" />
+                      <span className="ed-page-break-pill">
+                        {totalPages >= 2
+                          ? `${doc.content.name?.trim() || "Resume"} \u00B7 Page 2 of ${totalPages}`
+                          : `Page 1 break \u00B7 ${livePageFit.overflowLines} ${livePageFit.overflowLines === 1 ? "line" : "lines"} over`}
+                      </span>
+                      <span className="ed-page-break-line" />
+                    </div>
+                  )}
+
+                  {tailorPreview && tailorViewMode === "after" && tailorPreview.proposals.length > 0 && (
+                    <div className="ed-tailor-card space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--app-ink)]">
+                        <span>Tailored changes preview (grounded in your resume)</span>
+                        <span className="text-[var(--app-ok-ink)]">
+                          {tailorPreview.proposals.length} change{tailorPreview.proposals.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {tailorPreview.proposals.map((prop, idx) => {
+                          const sourceLabel =
+                            (prop as any).sourceItemId ||
+                            (prop.expId
+                              ? `${(doc.content.experience || []).find((e) => e.id === prop.expId)?.company || "Experience"} \u00B7 bullet ${(prop.bulletIndex ?? 0) + 1}`
+                              : prop.target === "summary"
+                                ? "Summary \u00B7 source"
+                                : `Resume \u00B7 change ${idx + 1}`);
+                          return (
+                            <div key={prop.id} className="ed-tailor-row">
+                              <div className="min-w-0 flex-1 text-[var(--app-ink)]">
+                                {renderInlineWordDiff(prop.before, prop.after)}
+                              </div>
+                              <span className="ed-tailor-chip">
+                                <span className="ed-saved-dot" />
+                                {sourceLabel}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <AtsCanvasView doc={doc} />
+              )}
+            </div>
+
+            {canvasView === "recruiter" && (
+              <div className="ed-dock-wrap">
+                {fitChangeCard && (
+                  <div data-testid="fit-what-changed-card" className="ed-fit-card">
+                    <span>
+                      <strong>What changed:</strong> {fitChangeCard.detail}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateDoc(doc.id, { settings: fitChangeCard.prevSettings });
+                        setFitChangeCard(null);
+                        toast("Reverted layout fit");
+                      }}
+                      className="ed-fit-undo"
+                    >
+                      Undo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFitChangeCard(null)}
+                      aria-label="Dismiss fit summary"
+                      className="ed-fit-close"
+                    >
+                      {"\u00D7"}
+                    </button>
+                  </div>
+                )}
+
+                <div data-testid="studio-canvas-bottom-dock" className="ed-dock">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editOnPage}
+                    onClick={() => setEditOnPage((v) => !v)}
+                    className="ed-dock-btn"
+                    title="Click any text directly on the resume paper to edit"
+                  >
+                    <span>Edit on page</span>
+                    <i className="ed-switch" data-on={editOnPage ? "true" : "false"} aria-hidden="true" />
+                  </button>
+
+                  <span className="ed-dock-sep" aria-hidden="true" />
+
+                  {([1, 2, 3] as const)
+                    .filter((n) => n <= maxPagesForSeries)
+                    .map((n) => {
+                      const active = activeSheetTab === "resume" && totalPages === n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          data-active={active ? "true" : "false"}
+                          onClick={() =>
+                            updateDoc(doc.id, {
+                              activeTab: "resume",
+                              settings: { ...(doc.settings || {}), pageCount: n } as any,
+                            })
+                          }
+                          className="ed-dock-btn"
+                        >
+                          {n === 1 ? "1 page" : `${n} pages`}
+                        </button>
+                      );
+                    })}
+
+                  <span className="ed-dock-sep" aria-hidden="true" />
+
+                  {(["A4", "Letter"] as const).map((sz) => {
+                    const active = activePageSize === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        data-active={active ? "true" : "false"}
+                        onClick={() =>
+                          updateDoc(doc.id, {
+                            settings: { ...(doc.settings || {}), pageSize: sz } as any,
+                          })
+                        }
+                        className="ed-dock-btn"
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+
+                  <span className="ed-dock-sep hidden sm:block" aria-hidden="true" />
+
+                  <div className="hidden items-center gap-0.5 sm:inline-flex">
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct((z) => Math.max(60, z - 8))}
+                      aria-label="Zoom out"
+                      className="ed-dock-btn px-1.5"
+                    >
+                      <Minus strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct(92)}
+                      title="Reset zoom to 92%"
+                      className="ed-dock-btn app-tnum px-1.5 font-medium"
+                    >
+                      {zoomPct}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct((z) => Math.min(125, z + 8))}
+                      aria-label="Zoom in"
+                      className="ed-dock-btn px-1.5"
+                    >
+                      <Plus strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <span className="ed-dock-sep hidden md:block" aria-hidden="true" />
+
+                  {blankCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={jumpToFirstBlank}
+                      className="ed-dock-status ed-dock-status-btn hidden md:inline-flex"
+                      data-tone="warn"
+                      title="Jump to unfilled Sage blank"
+                    >
+                      <MessageSquare strokeWidth={1.7} className="h-3.5 w-3.5" />
+                      <span>
+                        {blankCount} {blankCount === 1 ? "blank" : "blanks"} to fill before download
+                      </span>
+                    </button>
+                  ) : activeSheetTab === "resume" && (livePageFit.isOverflowing || totalPages >= 2) ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudioTab("content");
+                          setWriteView("pages");
+                          if (panelCollapsed) setPanelCollapsed(false);
+                        }}
+                        className="ed-dock-status ed-dock-status-btn hidden lg:inline-flex"
+                        data-tone={livePageFit.isOverflowing ? "warn" : "muted"}
+                      >
+                        <MessageSquare strokeWidth={1.7} className="h-3.5 w-3.5" />
+                        <span>{livePageFit.statusText}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="dock-fit-page-btn"
+                        disabled={autoFitBusy}
+                        onClick={() => handleRunAutoFit(1)}
+                        className="ed-dock-fit-btn hidden md:inline-flex"
+                      >
+                        {autoFitBusy ? "Fitting\u2026" : "Fit to 1 page"}
+                      </button>
+                      {isFreeSeries && (
+                        <>
+                          <span className="ed-dock-sep hidden xl:block" aria-hidden="true" />
+                          <span className="ed-dock-status hidden xl:inline-flex">
+                            <span>Free {"\u2713"}</span>
+                          </span>
+                        </>
+                      )}
+                    </>
+                  ) : isFreeSeries ? (
+                    <span className="ed-dock-status hidden md:inline-flex">
+                      <span>Free {"\u2713"}</span>
+                    </span>
+                  ) : (
+                    <span className="ed-dock-status hidden md:inline-flex" data-tone="muted">
+                      <span>{isProTier ? "Pro \u2713" : "Pro preview"}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <aside className="ed-outline-col scrollbar-thin" data-open={outlineOpen ? "true" : "false"}>
+            {outlineOpen && (
+              <StudioOutline
+                doc={doc}
+                activeSection={activeSection}
+                onClose={toggleOutlineOpen}
+                onSelectSection={(sec) => {
+                  if (studioTab !== "content") setStudioTab("content");
+                  if (panelCollapsed) setPanelCollapsed(false);
+                  setActiveSection(sec); setWriteView("section");
+                }}
+                onAddNewSection={() => {
+                  if (studioTab !== "content") setStudioTab("content");
+                  if (panelCollapsed) setPanelCollapsed(false);
+                  setAddSectionSignal((n) => n + 1);
+                }}
+              />
+            )}
+          </aside>
         </div>
       </div>
-
-      {/* EXPORT MODAL */}
-      <ResponsiveModal
+      {/* EXPORT POPOVER, PASS GATE, PLANS MODAL & EXPORT DONE (Task 9 · golden 13-16) */}
+      <ExportPopover
         open={exportOpen}
-        onOpenChange={setExportOpen}
-        title={`Export & Download — (${tplMeta.name})`}
-        description="Download your live edited document or access the original static Word, PDF, and Google Docs master files."
-      >
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2.5 rounded-2xl border border-border bg-card p-4">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-primary">
-                1. Live Edited Document
-              </div>
-              <Badge variant="secondary" className="rounded-full text-[10px]">
-                {doc.settings?.pageSize || "A4"} · {doc.settings?.pageCount || 1}P
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Generated directly from the changes you made in the Studio editor.
-            </p>
+        onClose={() => setExportOpen(false)}
+        doc={doc}
+        tplMeta={tplMeta}
+        activeSheet={activeSheetTab}
+        onSwitchSheet={switchActiveDoc}
+        isProTier={isProTier}
+        isProSeries={proSeriesIds.includes(sId)}
+        blankHits={unfilledBlanks}
+        onFillBlank={jumpToFirstBlank}
+        onExportWithoutBlanks={() =>
+          handlePrintVectorPdf(
+            activeSheetTab,
+            stripLinesWithBlanks(doc.content),
+            !isProTier && proSeriesIds.includes(sId) ? { overrideSeriesId: "11" } : undefined
+          )
+        }
+        exportBusy={exportBusy}
+        exportStatusMsg={exportStatusMsg}
+        onDownloadPdf={(opts) => handlePrintVectorPdf(activeSheetTab, undefined, opts)}
+        onDownloadTxt={async (fileStem) => {
+          await handleExportTxt();
+          setExportOpen(false);
+          const dlStamp = `Downloaded ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+          setExportDone({
+            fileName: `${(fileStem || doc.content.name || doc.title || "Resume").replace(/\s+/g, "-")}.txt`,
+            format: "TXT",
+            pageCount: totalPages,
+            pageSize: activePageSize,
+            isFree: true,
+            versionLabel: dlStamp,
+            companyName: doc.tailoredCompany || hydratedTargetJob.company,
+          });
+        }}
+        onDownloadDocx={(mode) => handleExportLiveDocx(activeSheetTab, mode)}
+        onDownloadCombinedPdf={() => handlePrintVectorPdf("combined")}
+        onDownloadZipBundle={handleExportZipBundle}
+        onOpenPlans={() => {
+          setExportOpen(false);
+          setPlansOpen(true);
+        }}
+        companyLabel={doc.tailoredCompany || hydratedTargetJob.company || undefined}
+      />
 
-            <div className="space-y-2 pt-2">
-              <Button
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={() => handlePrintVectorPdf(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume")}
-              >
-                <span className="flex items-center gap-2">
-                  <FileDown className="h-4 w-4" /> Download Live Vector PDF
-                </span>
-                <Badge variant="secondary" className="text-[10px]">{["11", "12", "14"].includes(sId) ? "100% ATS Vector" : "Best for ATS Portals"}</Badge>
-              </Button>
+      <PlansModal
+        open={plansOpen}
+        onClose={() => setPlansOpen(false)}
+        isProTier={isProTier}
+        onSelectPlan={(planSku) => {
+          setPlansOpen(false);
+          router.push(`/pricing?plan=${encodeURIComponent(planSku)}`);
+        }}
+      />
 
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl border-primary/40 bg-sage-mist/25 text-primary hover:bg-sage-mist"
-                disabled={Boolean(exportBusy)}
-                onClick={() => handleExportLiveDocx(doc.activeTab === "cover" ? "cover" : doc.activeTab === "references" ? "references" : "resume")}
-              >
-                <span className="flex items-center gap-2">
-                  {exportBusy?.startsWith("docx-visual") ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <FileText className="h-4 w-4" />
-                  )}
-                  Download True Word (.docx)
-                </span>
-                <Badge className="bg-[#e6f0e8] text-[10px] text-[#33613d] hover:bg-[#e6f0e8]">{["11", "12", "14"].includes(sId) ? "100% ATS-Native" : "1:1 Visual \u2192 Word"}</Badge>
-              </Button>
-              {!["11", "12", "14"].includes(sId) && (
-                <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
-                  True Word keeps this template&apos;s exact 1:1 layout for Word editing &amp; direct email. For strict ATS portals, download <strong>Vector PDF</strong> or switch to an ATS-Native template (Series 11, 12, or 14).
-                </p>
-              )}
+      <ExportDoneCard
+        info={exportDone}
+        onClose={() => setExportDone(null)}
+        onOpenHistory={() => {
+          setExportDone(null);
+          setHistoryOpen(true);
+        }}
+        onWriteCoverLetter={() => {
+          setExportDone(null);
+          switchActiveDoc("cover");
+          setStudioTab("content");
+          if (panelCollapsed) setPanelCollapsed(false);
+        }}
+        onOpenTracker={() => {
+          setExportDone(null);
+          router.push("/tracker");
+        }}
+        onOpenShare={() => {
+          setExportDone(null);
+          setShareOpen(true);
+        }}
+      />
 
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={() => handlePrintVectorPdf("combined")}
-              >
-                <span className="flex items-center gap-2">
-                  <Layers className="h-4 w-4" /> Combine Resume + Cover Letter (PDF)
-                </span>
-                <span className="text-[10px] text-muted-foreground">Merged</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={handleExportZipBundle}
-              >
-                <span className="flex items-center gap-2">
-                  {exportBusy === "zip" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Package className="h-4 w-4" />
-                  )}
-                  Full Application Bundle (.zip)
-                </span>
-                <span className="text-[10px] text-muted-foreground">3 DOCX + TXT</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-between rounded-xl"
-                disabled={Boolean(exportBusy)}
-                onClick={handleExportTxt}
-              >
-                <span className="flex items-center gap-2">
-                  <FileText className="h-4 w-4" /> Download Plain Text (.txt)
-                </span>
-                <span className="text-[10px] text-[#33613d]">ATS Raw</span>
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-foreground">
-                2. Original {tplMeta.name} Package
-              </div>
-              <Badge variant="outline" className="rounded-full text-[10px]">
-                Master Files
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Direct downloads of the master `.docx`, `.pdf`, and Google Docs template files.
-            </p>
-
-            <div className="max-h-[210px] space-y-1.5 overflow-y-auto pr-1 pt-1">
-              {tplMeta.files
-                .filter((f) => f.size === (doc.settings?.pageSize === "Letter" ? "letter" : "a4"))
-                .map((f, i) => (
-                  <a
-                    key={i}
-                    href={f.url || f.path}
-                    download
-                    className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium transition-colors hover:border-primary hover:bg-sage-mist/30"
-                  >
-                    <span className="capitalize">
-                      {f.doc} {f.pages ? `(${f.pages}P)` : ""} — {f.size.toUpperCase()}
-                    </span>
-                    <Badge variant="secondary" className="uppercase text-[10px]">
-                      .{f.format}
-                    </Badge>
-                  </a>
-                ))}
-
-              {tplMeta.gdocs.slice(0, 4).map((g) => (
-                <a
-                  key={g.id}
-                  href={g.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-xl border border-sage-line bg-sage-mist/30 px-3 py-2 text-xs font-medium text-primary hover:bg-sage-mist"
-                >
-                  <span className="truncate">{g.label || `Google Docs — ${g.doc}`}</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </ResponsiveModal>
+      <FarnaviPaywallModal
+        open={paywallOpen}
+        onOpenChange={setPaywallOpen}
+        paywall={paywallInfo}
+      />
 
       {/* REAL DATABASE VERSION HISTORY MODAL */}
       <ResponsiveModal
@@ -1734,7 +2860,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             />
             <Button
               size="sm"
-              className="h-8 rounded-full text-xs"
+              className="h-8 text-xs"
               onClick={handleSaveSnapshot}
             >
               + Save Snapshot
@@ -1987,7 +3113,6 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         description="In which language would you like to translate your resume section headings and content?"
         footer={
           <Button
-            className="rounded-full"
             disabled={translating}
             onClick={async () => {
               setTranslating(true);

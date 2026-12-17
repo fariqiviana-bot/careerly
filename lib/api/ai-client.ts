@@ -4,8 +4,33 @@ import type { SummaryVariant } from "@/app/api/ai/summary/route";
 import type { AiChatPatch } from "@/app/api/ai/chat/route";
 import type { DirectSkillMatch, SemanticCriticalGap, TransferableSkillItem } from "@/lib/server/semantic-matcher";
 import type { ParsedJobPosting } from "@/lib/server/job-parser";
+import { extractPaywallError, PaywallError } from "@/lib/api/entitlements-client";
 
-export type { AiRuntimeStatus, TailorProposal, TailorCriticalGap, SummaryVariant, AiChatPatch, DirectSkillMatch, TransferableSkillItem, SemanticCriticalGap, ParsedJobPosting };
+export type {
+  AiRuntimeStatus,
+  TailorProposal,
+  TailorCriticalGap,
+  SummaryVariant,
+  AiChatPatch,
+  DirectSkillMatch,
+  TransferableSkillItem,
+  SemanticCriticalGap,
+  ParsedJobPosting,
+};
+
+export class JobClipFallbackError extends Error {
+  public readonly code: string;
+  public readonly fallbackToText: boolean;
+  public readonly status: number;
+
+  constructor(message: string, opts: { code?: string; fallbackToText?: boolean; status: number }) {
+    super(message);
+    this.name = "JobClipFallbackError";
+    this.code = opts.code || "CLOSED_BOARD";
+    this.fallbackToText = opts.fallbackToText ?? true;
+    this.status = opts.status;
+  }
+}
 
 export interface AiStreamCallbacks {
   signal?: AbortSignal;
@@ -17,6 +42,8 @@ async function consumeAiSse<T>(res: Response, callbacks?: AiStreamCallbacks): Pr
   const ct = (res.headers.get("content-type") || "").toLowerCase();
   if (!res.ok) {
     const errData = await res.json().catch(() => null);
+    const pw = extractPaywallError(res.status, errData);
+    if (pw) throw new PaywallError(pw);
     throw new Error(errData?.error || `AI request failed (${res.status})`);
   }
   if (!ct.includes("text/event-stream") || !res.body) {
@@ -100,8 +127,12 @@ export async function apiGenerateBullets(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || "Bullet generation failed");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const pw = extractPaywallError(res.status, data);
+    if (pw) throw new PaywallError(pw);
+    throw new Error(data?.error || "Bullet generation failed");
+  }
   return data;
 }
 
@@ -115,8 +146,12 @@ export async function apiGenerateSummaries(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || "Summary generation failed");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const pw = extractPaywallError(res.status, data);
+    if (pw) throw new PaywallError(pw);
+    throw new Error(data?.error || "Summary generation failed");
+  }
   return data;
 }
 
@@ -177,8 +212,12 @@ export async function apiTranslateResume(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || "Translation failed");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const pw = extractPaywallError(res.status, data);
+    if (pw) throw new PaywallError(pw);
+    throw new Error(data?.error || "Translation failed");
+  }
   return data;
 }
 
@@ -220,8 +259,12 @@ export async function apiSemanticMatch(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || "Semantic match failed");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const pw = extractPaywallError(res.status, data);
+    if (pw) throw new PaywallError(pw);
+    throw new Error(data?.error || "Semantic match failed");
+  }
   return data;
 }
 
@@ -236,7 +279,7 @@ export async function apiParseJobText(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || "Job parsing failed");
   return data;
 }
@@ -260,7 +303,19 @@ export async function apiClipJob(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || "Job clipping failed");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 422 || data?.fallbackToText) {
+      throw new JobClipFallbackError(
+        data?.error || "This job board blocks automated clipping. Paste the job description below instead.",
+        {
+          code: String(data?.code || "CLOSED_BOARD"),
+          fallbackToText: true,
+          status: res.status,
+        }
+      );
+    }
+    throw new Error(data?.error || "Job clipping failed");
+  }
   return data;
 }

@@ -10,6 +10,8 @@ import {
   type FeatureId,
 } from "@/lib/billing";
 import { normalizePlan } from "@/lib/server/auth";
+import { withKeyLock } from "@/lib/server/concurrency";
+import { prisma } from "@/lib/server/prisma";
 
 export type EntitlementTier = "free" | "pro";
 export type PaywallErrorCode = "PAYWALL_FEATURE_LOCKED" | "PAYWALL_LIMIT_REACHED";
@@ -36,7 +38,7 @@ export const FREE_MAX_COVER_LETTERS = 1;
 export const FREE_MAX_DOCUMENTS = FREE_MAX_RESUMES + FREE_MAX_COVER_LETTERS;
 
 export const FREE_AI_REWRITES_LIMIT = 5;
-export const FREE_SEMANTIC_AUDITS_LIMIT = 1;
+export const FREE_SEMANTIC_AUDITS_LIMIT = 3;
 export const FREE_VISION_IMPORTS_LIMIT = 2;
 export const PRO_VISION_IMPORTS_MONTHLY_LIMIT = 20;
 
@@ -90,8 +92,10 @@ export function getEffectiveEntitlementExpiry(
 
 export function userToBillingAccount(user: User): Account {
   const effectiveExpiry = user.entitlementExpiresAt ?? user.proUntil;
+  const rawPlan = String(user.plan || "free").trim().toLowerCase();
+  const preservedPlan = PRO_SKU_SET.has(rawPlan) ? rawPlan : normalizePlan(rawPlan);
   return {
-    plan: normalizePlan(user.plan),
+    plan: preservedPlan,
     trialStartedAt: user.trialStartedAt ? user.trialStartedAt.toISOString() : null,
     trialEndsAt: user.trialEndsAt ? user.trialEndsAt.toISOString() : null,
     proUntil: user.proUntil ? user.proUntil.toISOString() : null,
@@ -166,6 +170,76 @@ export function getUserLimits(user: Pick<User, "entitlementOverridesJson">) {
         ? Math.floor(ov.freeVisionImports)
         : ENTITLEMENT_POLICY.free.visionImports,
   };
+}
+
+export type ClaimTrialOutcome =
+  | { ok: true; user: User; entitlements: Entitlements }
+  | { ok: false; status: 404 | 409; error: string; count: 0 };
+
+/**
+ * Atomic, lock-guarded one-time 7-day trial claim using conditional updateMany.
+ * Prevents concurrent race conditions from granting or resetting multiple trials.
+ */
+export async function claimOneTimeTrial(
+  userId: string,
+  now = Date.now()
+): Promise<ClaimTrialOutcome> {
+  return withKeyLock(`billing-trial:${userId}`, async () => {
+    const freshUser = await prisma.user.findUnique({ where: { id: userId } });
+    if (!freshUser) {
+      return { ok: false, status: 404, error: "Account not found.", count: 0 };
+    }
+
+    const currentEnt = getUserEntitlements(freshUser, now);
+    if (currentEnt.plan === "pro") {
+      return {
+        ok: false,
+        status: 409,
+        error: "Account already has an active Pro subscription",
+        count: 0,
+      };
+    }
+
+    const nextAcc = startTrial(userToBillingAccount(freshUser), now);
+    if (!nextAcc.trialStartedAt || !nextAcc.trialEndsAt) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Your one-time 7-day free trial has already been used.",
+        count: 0,
+      };
+    }
+
+    const trialStartDate = new Date(nextAcc.trialStartedAt);
+    const trialEndDate = new Date(nextAcc.trialEndsAt);
+
+    const claimed = await prisma.user.updateMany({
+      where: { id: userId, trialStartedAt: null },
+      data: {
+        plan: "trial",
+        trialStartedAt: trialStartDate,
+        trialEndsAt: trialEndDate,
+        aiWordsUsed: 0,
+        aiQuotaResetAt: trialEndDate,
+      },
+    });
+
+    if (claimed.count !== 1) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Your one-time 7-day free trial has already been used.",
+        count: 0,
+      };
+    }
+
+    const updated = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    return {
+      ok: true,
+      user: updated,
+      entitlements: getUserEntitlements(updated, now),
+    };
+  });
 }
 
 export function buildPaywallResponse(params: {

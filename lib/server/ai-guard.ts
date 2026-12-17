@@ -274,17 +274,22 @@ export async function consumeFreeCredit(params: {
 
   if (!outcome.ok) return outcome;
 
+  let refunded = false;
   return {
     ok: true,
     used: outcome.used,
     limit: outcome.limit,
     remaining: outcome.remaining,
-    refund: (ctx) =>
-      refundFreeCreditIfEligible({
+    refund: async (ctx) => {
+      if (refunded) return false;
+      const ok = await refundFreeCreditIfEligible({
         userId: user.id,
         kind,
         ...ctx,
-      }),
+      });
+      if (ok) refunded = true;
+      return ok;
+    },
   };
 }
 

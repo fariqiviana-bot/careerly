@@ -52,6 +52,222 @@
   --chart-4: #b98a4e;
   --chart-5: #8a6f9e;
   --chart-6: #c05b49;
+
+/* ==========================================================================
+   FARNAVI App UI tokens · dashboard kit · approved 2026-12-12
+   PASTE INSIDE the existing `:root { ... }` block of app/globals.css,
+   at the END of that block. Do NOT change or remove any existing variable.
+   All new names start with --app- so they never collide with the old palette.
+   Component CSS must only use var(--app-*) — no hex values in components.
+   ========================================================================== */
+
+  /* ---- Page + surfaces ---- */
+  --app-bg: #F1F3F1;                       /* page background (cool, never cream) */
+  --app-bg-wash-1: #E2EEE5;                /* soft sage wash, top-left */
+  --app-bg-wash-2: #E7E3F3;                /* soft heather wash, bottom-right */
+  --app-dot: rgba(16, 24, 19, .05);        /* faint dot grid on page bg */
+  --app-paper: #FFFFFF;
+  --app-island: rgba(255, 255, 255, .88);  /* content islands (NOT glass: blur only as fallback-safe extra) */
+  --app-island-border: #FFFFFF;
+  --app-hair: rgba(16, 24, 19, .08);       /* 1px dividers */
+  --app-fill-1: rgba(16, 24, 19, .025);    /* KPI strip, wells */
+  --app-fill-2: rgba(16, 24, 19, .045);    /* search field, chips */
+  --app-fill-3: rgba(16, 24, 19, .06);
+
+  /* ---- Ink ---- */
+  --app-ink: #101813;
+  --app-ink-2: #46524A;
+  --app-ink-3: #6E7871;
+
+  /* ---- Brand ---- */
+  --app-forest: #2E4636;
+  --app-forest-2: #1F3127;
+  --app-forest-hi: #5F7C63;
+  --app-forest-lo: #22352A;
+  --app-obsidian: #132019;
+  --app-sage-50: #EEF3EE;
+  --app-sage-100: #E1EAE2;
+  --app-sage-200: #C8D8CA;
+  --app-sage-600: #4E6B55;
+  --app-clay: #C9785A;                     /* brand accent; NOT used on dashboard (no orange UI) */
+
+  /* ---- Mode colours (one per mode, used for active tiles + tags) ---- */
+  --app-write: #2E4636;                    /* sage/forest */
+  --app-design: #5E5490;                   /* heather */
+  --app-design-50: #F0EEF7;
+  --app-check: #365F79;                    /* mist blue */
+  --app-tailor: #8A6A1C;                   /* soft gold (text) */
+
+  /* ---- Meaning (colour only when it means something) ---- */
+  --app-ok: #3F7A55;       --app-ok-ink: #2F6B45;   --app-ok-bg: rgba(63, 122, 85, .12);
+  --app-need: #B48A22;     --app-need-ink: #8A6A1C; --app-need-bg: rgba(180, 138, 34, .14);   /* gold = "needs you" */
+  --app-info: #5C88A3;     /* interviews, mist */
+  --app-stop: #B23442;     --app-stop-ink: #9A3540; --app-stop-bg: rgba(178, 52, 66, .1);    /* red ONLY for a real stop / destructive */
+
+  /* ---- Tracker stage colours (Job tracker bar) ---- */
+  --app-stage-recommended: #B7CCD8;
+  --app-stage-saved: #C9C1E6;
+  --app-stage-ready: #DCCC9A;
+  --app-stage-applied: #8FB39A;
+  --app-stage-interviewing: #2E4636;
+
+  /* ---- Tinted glass icon tiles (sidebar active, hero, next step) ---- */
+  --app-tile-sage: linear-gradient(150deg, rgba(214,232,219,.95), rgba(160,196,171,.75));
+  --app-tile-heather: linear-gradient(150deg, rgba(234,230,247,.95), rgba(186,176,226,.75));
+  --app-tile-mist: linear-gradient(150deg, rgba(226,237,244,.95), rgba(170,198,215,.75));
+  --app-tile-gold: linear-gradient(150deg, rgba(247,239,214,.95), rgba(222,201,140,.75));
+  --app-thumb-bg: radial-gradient(80% 70% at 12% 10%, rgba(198, 208, 189, 0.50) 0%, rgba(198, 208, 189, 0) 70%),
+                  radial-gradient(80% 70% at 88% 92%, rgba(234, 209, 200, 0.52) 0%, rgba(234, 209, 200, 0) 72%),
+                  linear-gradient(135deg, #EAECE5 0%, #F5F2EC 50%, #EFE2DB 100%);   /* soft sage->alabaster->blush chiffon fallback */
+
+  /* ---- Glass (functional layer only: top bar, sidebar, menus, sheets, pill, hover bars) ---- */
+  --app-glass: rgba(255, 255, 255, .72);
+  --app-glass-strong: rgba(255, 255, 255, .9);
+  --app-glass-blur: 20px;
+  --app-glass-sat: 1.5;
+  --app-glass-edge: inset 0 1px 0 #FFFFFF, 0 0 0 1px rgba(16, 24, 19, .07);
+  --app-glass-fallback: #FAFBFA;           /* used with prefers-reduced-transparency or no backdrop-filter */
+
+  /* ---- Buttons (approved 16:14) ---- */
+  --app-btn-primary: radial-gradient(120% 140% at 30% 0%, #5F7C63 0%, #2E4636 55%, #22352A 100%);
+  --app-btn-primary-ink: #F8F4EC;
+  --app-btn-primary-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -5px 12px rgba(0,0,0,.16), 0 8px 18px -10px rgba(34,53,42,.6);
+  --app-btn-secondary: rgba(255, 255, 255, .62);
+  --app-btn-secondary-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 1px rgba(16,24,19,.08), 0 6px 16px -12px rgba(40,60,45,.3);
+
+  /* ---- Shadows ---- */
+  --app-shadow-island: 0 1px 2px rgba(16,24,19,.04), 0 24px 50px -32px rgba(16,24,19,.3);
+  --app-shadow-pop: 0 24px 50px -24px rgba(16,24,19,.45);
+  --app-shadow-lift: 0 22px 40px -18px rgba(16,24,19,.5);
+
+  /* ---- Radius ---- */
+  --app-r-xs: 6px;  --app-r-sm: 9px;  --app-r-md: 12px;  --app-r-lg: 16px;
+  --app-r-island: 22px;  --app-r-pill: 999px;
+
+  /* ---- Layout ---- */
+  --app-sidebar-w: 244px;
+  --app-topbar-h: 54px;
+  --app-gap: 14px;
+  --app-hero-art-w: 380px;
+  --app-content-max: 1180px;
+
+  /* ---- Type ---- */
+  --app-font-serif: "Fraunces", Georgia, "Times New Roman", serif;   /* page titles + section titles only */
+  --app-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --app-font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; /* keyboard hints, error codes */
+  --app-fs-h1: 34px;  --app-fs-h2: 21px;  --app-fs-body: 13.5px;  --app-fs-meta: 12.5px;  --app-fs-small: 11.5px;
+  --app-fs-kpi: 26px;
+
+  /* ---- Motion (see README · Motion) ---- */
+  --app-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --app-spring: linear(0, .32 8%, .76 20%, 1.02 34%, 1.04 42%, 1.01 58%, 1);  /* ≈ stiffness 380 / damping 30 */
+  --app-t-hover: 120ms;
+  --app-t-close: 150ms;
+  --app-t-slide: 220ms;
+  --app-t-open: 250ms;
+  --app-t-digits: 260ms;
+  --app-lift-scale: 1.04;
+  --app-dim: rgba(16, 24, 19, .12);
+  --app-dim-blur: 2.5px;
+
+  /* ---- Frame v10 tokens ---- */
+  --app-bg: #F1F3F0;
+  --app-bg-wash-1: rgba(188, 214, 195, .55);
+  --app-bg-wash-2: rgba(204, 222, 232, .45);
+  --app-island: #FFFFFF;
+  --app-active: #E2EBE4;
+  --app-active-strong: #D9E6DC;
+  --app-well: #F5F6F4;
+  --app-field: #F1F3F1;
+  --app-pro-bg: #E9EFEA;
+  --app-nav-hover: rgba(16, 24, 19, .035);
+  --app-btn-sec-flat: rgba(16, 24, 19, .055);
+  --app-glass: rgba(255, 255, 255, .72);
+  --app-glass-fallback: rgba(255, 255, 255, .94);
+  --app-float-shadow: 0 10px 26px -14px rgba(16, 24, 19, .35), 0 1px 2px rgba(16, 24, 19, .05);
+  --app-lift-shadow: 0 14px 30px -18px rgba(16, 24, 19, .35);
+  --app-scroll-band-1: rgba(232, 240, 235, .85);
+  --app-scroll-band-2: rgba(232, 240, 235, .35);
+  --app-scroll-band-3: rgba(241, 242, 240, 0);
+  --app-r-island: 24px;
+
+  /* ---- Dashboard Chiffon Harmonization tokens ---- */
+  --app-dash-bg: #F6F6F4;
+  --app-dash-halo-sage-1: rgba(190, 206, 188, 0.34);
+  --app-dash-halo-sage-2: rgba(212, 223, 210, 0.14);
+  --app-dash-halo-sage-3: rgba(246, 246, 244, 0);
+  --app-dash-halo-blush-1: rgba(232, 207, 200, 0.24);
+  --app-dash-halo-blush-2: rgba(240, 226, 220, 0.10);
+  --app-dash-halo-blush-3: rgba(246, 246, 244, 0);
+  --app-dash-sidebar-veil: rgba(255, 255, 255, 0.28);
+  --app-dash-hairline: rgba(32, 33, 36, 0.06);
+  --app-dash-island-border: rgba(32, 33, 36, 0.06);
+  --app-dash-island-shadow: 0 1px 2px rgba(32, 33, 36, 0.03), 0 8px 24px -18px rgba(32, 33, 36, 0.08);
+  --app-dash-pill-bg: rgba(255, 255, 255, 0.65);
+  --app-dash-pill-bg-hover: rgba(255, 255, 255, 0.84);
+  --app-dash-scroll-1: rgba(246, 246, 244, 0.88);
+  --app-dash-scroll-2: rgba(246, 246, 244, 0.42);
+  --app-dash-scroll-3: rgba(246, 246, 244, 0);
+  --app-chiffon-image: url("/marketing/fluid/promise-chiffon.webp");
+  --app-hero-chiffon-bg: #EFECE6;
+  --app-hero-chiffon-wash: linear-gradient(180deg, rgba(246, 246, 244, 0.08) 0%, rgba(255, 255, 255, 0.14) 52%, rgba(255, 248, 245, 0.14) 100%);
+  --app-hero-chiffon-mesh:
+    radial-gradient(85% 65% at 52% 0%, rgba(186, 198, 174, 0.68) 0%, rgba(186, 198, 174, 0) 68%),
+    radial-gradient(75% 65% at 15% 100%, rgba(232, 203, 192, 0.65) 0%, rgba(232, 203, 192, 0) 65%),
+    radial-gradient(70% 60% at 92% 88%, rgba(236, 211, 202, 0.55) 0%, rgba(236, 211, 202, 0) 65%),
+    linear-gradient(180deg, #E2E6DC 0%, #F4F0EA 52%, #EEDFD7 100%);
+  --app-thumb-chiffon-bg: #F2EFEA;
+  --app-thumb-chiffon-wash: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.34) 52%, rgba(255, 250, 248, 0.24) 100%);
+  --app-thumb-chiffon-mesh:
+    radial-gradient(80% 70% at 12% 10%, rgba(198, 208, 189, 0.50) 0%, rgba(198, 208, 189, 0) 70%),
+    radial-gradient(80% 70% at 88% 92%, rgba(234, 209, 200, 0.52) 0%, rgba(234, 209, 200, 0) 72%),
+    linear-gradient(135deg, #EAECE5 0%, #F5F2EC 50%, #EFE2DB 100%);
+  /* ---- Editor tokens (frame v20 · approved 2026-12-13) ---- */
+  --ed-panel-bg: #F8F9F7;
+  --ed-group-bg: #FFFFFF;
+  --ed-panel-radius: 20px;
+  --ed-group-radius: 14px;
+  --ed-row-h: 52px;
+  --ed-paper-radius: 6px;
+  --ed-paper-shadow: 0 1px 2px rgba(16, 24, 19, .05), 0 24px 48px -28px rgba(16, 24, 19, .28);
+
+  --ed-panel-w: 404px;
+  --ed-panel-w-wide: 440px;
+  --ed-panel-min: 340px;
+  --ed-panel-max: 560px;
+  --ed-rail-w: 76px;
+
+  --ed-tint-design: #E9E6F4;
+  --ed-tint-check: #E1EBF1;
+  --ed-tint-tailor: #F3ECD9;
+  --ed-tab-on: #E2E6E2;
+  --ed-select: #E6EEE8;
+  --ed-highlight: #E6EEE8;
+
+  --ed-btn-radius: 999px;
+  --ed-btn2-bg: rgba(16, 24, 19, .055);
+  --ed-kbd-bg: rgba(16, 24, 19, .06);
+  --ed-blank-bg: rgba(180, 138, 34, .14);
+  --ed-blank-ink: #8A6A1C;
+
+  --ed-glass: rgba(255, 255, 255, .72);
+  --ed-glass-blur: 24px;
+  --ed-glass-sat: 1.6;
+  --ed-glass-edge: inset 0 0 0 .5px rgba(255, 255, 255, .9);
+  --ed-float-shadow: 0 10px 30px -14px rgba(16, 24, 19, .30);
+  --ed-glass-fallback: rgba(255, 255, 255, .95);
+  --ed-lift-shadow: 0 14px 30px -18px rgba(16, 24, 19, .35);
+
+  --ed-avatar-bg: #D5E2D8;
+  --ed-ios-sep: rgba(60, 67, 62, .18);
+  --ed-ios-chev: #B4BAB6;
+  --ed-toggle-off: #DCE0DD;
+  --ed-saved-dot: #4E9A66;
+
+  --ed-ease: cubic-bezier(.2, .8, .2, 1);
+  --ed-fast: 120ms;
+  --ed-med: 220ms;
+  --ed-sheet: 250ms;
 }
 
 @theme inline {

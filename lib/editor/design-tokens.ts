@@ -66,3 +66,9 @@ export const PAGES = {
 } as const;
 
 export type PageSizeKey = keyof typeof PAGES;
+
+/** Locked default ink/accent for API payloads so editor components never hardcode hex. */
+export function defaultSeriesAccent(id: string): string {
+  const d = MAP[id] ?? MAP["11"];
+  return d?.accent || d?.ink || "currentColor";
+}

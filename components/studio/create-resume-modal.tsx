@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useStore, templateContentForSeries } from "@/lib/store";
@@ -32,10 +32,16 @@ export function CreateResumeModal({
   open,
   onOpenChange,
   defaultSeries = "11",
+  initialMode,
+  initialFile,
+  onInitialFileConsumed,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   defaultSeries?: string;
+  initialMode?: StepMode;
+  initialFile?: File | null;
+  onInitialFileConsumed?: () => void;
 }) {
   const router = useRouter();
   const { addDoc } = useStore();
@@ -49,10 +55,69 @@ export function CreateResumeModal({
   const [liText, setLiText] = useState("");
   const [uploading, setUploading] = useState(false);
 
+  const consumedFileRef = useRef<File | null>(null);
+
   const resetAndClose = () => {
     setMode("hub");
     onOpenChange(false);
   };
+
+  const processUploadedFile = async (f: File) => {
+    if (!f || uploading) return;
+    setUploading(true);
+    try {
+      const res = await apiParseResumeFile(f);
+      const p = res.parsed;
+      const cleanName = p.name
+        ? `${p.name} (Imported)`
+        : f.name.replace(/\.[^.]+$/, "");
+      toast.success(
+        `Imported ${res.stats.experienceCount} role(s) & ${res.stats.skillCount} skill(s) (${res.stats.confidence}% confidence)`
+      );
+      launchWithSeries(selectedSeries, cleanName, {
+        content: {
+          ...(p.name ? { name: p.name } : {}),
+          ...(p.role ? { role: p.role } : {}),
+          ...(p.email ? { email: p.email } : {}),
+          ...(p.phone ? { phone: p.phone } : {}),
+          location: p.location || "",
+          ...(p.linkedin ? { linkedin: p.linkedin } : {}),
+          ...(p.website ? { website: p.website } : {}),
+          summary: p.summary || "",
+          ...(p.experience.length > 0 ? { experience: p.experience } : {}),
+          ...(p.education.length > 0 ? { education: p.education } : {}),
+          ...(p.skills.length > 0 ? { skills: p.skills, areasOfExpertise: p.skills } : {}),
+          technicalSkills: p.technicalSkills,
+          ...(p.certifications.length > 0 ? { certifications: p.certifications } : {}),
+          ...(p.courses.length > 0 ? { courses: p.courses } : {}),
+          ...(p.awards.length > 0 ? { awards: p.awards } : {}),
+          ...(p.volunteering.length > 0 ? { volunteering: p.volunteering } : {}),
+          ...(p.references.length > 0 ? { references: p.references } : {}),
+        },
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Could not parse uploaded resume");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      consumedFileRef.current = null;
+      return;
+    }
+    if (initialMode) {
+      setMode(initialMode);
+    }
+    if (initialFile && consumedFileRef.current !== initialFile) {
+      consumedFileRef.current = initialFile;
+      setMode("upload");
+      onInitialFileConsumed?.();
+      void processUploadedFile(initialFile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialMode, initialFile]);
 
   const launchWithSeries = (seriesId: string, customTitle?: string, extraOpts?: any) => {
     const tpl = TEMPLATE_CATALOG.find((t) => t.id === seriesId) || TEMPLATE_CATALOG[0];
@@ -217,7 +282,7 @@ export function CreateResumeModal({
       {mode === "template" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" className="h-8 rounded-full px-2.5 text-xs" onClick={() => setMode("hub")}>
+            <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setMode("hub")}>
               <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back
             </Button>
             <Input
@@ -276,10 +341,10 @@ export function CreateResumeModal({
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            <Button variant="outline" className="rounded-full" onClick={resetAndClose}>
+            <Button variant="outline" onClick={resetAndClose}>
               Cancel
             </Button>
-            <Button className="rounded-full" onClick={() => launchWithSeries(selectedSeries)}>
+            <Button onClick={() => launchWithSeries(selectedSeries)}>
               Open Series {selectedSeries} in Studio <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
           </div>
@@ -288,7 +353,7 @@ export function CreateResumeModal({
 
       {mode === "jd" && (
         <div className="space-y-3.5">
-          <Button variant="ghost" size="sm" className="h-7 rounded-full px-2 text-xs" onClick={() => setMode("hub")}>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setMode("hub")}>
             <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to options
           </Button>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -320,7 +385,6 @@ export function CreateResumeModal({
               {!jobTitle.trim() && !jdText.trim() ? "Enter a job title or description to continue" : "Ready to analyze & tailor"}
             </span>
             <Button
-              className="rounded-full"
               disabled={!jobTitle.trim() && !jdText.trim()}
               onClick={handleTailorFromJd}
             >
@@ -333,7 +397,7 @@ export function CreateResumeModal({
       {mode === "upload" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" className="h-7 rounded-full px-2 text-xs" onClick={() => setMode("hub")}>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setMode("hub")}>
               <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to options
             </Button>
             <select
@@ -348,7 +412,17 @@ export function CreateResumeModal({
               ))}
             </select>
           </div>
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sage-line bg-sage-mist/40 px-6 py-10 text-center transition-colors hover:bg-sage-mist">
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer?.files?.[0];
+              if (f) void processUploadedFile(f);
+            }}
+            className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sage-line bg-sage-mist/40 px-6 py-10 text-center transition-colors hover:bg-sage-mist"
+          >
             {uploading ? (
               <>
                 <Loader2 className="h-7 w-7 animate-spin text-primary" />
@@ -366,55 +440,18 @@ export function CreateResumeModal({
               className="hidden"
               accept=".pdf,.docx,.txt"
               disabled={uploading}
-              onChange={async (e) => {
+              onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (!f) return;
-                setUploading(true);
-                try {
-                  const res = await apiParseResumeFile(f);
-                  const p = res.parsed;
-                  const cleanName = p.name
-                    ? `${p.name} (Imported)`
-                    : f.name.replace(/\.[^.]+$/, "");
-                  toast.success(
-                    `Imported ${res.stats.experienceCount} role(s) & ${res.stats.skillCount} skill(s) (${res.stats.confidence}% confidence)`
-                  );
-                  launchWithSeries(selectedSeries, cleanName, {
-                    content: {
-                      ...(p.name ? { name: p.name } : {}),
-                      ...(p.role ? { role: p.role } : {}),
-                      ...(p.email ? { email: p.email } : {}),
-                      ...(p.phone ? { phone: p.phone } : {}),
-                      location: p.location || "",
-                      ...(p.linkedin ? { linkedin: p.linkedin } : {}),
-                      ...(p.website ? { website: p.website } : {}),
-                      summary: p.summary || "",
-                      ...(p.experience.length > 0 ? { experience: p.experience } : {}),
-                      ...(p.education.length > 0 ? { education: p.education } : {}),
-                      ...(p.skills.length > 0 ? { skills: p.skills, areasOfExpertise: p.skills } : {}),
-                      technicalSkills: p.technicalSkills,
-                      ...(p.certifications.length > 0 ? { certifications: p.certifications } : {}),
-                      ...(p.courses.length > 0 ? { courses: p.courses } : {}),
-                      ...(p.awards.length > 0 ? { awards: p.awards } : {}),
-                      ...(p.volunteering.length > 0 ? { volunteering: p.volunteering } : {}),
-                      ...(p.references.length > 0 ? { references: p.references } : {}),
-                    },
-                  });
-                } catch (err: any) {
-                  toast.error(err?.message || "Could not parse uploaded resume");
-                } finally {
-                  setUploading(false);
-                }
-              }}
-            />
+                if (f) void processUploadedFile(f);
+              }}            />
           </label>
         </div>
       )}
 
       {mode === "linkedin" && (
         <div className="space-y-3.5">
-          <Button variant="ghost" size="sm" className="h-7 rounded-full px-2 text-xs" onClick={() => setMode("hub")}>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setMode("hub")}>
             <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to options
           </Button>
           <Field label="LinkedIn Profile URL (optional)">
@@ -435,7 +472,6 @@ export function CreateResumeModal({
           </Field>
           <div className="flex items-center justify-end gap-2 pt-1">
             <Button
-              className="rounded-full"
               disabled={uploading || liText.trim().length < 20}
               onClick={async () => {
                 setUploading(true);

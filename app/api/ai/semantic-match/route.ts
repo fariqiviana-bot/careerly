@@ -91,7 +91,12 @@ export async function POST(req: NextRequest) {
 
       if (req.signal.aborted || (!ai.ok && ai.aborted)) {
         // Never refund Free credit on manual user abort
-        return NextResponse.json({ error: "Request aborted", code: "REQUEST_ABORTED" }, { status: 499 });
+        actualWords = 0;
+        await guard.reconcile(0);
+        return NextResponse.json(
+          { error: "Request aborted", code: "REQUEST_ABORTED" },
+          { status: 499, headers: { "Cache-Control": "no-store" } }
+        );
       }
 
       if (ai.ok && ai.data) {
@@ -111,6 +116,7 @@ export async function POST(req: NextRequest) {
               ...criticalGaps.map((g) => g.reason),
             ].join(" "))
           );
+          await guard.reconcile(actualWords);
 
           return NextResponse.json(
             {
@@ -128,13 +134,22 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      actualWords = Math.max(
-        1,
-        countWords([
-          ...local.transferableSkills.map((t) => `${t.transferRationale} ${t.suggestedRewrite}`),
-          ...local.criticalGaps.map((g) => g.reason),
-        ].join(" "))
-      );
+      actualWords = 0;
+      let creditRefunded = false;
+      if (guard.quotaMode === "free_credit") {
+        creditRefunded = await guard.refundFreeCredit({
+          upstreamError: true,
+          emittedAnyToken: false,
+          aborted: false,
+        });
+      } else {
+        await guard.reconcile(0);
+      }
+
+      const freeCreditsRemaining =
+        typeof guard.freeCreditRemaining === "number"
+          ? guard.freeCreditRemaining + (creditRefunded ? 1 : 0)
+          : undefined;
 
       return NextResponse.json(
         {
@@ -142,12 +157,19 @@ export async function POST(req: NextRequest) {
           mode: "smart-local",
           provider: "local",
           model: "semantic-deterministic",
-          ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
+          ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining, creditRefunded } : {}),
         },
         { status: 200, headers: { "Cache-Control": "no-store" } }
       );
+    } catch (innerErr) {
+      if (!req.signal.aborted && guard.quotaMode === "free_credit") {
+        await guard
+          .refundFreeCredit({ upstreamError: true, emittedAnyToken: false, aborted: false })
+          .catch(() => {});
+      }
+      throw innerErr;
     } finally {
-      await guard.reconcile(actualWords > 0 ? actualWords : 60).catch(() => {});
+      await guard.reconcile(actualWords).catch(() => {});
     }
   } catch (err) {
     console.error("[POST /api/ai/semantic-match]", err);

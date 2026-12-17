@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, RefreshCw, Home } from "lucide-react";
+import { Leaf } from "lucide-react";
 
 export default function RouteError({
   error,
@@ -11,43 +11,69 @@ export default function RouteError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [countdown, setCountdown] = useState(30);
+  const [stamp, setStamp] = useState("");
+
   useEffect(() => {
-    // Log sanitized client digest only (never dump PII or resume payloads)
     console.error("[farnavi:route-error]", error?.digest || error?.name || "unexpected_error");
+    const now = new Date();
+    setStamp(
+      `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+    );
   }, [error]);
 
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setCountdown((c) => {
+        if (c <= 1) {
+          window.clearInterval(id);
+          reset();
+          return 0;
+        }
+        return c - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [reset]);
+
+  const refCode = error?.digest ? error.digest.slice(0, 8).toUpperCase() : "SRV-503";
+
   return (
-    <div className="flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <AlertTriangle className="h-6 w-6" />
-        </div>
-        <h1 className="text-lg font-semibold text-foreground">Something went wrong</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          An unexpected error interrupted this view. Your saved documents remain safe in your workspace.
+    <div className="app-v5 flex min-h-[78vh] items-center justify-center px-4 py-12">
+      <div className="app-sec flex w-full max-w-md flex-col items-center text-center">
+        <Leaf
+          strokeWidth={1.5}
+          className="h-12 w-12 text-[var(--app-sage-600)]"
+          aria-hidden="true"
+        />
+        <h1 className="app-serif mt-4 text-[24px] font-normal leading-tight text-[var(--app-ink)]">
+          Farnavi isn&apos;t loading right now
+        </h1>
+        <p className="mt-2 max-w-[320px] text-[13px] leading-relaxed text-[var(--app-ink-3)]">
+          This is on our side, not yours. Your documents are safe. We&apos;ll try again in{" "}
+          {countdown} s.
         </p>
-        {error?.digest && (
-          <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-            Reference ID: {error.digest}
-          </p>
-        )}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={() => reset()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+            className="app-btn-primary app-focus inline-flex h-9 cursor-pointer items-center px-4 text-[13px]"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Try Again
+            Try again
           </button>
           <Link
-            href="/documents"
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-muted"
+            href="/help"
+            className="app-btn-secondary app-focus inline-flex h-9 items-center px-4 text-[13px]"
           >
-            <Home className="h-3.5 w-3.5" />
-            Back to Workspace
+            Status page
           </Link>
         </div>
+
+        <p className="app-mono mt-5 text-[11px] text-[var(--app-ink-3)]">
+          Error 503 · ref {refCode}
+          {stamp ? ` · ${stamp}` : ""}
+        </p>
       </div>
     </div>
   );

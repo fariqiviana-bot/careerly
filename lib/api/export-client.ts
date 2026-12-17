@@ -1,4 +1,5 @@
 import type { ExportDocKind } from "@/lib/server/docx-injector";
+import { extractPaywallError, PaywallError } from "@/lib/api/entitlements-client";
 
 export interface ClientExportLayoutOptions {
   visibility?: Record<string, boolean>;
@@ -28,6 +29,24 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export async function apiDownloadInjectedDocx(
   payload: {
     seriesId: string;
@@ -48,6 +67,8 @@ export async function apiDownloadInjectedDocx(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
+    const pw = extractPaywallError(res.status, err);
+    if (pw) throw new PaywallError(pw);
     throw new Error(err?.detail || err?.error || `DOCX export failed (${res.status})`);
   }
   const blob = await res.blob();
@@ -72,6 +93,8 @@ export async function apiDownloadZipBundle(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
+    const pw = extractPaywallError(res.status, err);
+    if (pw) throw new PaywallError(pw);
     throw new Error(err?.detail || err?.error || `ZIP export failed (${res.status})`);
   }
   const blob = await res.blob();
@@ -95,6 +118,7 @@ export async function apiDownloadTxt(
   const safe = sanitizeFileBase(payload.fileName);
   triggerBlobDownload(blob, `${safe}_ATS.txt`);
 }
+
 export interface ShareLinkRecord {
   id: string;
   token: string;
@@ -121,8 +145,12 @@ export async function apiUpsertShareLink(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(opts),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || "Could not update share link");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const pw = extractPaywallError(res.status, data);
+    if (pw) throw new PaywallError(pw);
+    throw new Error(data?.error || "Could not update share link");
+  }
   return data.share;
 }
 
@@ -144,17 +172,59 @@ export interface ExportVectorPdfPayload {
   headerFooter?: Record<string, any>;
 }
 
-export async function apiDownloadVectorPdf(payload: ExportVectorPdfPayload): Promise<void> {
-  const res = await fetch("/api/export/pdf", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
+export interface ExportPdfOptions {
+  signal?: AbortSignal;
+  maxRetries?: number;
+  onStatus?: (message: string, attempt: number) => void;
+}
+
+/**
+ * Downloads print-ready Vector PDF. Automatically retries up to 3 times with
+ * exponential backoff on 503 PDF_QUEUE_FULL (honoring Retry-After header) so
+ * users see calm progress messaging instead of a raw error.
+ */
+export async function apiDownloadVectorPdf(
+  payload: ExportVectorPdfPayload,
+  opts?: ExportPdfOptions
+): Promise<void> {
+  const maxRetries = opts?.maxRetries ?? 3;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const res = await fetch("/api/export/pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: opts?.signal,
+    });
+
+    if (res.ok) {
+      const blob = await res.blob();
+      const safeBase = sanitizeFileBase(payload.fileName || "Farnavi_Resume", "Farnavi_Resume");
+      triggerBlobDownload(blob, `${safeBase}_${payload.mode || "resume"}_${payload.pageSize}.pdf`);
+      return;
+    }
+
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `PDF export failed (${res.status})`);
+    const pw = extractPaywallError(res.status, err);
+    if (pw) throw new PaywallError(pw);
+
+    if (res.status === 503 && (err?.code === "PDF_QUEUE_FULL" || attempt < maxRetries)) {
+      if (attempt < maxRetries) {
+        const retryHeader = Number(res.headers.get("retry-after") || 3);
+        const baseSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 3;
+        const backoffMs = Math.min(10_000, Math.round(baseSec * 1000 * Math.pow(1.5, attempt)));
+        opts?.onStatus?.(
+          attempt === 0
+            ? "Preparing your print-ready PDF..."
+            : `Finishing high-resolution PDF render (retry ${attempt + 1}/${maxRetries})...`,
+          attempt + 1
+        );
+        await sleepAbortable(backoffMs, opts?.signal);
+        continue;
+      }
+      throw new Error("Our PDF studio is finishing a burst of renders. Please tap Download once more.");
+    }
+
+    throw new Error(err?.error || `PDF export failed (${res.status})`);
   }
-  const blob = await res.blob();
-  const safeBase = (payload.fileName || "Farnavi_Resume").replace(/[^a-zA-Z0-9_\-]/g, "_");
-  triggerBlobDownload(blob, `${safeBase}_${payload.mode || "resume"}_${payload.pageSize}.pdf`);
 }

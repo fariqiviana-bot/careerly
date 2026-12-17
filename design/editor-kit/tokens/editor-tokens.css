@@ -1,0 +1,59 @@
+/* ==========================================================================
+   FARNAVI Editor tokens · frame v20 · approved 2026-12-13
+   PASTE at the END of the existing :root { } in app/globals.css,
+   AFTER the dashboard kit's --app-* tokens (and the dashboard frame v10 tokens).
+   If a name below already exists from the dashboard v10 update, keep ONE copy (same value).
+   Do NOT change or remove any existing variable. No hex in components.
+   ========================================================================== */
+
+  /* ---- Page (same as dashboard v10) ---- */
+  --app-bg: #F1F3F0;
+  --app-bg-wash-1: rgba(188, 214, 195, .55);   /* sage, top-left  : radial 700x520 at 22% 8% */
+  --app-bg-wash-2: rgba(204, 222, 232, .45);   /* mist, top-right : radial 760x560 at 88% 4% */
+
+  /* ---- Editor surfaces ---- */
+  --ed-panel-bg: #F8F9F7;          /* Write/Design/Check/Tailor panel sheet (flat, no shadow) */
+  --ed-group-bg: #FFFFFF;          /* iOS grouped rows inside the panel */
+  --ed-panel-radius: 20px;
+  --ed-group-radius: 14px;
+  --ed-row-h: 52px;                /* list row; 44px min tap target */
+  --ed-paper-radius: 6px;
+  --ed-paper-shadow: 0 1px 2px rgba(16, 24, 19, .05), 0 24px 48px -28px rgba(16, 24, 19, .28);   /* the ONLY big shadow: the page itself */
+
+  /* ---- Panel width (approved) ---- */
+  --ed-panel-w: 404px;             /* default; 440px when window > 1600px */
+  --ed-panel-w-wide: 440px;
+  --ed-panel-min: 340px;
+  --ed-panel-max: 560px;
+  --ed-rail-w: 76px;
+
+  /* ---- Active / selected tints (no rings) ---- */
+  --app-active: #E2EBE4;           /* Write tile, selected rows, selected option */
+  --ed-tint-design: #E9E6F4;       /* Design tile (heather) */
+  --ed-tint-check: #E1EBF1;        /* Check tile (mist) */
+  --ed-tint-tailor: #F3ECD9;       /* Tailor tile (gold) */
+  --ed-tab-on: #E2E6E2;            /* doc tabs + Recruiter/ATS view selected pill */
+  --ed-select: #E6EEE8;            /* selected card/option fill (+ check badge) */
+  --ed-highlight: #E6EEE8;         /* block highlighted on the canvas when its row is open */
+
+  /* ---- Controls ---- */
+  --ed-btn-radius: 999px;
+  --ed-btn2-bg: rgba(16, 24, 19, .055);   /* secondary buttons, chips (Pick another, Skip …) */
+  --ed-kbd-bg: rgba(16, 24, 19, .06);     /* ⌘K, ⌘J chips */
+  --ed-blank-bg: rgba(180, 138, 34, .14); /* [__%] blank Sage left for the user */
+  --ed-blank-ink: #8A6A1C;
+
+  /* ---- Floating controls = the ONLY glass ---- */
+  --ed-glass: rgba(255, 255, 255, .72);
+  --ed-glass-blur: 24px;
+  --ed-glass-sat: 1.6;
+  --ed-glass-edge: inset 0 0 0 .5px rgba(255, 255, 255, .9);
+  --ed-float-shadow: 0 10px 30px -14px rgba(16, 24, 19, .30);
+  --ed-glass-fallback: rgba(255, 255, 255, .95);
+  --ed-lift-shadow: 0 14px 30px -18px rgba(16, 24, 19, .35);
+
+  /* ---- Motion ---- */
+  --ed-ease: cubic-bezier(.2, .8, .2, 1);
+  --ed-fast: 120ms;    /* hover */
+  --ed-med: 220ms;     /* push/pop between panel levels, tab slide */
+  --ed-sheet: 250ms;   /* menus, sheets (spring 380/30) */

@@ -63,3 +63,6 @@ tmp-visual-diff/
 .farnavi-uploads/
 
 .farnavi-storage/
+
+# Visual dashboard diff output
+design-check/

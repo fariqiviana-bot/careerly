@@ -1,191 +1,808 @@
 "use client";
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useStore, type DocType } from "@/lib/store";
+import { toast } from "sonner";
+import { useStore, baseContent, type Doc, type DocType } from "@/lib/store";
+import {
+  useEntitlements,
+  PaywallError,
+  type PaywallErrorInfo,
+} from "@/lib/api/entitlements-client";
+import {
+  apiListDocumentsSummary,
+  apiPermanentDeleteDocument,
+  apiRestoreDocumentById,
+  type DocumentSummaryItem,
+} from "@/lib/api/documents-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { DocCard } from "@/components/doc-card";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
-import { PageHeader, EmptyState } from "@/components/shared";
-import { Plus, Files, LayoutGrid, List, Crown } from "lucide-react";
+import { PageCanvas, PageHeader, EmptyState, DangerConfirm } from "@/components/shared";
+import { FarnaviPaywallModal } from "@/components/ds/primitives";
+import {
+  Plus,
+  Files,
+  LayoutGrid,
+  List,
+  Trash2,
+  RotateCcw,
+  Loader2,
+  Search,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const TABS: { id: DocType | "all"; label: string }[] = [
+const PAGE_SIZE = 24;
+
+const TABS: { id: DocType | "all" | "trash"; label: string }[] = [
   { id: "all", label: "All" },
   { id: "resume", label: "Resumes" },
   { id: "cover", label: "Cover Letters" },
-  { id: "tailored", label: "Auto-tailored" },
+  { id: "tailored", label: "Tailored" },
   { id: "website", label: "Websites" },
+  { id: "trash", label: "Trash (30d)" },
 ];
+
+function summaryToFallbackDoc(s: DocumentSummaryItem): Doc {
+  return {
+    id: s.id,
+    type: (s.type as DocType) || "resume",
+    title: s.title || "Untitled",
+    template: s.seriesId || "11",
+    series: s.seriesId || "11",
+    accent: s.accent || "#202124",
+    font: s.font || "Merriweather",
+    score: Number.isFinite(Number(s.score)) ? Number(s.score) : 0,
+    pinned: Boolean(s.pinned),
+    label: s.label || undefined,
+    slug: s.slug || undefined,
+    language: s.language || "English",
+    activeTab: (s.activeTab as "resume" | "cover" | "references") || "resume",
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+    content: baseContent(),
+  };
+}
+
+function daysUntilPurge(deletedAt?: string | null): number {
+  if (!deletedAt) return 30;
+  const ts = Date.parse(deletedAt);
+  if (Number.isNaN(ts)) return 30;
+  const elapsedDays = Math.floor((Date.now() - ts) / 86_400_000);
+  return Math.max(1, 30 - elapsedDays);
+}
 
 function DocumentsInner() {
   const router = useRouter();
   const sp = useSearchParams();
-  const { docs, addDoc, user, setUser } = useStore();
+  const { docs, authenticated } = useStore();
+  const { entitlements, refresh: refreshEntitlements } = useEntitlements(authenticated);
+
   const [tab, setTab] = useState<string>(sp.get("tab") || "all");
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [sort, setSort] = useState("updated");
   const [createOpen, setCreateOpen] = useState(false);
 
+  // Active documents summary cursor pagination
+  const [summaryItems, setSummaryItems] = useState<DocumentSummaryItem[]>([]);
+  const [summaryCursor, setSummaryCursor] = useState<string | null>(null);
+  const [summaryHasMore, setSummaryHasMore] = useState(false);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+  const [loadingMoreSummary, setLoadingMoreSummary] = useState(false);
+
+  // 30-day Trash summary cursor pagination
+  const [trashItems, setTrashItems] = useState<DocumentSummaryItem[]>([]);
+  const [trashCursor, setTrashCursor] = useState<string | null>(null);
+  const [trashHasMore, setTrashHasMore] = useState(false);
+  const [loadingTrash, setLoadingTrash] = useState(false);
+  const [busyTrashId, setBusyTrashId] = useState<string | null>(null);
+  const [permanentDeleteId, setPermanentDeleteId] = useState<string | null>(null);
+
+  // Unified Paywall modal state
+  const [paywallInfo, setPaywallInfo] = useState<PaywallErrorInfo | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+
   useEffect(() => {
     const t = sp.get("tab");
     if (t) setTab(t);
   }, [sp]);
 
+  const loadActiveFirstPage = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!authenticated) {
+        setSummaryItems([]);
+        setSummaryCursor(null);
+        setSummaryHasMore(false);
+        return;
+      }
+      setLoadingSummary(true);
+      try {
+        const page = await apiListDocumentsSummary({ limit: PAGE_SIZE, signal });
+        if (!signal?.aborted) {
+          setSummaryItems(page.documents);
+          setSummaryCursor(page.nextCursor);
+          setSummaryHasMore(page.hasMore);
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.warn("[documents] summary load warning:", err);
+        }
+      } finally {
+        if (!signal?.aborted) setLoadingSummary(false);
+      }
+    },
+    [authenticated]
+  );
+
+  const loadTrashFirstPage = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!authenticated) {
+        setTrashItems([]);
+        setTrashCursor(null);
+        setTrashHasMore(false);
+        return;
+      }
+      setLoadingTrash(true);
+      try {
+        const page = await apiListDocumentsSummary({ limit: PAGE_SIZE, trash: true, signal });
+        if (!signal?.aborted) {
+          setTrashItems(page.documents);
+          setTrashCursor(page.nextCursor);
+          setTrashHasMore(page.hasMore);
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.warn("[documents] trash load warning:", err);
+        }
+      } finally {
+        if (!signal?.aborted) setLoadingTrash(false);
+      }
+    },
+    [authenticated]
+  );
+
+  // Sync first page with authenticated state & store doc count changes (delete/duplicate/create)
+  const storeDocIdsKey = useMemo(() => docs.map((d) => d.id).join(","), [docs]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const ctrl = new AbortController();
+    loadActiveFirstPage(ctrl.signal);
+    if (tab === "trash") {
+      loadTrashFirstPage(ctrl.signal);
+    }
+    return () => ctrl.abort();
+  }, [authenticated, storeDocIdsKey, tab, loadActiveFirstPage, loadTrashFirstPage]);
+
+  const handleLoadMoreActive = async () => {
+    if (!summaryCursor || loadingMoreSummary) return;
+    setLoadingMoreSummary(true);
+    try {
+      const next = await apiListDocumentsSummary({ limit: PAGE_SIZE, cursor: summaryCursor });
+      setSummaryItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        const appended = next.documents.filter((x) => !seen.has(x.id));
+        return [...prev, ...appended];
+      });
+      setSummaryCursor(next.nextCursor);
+      setSummaryHasMore(next.hasMore);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not load more documents");
+    } finally {
+      setLoadingMoreSummary(false);
+    }
+  };
+
+  const handleLoadMoreTrash = async () => {
+    if (!trashCursor || loadingTrash) return;
+    setLoadingTrash(true);
+    try {
+      const next = await apiListDocumentsSummary({ limit: PAGE_SIZE, cursor: trashCursor, trash: true });
+      setTrashItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        const appended = next.documents.filter((x) => !seen.has(x.id));
+        return [...prev, ...appended];
+      });
+      setTrashCursor(next.nextCursor);
+      setTrashHasMore(next.hasMore);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not load more trashed documents");
+    } finally {
+      setLoadingTrash(false);
+    }
+  };
+
+  const handleRestoreTrashed = async (item: DocumentSummaryItem) => {
+    setBusyTrashId(item.id);
+    try {
+      await apiRestoreDocumentById(item.id);
+      setTrashItems((prev) => prev.filter((t) => t.id !== item.id));
+      toast.success(`Restored "${item.title}"`);
+      refreshEntitlements();
+      window.location.reload();
+    } catch (err: any) {
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+      } else {
+        toast.error(err?.message || "Could not restore document");
+      }
+    } finally {
+      setBusyTrashId(null);
+    }
+  };
+
+  const handlePermanentDelete = async (id: string) => {
+    setBusyTrashId(id);
+    try {
+      await apiPermanentDeleteDocument(id);
+      setTrashItems((prev) => prev.filter((t) => t.id !== id));
+      toast.success("Document permanently deleted");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not permanently delete document");
+    } finally {
+      setBusyTrashId(null);
+    }
+  };
+
+  // Merge live store docs (instant reactivity for DocCard rename/pin/duplicate/delete)
+  // with cursor-paginated summary items (for workspaces beyond initial load).
+  const mergedActiveDocs = useMemo<Doc[]>(() => {
+    if (!authenticated || summaryItems.length === 0) return docs;
+    const storeById = new Map(docs.map((d) => [d.id, d]));
+    const seen = new Set<string>();
+    const out: Doc[] = [];
+
+    for (const d of docs) {
+      if (!summaryItems.some((s) => s.id === d.id)) {
+        out.push(d);
+        seen.add(d.id);
+      }
+    }
+    for (const s of summaryItems) {
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      const live = storeById.get(s.id);
+      out.push(live ?? summaryToFallbackDoc(s));
+    }
+    return out;
+  }, [authenticated, docs, summaryItems]);
+
   const list = useMemo(
     () =>
-      docs
-        .filter((d) => (tab === "all" || d.type === tab) && d.title.toLowerCase().includes(q.toLowerCase()))
+      mergedActiveDocs
+        .filter(
+          (d) =>
+            (tab === "all" || d.type === tab) &&
+            d.title.toLowerCase().includes(q.toLowerCase())
+        )
         .sort(
           (a, b) =>
             Number(b.pinned) - Number(a.pinned) ||
-            (sort === "updated" ? b.updatedAt.localeCompare(a.updatedAt) : a.title.localeCompare(b.title))
+            (sort === "updated"
+              ? b.updatedAt.localeCompare(a.updatedAt)
+              : a.title.localeCompare(b.title))
         ),
-    [docs, tab, q, sort]
+    [mergedActiveDocs, tab, q, sort]
   );
 
+  const filteredTrash = useMemo(
+    () =>
+      trashItems.filter((d) =>
+        d.title.toLowerCase().includes(q.toLowerCase())
+      ),
+    [trashItems, q]
+  );
+
+  const activeResumeCount = useMemo(
+    () => mergedActiveDocs.filter((d) => d.type === "resume" || d.type === "tailored").length,
+    [mergedActiveDocs]
+  );
+  const activeCoverCount = useMemo(
+    () => mergedActiveDocs.filter((d) => d.type === "cover").length,
+    [mergedActiveDocs]
+  );
+
+  const isPro = entitlements?.tier === "pro";
+
+  const resumeQuotaFull = Boolean(
+    !isPro && entitlements && activeResumeCount >= entitlements.limits.maxResumes
+  );
+  const coverQuotaFull = Boolean(
+    !isPro && entitlements && activeCoverCount >= entitlements.limits.maxCoverLetters
+  );
+  const aiRewritesFull = Boolean(
+    !isPro && entitlements && entitlements.freeCredits.aiRewrites.remaining <= 0
+  );
+  const semanticAuditsFull = Boolean(
+    !isPro && entitlements && entitlements.freeCredits.semanticAudits.remaining <= 0
+  );
+  const visionImportsFull = Boolean(
+    !isPro && entitlements && entitlements.freeCredits.visionImports.remaining <= 0
+  );
+  const anyQuotaFull =
+    resumeQuotaFull ||
+    coverQuotaFull ||
+    aiRewritesFull ||
+    semanticAuditsFull ||
+    visionImportsFull;
+
   return (
-    <div>
+    <PageCanvas>
       <PageHeader
-        title="My Documents"
-        sub="All 8 uploaded resume templates, matching cover letters, and your personal portfolio website."
+        title="Documents"
+        count={mergedActiveDocs.length}
+        sub="Resumes, cover letters and 30-day trash."
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full text-xs"
-              onClick={() => router.push("/pricing")}
-              title="Manage your Farnavi plan"
-            >
-              <Crown className="mr-1.5 h-3.5 w-3.5 text-accent-foreground" />
-              {user.plan === "Pro" ? "Pro Plan Active" : "Upgrade to Pro"}
+          <>
+            {anyQuotaFull && (
+              <Button
+                variant="outline"
+                onClick={() => router.push("/pricing")}
+                title="Manage your Farnavi plan"
+                className="h-9"
+              >
+                View plans
+              </Button>
+            )}
+            <Button onClick={() => setCreateOpen(true)} className="h-9">
+              <Plus strokeWidth={1.5} className="h-4 w-4" />
+              Create new
             </Button>
-            <Button className="rounded-full" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" /> Create New
-            </Button>
-          </div>
+          </>
         }
       />
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Tabs value={tab} onValueChange={setTab} className="min-w-0 flex-1">
-          <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-full bg-muted p-1 scrollbar-thin">
-            {TABS.map((t) => {
-              const n = t.id === "all" ? docs.length : docs.filter((d) => d.type === t.id).length;
-              return (
-                <TabsTrigger key={t.id} value={t.id} className="rounded-full text-xs md:text-sm">
-                  {t.label}
-                  <span className="ml-1.5 text-muted-foreground">{n}</span>
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
-        </Tabs>
-        <Input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search documents…"
-          className="w-full rounded-full sm:w-56"
-        />
-        <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="w-36 rounded-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="updated">Last edited</SelectItem>
-            <SelectItem value="name">Name</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="hidden rounded-full border border-border p-0.5 md:flex">
-          <Button
-            variant={view === "grid" ? "secondary" : "ghost"}
-            size="icon"
-            className="h-8 w-8 rounded-full"
-            onClick={() => setView("grid")}
+      <div className="space-y-5">
+        {/* Live Single-Source Entitlements Bar (slim 44px row, #F7F8F6, radius 12px, ring #EFEFEE) */}
+        {authenticated && entitlements && (
+          <div
+            data-testid="documents-entitlements-bar"
+            className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[12px] bg-[#F7F8F6] px-3.5 py-2 text-[12.5px] ring-1 ring-[#EFEFEE]"
           >
-            <LayoutGrid className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={view === "list" ? "secondary" : "ghost"}
-            size="icon"
-            className="h-8 w-8 rounded-full"
-            onClick={() => setView("list")}
-          >
-            <List className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {list.length === 0 ? (
-        <EmptyState
-          icon={<Files className="h-6 w-6" />}
-          title="Your shining professional image"
-          sub="Start from one of your 8 signature templates, tailor to a job description, or import from LinkedIn."
-          action={
-            <Button className="rounded-full" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" /> Create New Resume
-            </Button>
-          }
-        />
-      ) : view === "grid" ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {/* Dashed Quick-Create Card (Teal / Kickresume / Resume.io pattern) */}
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="group flex min-h-[320px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sage-line bg-card/50 p-6 text-center transition-all hover:-translate-y-1 hover:border-primary hover:bg-sage-mist/30"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sage-mist text-primary transition-transform group-hover:scale-110">
-              <Plus className="h-6 w-6" />
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  "inline-flex shrink-0 items-center rounded-[7px] bg-white px-2.5 py-0.5 text-[12px] font-semibold ring-1 ring-[#EFEFEE]",
+                  isPro ? "text-[#22704C]" : "text-[#0E100F]"
+                )}
+              >
+                {isPro ? `Pro (${entitlements.sku})` : "Free plan"}
+              </span>
+              <span className="text-[#878C89]" aria-hidden="true">
+                ·
+              </span>
+              <span className="truncate text-[#4A4F4C]">
+                {isPro
+                  ? "Unlimited documents across all 8 locked series"
+                  : activeResumeCount > entitlements.limits.maxResumes ||
+                      activeCoverCount > entitlements.limits.maxCoverLetters
+                    ? "Clean PDF on Series 11, 12 & 14 · Existing documents remain editable"
+                    : "Clean PDF on Series 11, 12 & 14"}
+              </span>
             </div>
-            <div className="mt-3 text-sm font-semibold text-foreground">Create New Resume</div>
-            <p className="mt-1 max-w-[180px] text-xs text-muted-foreground">
-              Pick from 8 templates, match a job ad, or import LinkedIn
-            </p>
-          </button>
 
-          {list.map((d) => (
-            <DocCard key={d.id} doc={d} />
-          ))}
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          {list.map((d, i) => (
-            <button
-              key={d.id}
-              onClick={() => router.push(`/editor/${d.id}`)}
-              className={cn(
-                "flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-muted",
-                i > 0 && "border-t border-border"
-              )}
-            >
-              <div className="h-10 w-8 rounded border border-border" style={{ borderTopColor: d.accent, borderTopWidth: 3 }} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{d.title}</div>
-                <div className="text-xs text-muted-foreground">
-                  Series {d.series || d.template} · edited {((d.updatedAt && !isNaN(new Date(d.updatedAt).getTime())) ? new Date(d.updatedAt).toLocaleDateString() : "Today")}
-                </div>
+            {!isPro && (
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] tabular-nums text-[#878C89]">
+                <span>
+                  Resumes{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      resumeQuotaFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {activeResumeCount}/{entitlements.limits.maxResumes}
+                  </strong>
+                </span>
+                <span>
+                  Covers{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      coverQuotaFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {activeCoverCount}/{entitlements.limits.maxCoverLetters}
+                  </strong>
+                </span>
+                <span>
+                  AI rewrites{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      aiRewritesFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {entitlements.freeCredits.aiRewrites.remaining}/
+                    {entitlements.freeCredits.aiRewrites.limit}
+                  </strong>
+                </span>
+                <span>
+                  JD scan{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      semanticAuditsFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {entitlements.freeCredits.semanticAudits.remaining}/
+                    {entitlements.freeCredits.semanticAudits.limit}
+                  </strong>
+                </span>
+                <span>
+                  Vision{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      visionImportsFull ? "text-[#A34E62]" : "text-[#0E100F]"
+                    )}
+                  >
+                    {entitlements.freeCredits.visionImports.remaining}/
+                    {entitlements.freeCredits.visionImports.limit}
+                  </strong>
+                </span>
               </div>
-              {d.score > 0 && (
-                <span className="rounded-full bg-sage-mist px-2 py-0.5 text-xs font-medium text-primary">{d.score}%</span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
-      <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
-    </div>
+        {/* Controls Row: Underline Text Tabs + Grey 220px Search + Sort + Grid/List Segmented */}
+        <div className="flex flex-col gap-3 border-b border-[#EFEFEE] pb-0 lg:flex-row lg:items-end lg:justify-between">
+          <Tabs value={tab} onValueChange={setTab} className="min-w-0 flex-1">
+            <TabsList className="v5-tabs-underline flex w-full justify-start overflow-x-auto scrollbar-thin">
+              {TABS.map((t) => {
+                const n =
+                  t.id === "all"
+                    ? mergedActiveDocs.length
+                    : t.id === "trash"
+                      ? trashItems.length
+                      : mergedActiveDocs.filter((d) => d.type === t.id).length;
+                return (
+                  <TabsTrigger
+                    key={t.id}
+                    value={t.id}
+                    className="v5-tab-trigger shrink-0 gap-1.5"
+                  >
+                    <span>{t.label}</span>
+                    {(t.id !== "trash" || trashItems.length > 0) && (
+                      <span className="text-[11.5px] font-normal tabular-nums text-[#878C89]">
+                        {n}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          </Tabs>
+
+          <div className="flex flex-wrap items-center gap-2 pb-2.5 lg:shrink-0">
+            <div className="relative min-w-0 flex-1 sm:w-[220px] sm:flex-none">
+              <Search
+                strokeWidth={1.5}
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#878C89]"
+              />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tab === "trash" ? "Search trash…" : "Search documents…"}
+                className="v5-input-muted w-full pl-8 text-[13px]"
+              />
+            </div>
+
+            {tab !== "trash" && (
+              <>
+                <Select value={sort} onValueChange={setSort}>
+                  <SelectTrigger className="h-9 w-[136px] rounded-[10px] border-[#E7E7E6] bg-white text-[13px] text-[#0E100F]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="updated">Last edited</SelectItem>
+                    <SelectItem value="name">Name</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <div
+                  role="group"
+                  aria-label="View mode"
+                  className="hidden h-9 items-center rounded-[10px] bg-[#F4F4F5] p-0.5 md:inline-flex"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setView("grid")}
+                    aria-label="Grid view"
+                    aria-pressed={view === "grid"}
+                    className={cn(
+                      "inline-flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
+                      view === "grid"
+                        ? "bg-white text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
+                        : "text-[#878C89] hover:text-[#0E100F]"
+                    )}
+                  >
+                    <LayoutGrid strokeWidth={1.5} className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setView("list")}
+                    aria-label="List view"
+                    aria-pressed={view === "list"}
+                    className={cn(
+                      "inline-flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors",
+                      view === "list"
+                        ? "bg-white text-[#0E100F] shadow-[0_1px_2px_rgba(14,16,15,0.08)]"
+                        : "text-[#878C89] hover:text-[#0E100F]"
+                    )}
+                  >
+                    <List strokeWidth={1.5} className="h-4 w-4" />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* TRASH TAB VIEW (30-Day Recovery) */}
+        {tab === "trash" ? (
+          <div className="space-y-4">
+            <div className="rounded-[12px] bg-[#F7F8F6] px-4 py-3 text-[12.5px] text-[#4A4F4C] ring-1 ring-[#EFEFEE]">
+              Deleted documents stay safely in Trash for{" "}
+              <strong className="font-semibold text-[#0E100F]">30 days</strong> before automatic
+              permanent purge. Restore anytime or delete permanently.
+            </div>
+
+            {loadingTrash && trashItems.length === 0 ? (
+              <div className="space-y-2.5">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-16 w-full rounded-[12px]" />
+                ))}
+              </div>
+            ) : filteredTrash.length === 0 ? (
+              <EmptyState
+                icon={<Trash2 strokeWidth={1.5} className="h-6 w-6" />}
+                title="Trash is empty"
+                sub="Deleted resumes and cover letters appear here for 30 days in case you change your mind."
+              />
+            ) : (
+              <>
+                <div className="divide-y divide-[#EFEFEE] overflow-hidden rounded-[14px] bg-white ring-1 ring-[#EFEFEE]">
+                  {filteredTrash.map((item) => {
+                    const daysLeft = daysUntilPurge(item.deletedAt);
+                    const isUrgent = daysLeft <= 7;
+                    const isBusy = busyTrashId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[13.5px] font-semibold text-[#0E100F]">
+                              {item.title}
+                            </span>
+                            <span className="inline-flex items-center rounded-[6px] bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-medium capitalize text-[#4A4F4C]">
+                              {item.type}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tabular-nums",
+                                isUrgent
+                                  ? "bg-[#F8EFF1] text-[#A34E62]"
+                                  : "bg-[#F4F4F5] text-[#4A4F4C]"
+                              )}
+                            >
+                              {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[12px] text-[#878C89]">
+                            Series {item.seriesId} · Purges automatically after 30 days
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => handleRestoreTrashed(item)}
+                            className="h-8"
+                          >
+                            {isBusy ? (
+                              <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw strokeWidth={1.5} className="h-3.5 w-3.5" />
+                            )}
+                            Restore
+                          </Button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setPermanentDeleteId(item.id)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-semibold text-[#A34E62] transition-colors hover:bg-[#F8EFF1] disabled:opacity-50"
+                          >
+                            <Trash2 strokeWidth={1.5} className="h-3.5 w-3.5" />
+                            Delete forever
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {trashHasMore && (
+                  <div className="flex justify-center pt-2">
+                    <Button
+                      variant="outline"
+                      disabled={loadingTrash}
+                      onClick={handleLoadMoreTrash}
+                    >
+                      {loadingTrash && <Loader2 strokeWidth={1.5} className="h-4 w-4 animate-spin" />}
+                      Load more trashed items
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : loadingSummary && list.length === 0 ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-[300px] rounded-[16px]" />
+            ))}
+          </div>
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon={<Files strokeWidth={1.5} className="h-6 w-6" />}
+            title="Start your next application cleanly"
+            sub="Pick from 8 locked templates with 1:1 MS Word & Vector PDF parity, or run Smart Import on an existing PDF/DOCX."
+            action={
+              <Button onClick={() => setCreateOpen(true)} className="h-9">
+                <Plus strokeWidth={1.5} className="h-4 w-4" />
+                Create new
+              </Button>
+            }
+          />
+        ) : view === "grid" ? (
+          <>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              {list.map((d) => (
+                <DocCard key={d.id} doc={d} />
+              ))}
+
+              {/* Create new card — LAST in grid, white with 1.5px dashed #D3D6D2 */}
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="group flex h-[300px] w-full cursor-pointer flex-col items-center justify-center rounded-[16px] border-[1.5px] border-dashed border-[#D3D6D2] bg-white p-6 text-center transition-all duration-200 hover:-translate-y-[3px] hover:border-[#22704C] hover:bg-[#FAFBFA]"
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-[#F4F4F5] text-[#0E100F] transition-colors group-hover:bg-[#EDF4EF] group-hover:text-[#22704C]">
+                  <Plus strokeWidth={1.5} className="h-5 w-5" />
+                </div>
+                <div className="mt-3 text-[13.5px] font-semibold text-[#0E100F]">
+                  Create new
+                </div>
+                <p className="mt-1 max-w-[190px] text-[12px] leading-relaxed text-[#878C89]">
+                  Pick from 8 templates, match a job ad, or import PDF / DOCX
+                </p>
+              </button>
+            </div>
+
+            {summaryHasMore && (
+              <div className="flex justify-center pt-4">
+                <Button
+                  variant="outline"
+                  disabled={loadingMoreSummary}
+                  onClick={handleLoadMoreActive}
+                >
+                  {loadingMoreSummary && (
+                    <Loader2 strokeWidth={1.5} className="h-4 w-4 animate-spin" />
+                  )}
+                  Load more documents
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="divide-y divide-[#EFEFEE] overflow-hidden rounded-[14px] bg-white ring-1 ring-[#EFEFEE]">
+              {list.map((d) => {
+                const scoreVal = Number.isFinite(Number(d.score)) ? Math.round(Number(d.score)) : 0;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => router.push(`/editor/${d.id}`)}
+                    className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-[#F7F8F6]"
+                  >
+                    <div
+                      className="h-10 w-8 shrink-0 rounded-[4px] border border-[#E7E7E6] bg-white"
+                      style={{ borderTopColor: d.accent || "#17432F", borderTopWidth: 3 }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13.5px] font-semibold text-[#0E100F]">
+                        {d.title.replace(/^Series\s+\d+\s*[—\-·]\s*/i, "")}
+                      </div>
+                      <div className="text-[12px] text-[#878C89]">
+                        Series {d.series || d.template} · Edited{" "}
+                        {d.updatedAt && !Number.isNaN(new Date(d.updatedAt).getTime())
+                          ? new Date(d.updatedAt).toLocaleDateString()
+                          : "Today"}
+                      </div>
+                    </div>
+                    {scoreVal > 0 && (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium tabular-nums text-[#4A4F4C]">
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full",
+                            scoreVal >= 70 ? "bg-[#22704C]" : "bg-[#A34E62]"
+                          )}
+                        />
+                        {scoreVal}%
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {summaryHasMore && (
+              <div className="flex justify-center pt-4">
+                <Button
+                  variant="outline"
+                  disabled={loadingMoreSummary}
+                  onClick={handleLoadMoreActive}
+                >
+                  {loadingMoreSummary && (
+                    <Loader2 strokeWidth={1.5} className="h-4 w-4 animate-spin" />
+                  )}
+                  Load more documents
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+
+        <CreateResumeModal open={createOpen} onOpenChange={setCreateOpen} />
+
+        <DangerConfirm
+          open={Boolean(permanentDeleteId)}
+          onOpenChange={(open) => !open && setPermanentDeleteId(null)}
+          title="Delete document permanently?"
+          desc="This immediately removes the document and its version snapshots. It cannot be undone."
+          onConfirm={() => {
+            if (permanentDeleteId) handlePermanentDelete(permanentDeleteId);
+          }}
+        />
+
+        <FarnaviPaywallModal
+          open={paywallOpen}
+          onOpenChange={setPaywallOpen}
+          paywall={paywallInfo}
+        />
+      </div>
+    </PageCanvas>
   );
 }
 
 export default function Documents() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-sm text-muted-foreground">Loading documents…</div>}>
+    <Suspense
+      fallback={
+        <div className="py-20 text-center text-sm text-[#878C89]">
+          Loading documents…
+        </div>
+      }
+    >
       <DocumentsInner />
     </Suspense>
   );

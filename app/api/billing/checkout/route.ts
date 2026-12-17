@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import type { BillingSku } from "@/lib/billing/features";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getAppBaseUrl } from "@/lib/server/mailer";
@@ -8,8 +9,55 @@ import { logger } from "@/lib/server/logger";
 export const runtime = "nodejs";
 
 const CheckoutSchema = z.object({
-  interval: z.enum(["monthly", "yearly"]).optional().default("yearly"),
+  sku: z
+    .enum([
+      "pass_30d",
+      "pass_90d",
+      "pass_30",
+      "pass_90",
+      "monthly_pro",
+      "pro_monthly",
+      "yearly_pro",
+      "pro_yearly",
+    ])
+    .optional(),
+  interval: z.enum(["monthly", "yearly"]).optional(),
 });
+
+function resolveCanonicalSku(input: z.infer<typeof CheckoutSchema>): BillingSku {
+  switch (input.sku) {
+    case "pass_30d":
+    case "pass_30":
+      return "pass_30d";
+    case "pass_90d":
+    case "pass_90":
+      return "pass_90d";
+    case "monthly_pro":
+    case "pro_monthly":
+      return "monthly_pro";
+    case "yearly_pro":
+    case "pro_yearly":
+      return "yearly_pro";
+    default:
+      return input.interval === "monthly" ? "monthly_pro" : "yearly_pro";
+  }
+}
+
+function getStripeConfigForSku(sku: BillingSku): {
+  mode: "payment" | "subscription";
+  priceId: string;
+} {
+  switch (sku) {
+    case "pass_30d":
+      return { mode: "payment", priceId: (process.env.STRIPE_PRICE_ID_PASS_30D || "").trim() };
+    case "pass_90d":
+      return { mode: "payment", priceId: (process.env.STRIPE_PRICE_ID_PASS_90D || "").trim() };
+    case "monthly_pro":
+      return { mode: "subscription", priceId: (process.env.STRIPE_PRICE_ID_MONTHLY || "").trim() };
+    case "yearly_pro":
+      return { mode: "subscription", priceId: (process.env.STRIPE_PRICE_ID_YEARLY || "").trim() };
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,21 +75,19 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const parsed = CheckoutSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid billing interval" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid billing plan or interval" }, { status: 400 });
     }
 
+    const canonicalSku = resolveCanonicalSku(parsed.data);
+    const { mode, priceId } = getStripeConfigForSku(canonicalSku);
     const stripeKey = (process.env.STRIPE_SECRET_KEY || "").trim();
-    const priceId = (
-      parsed.data.interval === "yearly"
-        ? process.env.STRIPE_PRICE_ID_YEARLY
-        : process.env.STRIPE_PRICE_ID_MONTHLY
-    )?.trim();
 
     if (!stripeKey || !priceId) {
       return NextResponse.json(
         {
           error: "Online billing gateway is not configured yet. Start a 7-day free trial or configure your billing gateway.",
           code: "BILLING_NOT_CONFIGURED",
+          sku: canonicalSku,
         },
         { status: 503 }
       );
@@ -49,15 +95,24 @@ export async function POST(req: NextRequest) {
 
     const baseUrl = getAppBaseUrl(req);
     const params = new URLSearchParams({
-      mode: "subscription",
+      mode,
       "line_items[0][price]": priceId,
       "line_items[0][quantity]": "1",
       client_reference_id: auth.user.id,
       "metadata[userId]": auth.user.id,
-      "subscription_data[metadata][userId]": auth.user.id,
-      success_url: `${baseUrl}/pricing?checkout=success`,
+      "metadata[sku]": canonicalSku,
+      success_url: `${baseUrl}/pricing?checkout=success&sku=${encodeURIComponent(canonicalSku)}`,
       cancel_url: `${baseUrl}/pricing?checkout=canceled`,
     });
+
+    if (mode === "payment") {
+      params.set("payment_intent_data[metadata][userId]", auth.user.id);
+      params.set("payment_intent_data[metadata][sku]", canonicalSku);
+    } else {
+      params.set("subscription_data[metadata][userId]", auth.user.id);
+      params.set("subscription_data[metadata][sku]", canonicalSku);
+    }
+
     if (auth.user.billingCustomerId && auth.user.billingProvider === "stripe") {
       params.set("customer", auth.user.billingCustomerId);
     } else {
@@ -82,12 +137,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (!stripeRes.ok) {
-      logger.error("billing.checkout.upstream_error", { status: stripeRes.status, userId: auth.user.id });
+      logger.error("billing.checkout.upstream_error", {
+        status: stripeRes.status,
+        userId: auth.user.id,
+        sku: canonicalSku,
+      });
       return NextResponse.json({ error: "Could not initialize checkout session" }, { status: 502 });
     }
 
     const session = await stripeRes.json();
-    return NextResponse.json({ url: session.url, sessionId: session.id });
+    return NextResponse.json({
+      url: session.url,
+      sessionId: session.id,
+      sku: canonicalSku,
+      mode,
+    });
   } catch (err) {
     logger.error("billing.checkout.failed", { error: err });
     return NextResponse.json({ error: "Checkout initialization failed" }, { status: 500 });

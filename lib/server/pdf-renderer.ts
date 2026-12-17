@@ -1,3 +1,38 @@
+import {
+  getPdfRenderInternalSecret,
+  PDF_RENDER_SECRET_HEADER,
+} from "@/lib/server/pdf-render-store";
+
+const SAFE_PDF_DATA_URI_RE =
+  /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|font\/(?:woff2?|ttf|otf)|application\/(?:font-woff2?|x-font-woff|octet-stream));base64,/i;
+
+export function isAllowedPdfDataUri(url: string): boolean {
+  return typeof url === "string" && SAFE_PDF_DATA_URI_RE.test(url);
+}
+
+export function decidePdfRouteAction(params: {
+  url: string;
+  loopbackOrigin: string;
+  allowedStorageOrigin: string | null;
+}): "allow_loopback_with_secret" | "allow_plain" | "abort" {
+  const { url, loopbackOrigin, allowedStorageOrigin } = params;
+  if (url.startsWith("about:") || url.startsWith("blob:")) {
+    return "allow_plain";
+  }
+  if (url.startsWith("data:")) {
+    return isAllowedPdfDataUri(url) ? "allow_plain" : "abort";
+  }
+  try {
+    const u = new URL(url);
+    if (u.origin === loopbackOrigin) {
+      return "allow_loopback_with_secret";
+    }
+    if (allowedStorageOrigin && u.origin === allowedStorageOrigin) {
+      return "allow_plain";
+    }
+  } catch {}
+  return "abort";
+}
 import type { Browser } from "playwright";
 
 const MAX_CONCURRENT_RENDERS = 2;
@@ -220,15 +255,22 @@ export async function renderVectorPdfFromLoopback(params: {
 
     await page.route("**/*", (route: any) => {
       const url = route.request().url();
-      if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("about:")) {
+      const decision = decidePdfRouteAction({
+        url,
+        loopbackOrigin: parsedOrigin.origin,
+        allowedStorageOrigin,
+      });
+      if (decision === "allow_loopback_with_secret") {
+        return route.continue({
+          headers: {
+            ...route.request().headers(),
+            [PDF_RENDER_SECRET_HEADER]: getPdfRenderInternalSecret(),
+          },
+        });
+      }
+      if (decision === "allow_plain") {
         return route.continue();
       }
-      try {
-        const u = new URL(url);
-        if (u.origin === parsedOrigin.origin || (allowedStorageOrigin && u.origin === allowedStorageOrigin)) {
-          return route.continue();
-        }
-      } catch {}
       return route.abort();
     });
 

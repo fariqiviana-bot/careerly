@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
     let companyHint = (d.company || "").trim();
     let fetchedFromUrl = false;
     let finalUrl: string | null = d.url || null;
+    let structuredJobPosting: { title?: string; company?: string; location?: string; employmentType?: string } | null = null;
 
     // If text is already supplied (e.g., direct paste or Phase-2 Chrome Extension), never scrape server-side
     if (rawText.length < 20) {
@@ -70,8 +71,12 @@ export async function POST(req: NextRequest) {
       rawText = fetched.text;
       finalUrl = fetched.finalUrl;
       fetchedFromUrl = true;
-      if (!titleHint && fetched.pageTitle) {
-        titleHint = fetched.pageTitle;
+      structuredJobPosting = fetched.structuredJobPosting;
+      if (!titleHint && (structuredJobPosting?.title || fetched.pageTitle)) {
+        titleHint = structuredJobPosting?.title || fetched.pageTitle;
+      }
+      if (!companyHint && structuredJobPosting?.company) {
+        companyHint = structuredJobPosting.company;
       }
     }
 
@@ -94,12 +99,19 @@ export async function POST(req: NextRequest) {
       signal: req.signal,
     });
 
+    const enrichedJob = {
+      ...result.job,
+      location: result.job.location || structuredJobPosting?.location || "",
+      employmentType: result.job.employmentType || structuredJobPosting?.employmentType || "",
+    };
+
     return NextResponse.json(
       {
-        job: result.job,
+        job: enrichedJob,
         sourceUrl: finalUrl,
         source: d.source,
         fetchedFromUrl,
+        structuredSource: structuredJobPosting ? "json-ld" : "html",
         rawTextLength: rawText.length,
         mode: result.mode,
         provider: result.provider,

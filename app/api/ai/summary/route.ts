@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
-import { guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
-import { ANTI_HALLUCINATION_RULE, callAiJson } from "@/lib/server/ai-client";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJson } from "@/lib/server/ai-client";
+import { mergeFactCheckResults, verifyAndSanitizeAiText } from "@/lib/server/ai-fact-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,18 +39,18 @@ function buildLocalSummaries(
   return [
     {
       id: "impact",
-      label: "Impact-Driven (Recommended)",
-      text: `Results-focused ${role} with [N]+ years of experience driving measurable outcomes${latestCompany}. Skilled in ${skillText}, with a track record of improving workflow efficiency by [X%] and aligning execution with business goals.`,
+      label: "Outcome-Focused (Recommended)",
+      text: `Focused ${role} with [N]+ years of experience delivering measurable outcomes${latestCompany}. Skilled in ${skillText}, with hands-on experience improving workflow efficiency by [X%] and aligning execution with business goals.`,
     },
     {
       id: "concise",
       label: "Concise & ATS-Crisp",
-      text: `${role} specializing in ${skillText}. Proven ability to translate complex requirements into scalable deliverables, partner with cross-functional teams, and elevate quality across high-priority initiatives.`,
+      text: `${role} specializing in ${skillText}. Experienced in translating complex requirements into scalable deliverables, partnering with cross-functional teams, and raising quality across high-priority initiatives.`,
     },
     {
       id: "executive",
       label: "Leadership & Strategy",
-      text: `Strategic ${role} combining deep expertise in ${skillText} with hands-on leadership${latestCompany}. Recognized for mentoring peers, standardizing best practices, and delivering consistent results across fast-paced environments.`,
+      text: `Strategic ${role} combining deep expertise in ${skillText} with hands-on leadership${latestCompany}. Recognized for mentoring peers, standardizing best practices, and delivering consistent results across high-velocity teams.`,
     },
   ];
 }
@@ -78,51 +79,127 @@ export async function POST(req: NextRequest) {
     });
     if (!guard.ok) return guard.response;
 
-    const ai = await callAiJson<{ variants: SummaryVariant[] }>({
-      role: "writing",
-      temperature: 0.45,
-      maxTokens: 900,
-      signal: req.signal,
-      messages: [
-        {
-          role: "system",
-          content: `Write 3 distinct ATS-optimized Professional Summary options (each 280-460 characters, no first-person pronouns I/My). ${ANTI_HALLUCINATION_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "variants": [{ "id": "impact"|"concise"|"executive", "label": string, "text": string }] }.`,
-        },
-        {
-          role: "user",
-          content: JSON.stringify({
-            targetRole: targetRole || content.role,
-            highlightSkills,
-            experience: (content.experience || []).slice(0, 3),
-            skills: (content.skills || []).slice(0, 12),
-            currentSummary: content.summary || "",
-          }),
-        },
-      ],
+    const sourceContext = JSON.stringify({
+      targetRole,
+      highlightSkills,
+      role: content.role,
+      summary: content.summary,
+      experience: content.experience,
+      skills: content.skills,
     });
 
-    if (req.signal.aborted || (!ai.ok && ai.aborted)) {
-      return NextResponse.json({ error: "Request aborted", code: "REQUEST_ABORTED" }, { status: 499 });
-    }
-
-    if (ai.ok && Array.isArray(ai.data?.variants) && ai.data.variants.length > 0) {
-      return NextResponse.json({
-        variants: ai.data.variants,
-        mode: "ai",
-        provider: ai.provider,
-        model: ai.model,
-        ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
+    let actualWords = 0;
+    try {
+      const ai = await callAiJson<{ variants: SummaryVariant[] }>({
+        role: "writing",
+        temperature: 0.45,
+        maxTokens: 900,
+        signal: req.signal,
+        messages: [
+          {
+            role: "system",
+            content: `Write 3 distinct ATS-optimized Professional Summary options (each 280-460 characters, no first-person pronouns I/My). ${ANTI_HALLUCINATION_RULE} ${BANNED_AI_CLICHES_RULE} ${PROMPT_INJECTION_DEFENSE} Return strict JSON: { "variants": [{ "id": "impact"|"concise"|"executive", "label": string, "text": string }] }.`,
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              targetRole: targetRole || content.role,
+              highlightSkills,
+              experience: (content.experience || []).slice(0, 3),
+              skills: (content.skills || []).slice(0, 12),
+              currentSummary: content.summary || "",
+            }),
+          },
+        ],
       });
-    }
 
-    const localVariants = buildLocalSummaries(content, targetRole, highlightSkills);
-    return NextResponse.json({
-      variants: localVariants,
-      mode: "smart-local",
-      provider: "local",
-      model: "summary-deterministic",
-      ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
-    });
+      if (req.signal.aborted || (!ai.ok && ai.aborted)) {
+        // Never refund Free credit when user manually aborts the request
+        actualWords = 0;
+        await guard.reconcile(0);
+        return NextResponse.json(
+          { error: "Request aborted", code: "REQUEST_ABORTED" },
+          { status: 499, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      if (ai.ok && Array.isArray(ai.data?.variants) && ai.data.variants.length > 0) {
+        const validVariants = ai.data.variants.filter(
+          (v) => v && typeof v.text === "string" && v.text.trim().length > 0
+        );
+        if (validVariants.length > 0) {
+          const checkResults = validVariants.map((v) => verifyAndSanitizeAiText(v.text, sourceContext));
+          const sanitizedVariants = validVariants.map((v, idx) => ({
+            ...v,
+            text: checkResults[idx].text,
+          }));
+          const factCheck = mergeFactCheckResults(checkResults);
+
+          actualWords = Math.max(
+            1,
+            countWords(sanitizedVariants.map((v) => `${v.label || ""} ${v.text || ""}`).join(" "))
+          );
+          await guard.reconcile(actualWords);
+          return NextResponse.json(
+            {
+              variants: sanitizedVariants,
+              mode: "ai",
+              provider: ai.provider,
+              model: ai.model,
+              factCheck,
+              ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining: guard.freeCreditRemaining } : {}),
+            },
+            { status: 200, headers: { "Cache-Control": "no-store" } }
+          );
+        }
+      }
+
+      let creditRefunded = false;
+      if (guard.quotaMode === "free_credit") {
+        creditRefunded = await guard.refundFreeCredit({
+          upstreamError: true,
+          emittedAnyToken: false,
+          aborted: false,
+        });
+      } else {
+        actualWords = 0;
+        await guard.reconcile(0);
+      }
+
+      const freeCreditsRemaining =
+        typeof guard.freeCreditRemaining === "number"
+          ? guard.freeCreditRemaining + (creditRefunded ? 1 : 0)
+          : undefined;
+
+      const rawLocalVariants = buildLocalSummaries(content, targetRole, highlightSkills);
+      const localChecks = rawLocalVariants.map((v) => verifyAndSanitizeAiText(v.text, sourceContext));
+      const localVariants = rawLocalVariants.map((v, idx) => ({
+        ...v,
+        text: localChecks[idx].text,
+      }));
+      const factCheck = mergeFactCheckResults(localChecks);
+
+      return NextResponse.json(
+        {
+          variants: localVariants,
+          mode: "smart-local",
+          provider: "local",
+          model: "summary-deterministic",
+          factCheck,
+          ...(guard.quotaMode === "free_credit" ? { freeCreditsRemaining, creditRefunded } : {}),
+        },
+        { status: 200, headers: { "Cache-Control": "no-store" } }
+      );
+    } catch (innerErr) {
+      if (!req.signal.aborted && guard.quotaMode === "free_credit") {
+        await guard
+          .refundFreeCredit({ upstreamError: true, emittedAnyToken: false, aborted: false })
+          .catch(() => {});
+      }
+      throw innerErr;
+    } finally {
+      await guard.reconcile(actualWords).catch(() => {});
+    }
   } catch (err: any) {
     console.error("[app/api/ai/summary/route.ts]", err);
     return NextResponse.json({ error: "Failed to generate summaries" }, { status: 500 });

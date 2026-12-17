@@ -5,6 +5,7 @@
  * Anti-pattern avoided: Enhancv green-ON toggle with a red error underneath.
  */
 export type PlanId = "free" | "trial" | "pro";
+export type BillingSku = "pass_30d" | "pass_90d" | "monthly_pro" | "yearly_pro";
 
 export type FeatureId =
   | "premiumTemplate" | "designColors" | "designFonts" | "photo"
