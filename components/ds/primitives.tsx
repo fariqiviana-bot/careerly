@@ -18,6 +18,7 @@ import {
 import { MagicCard, BorderBeam } from "@/components/magicui";
 import type { PaywallErrorInfo } from "@/lib/api/entitlements-client";
 import {
+  FREE_TEMPLATE_COUNT,
   PDF_WATERMARK_ON_FREE_TEMPLATES,
   PLAN_PRICING,
   TOTAL_TEMPLATE_COUNT,
@@ -166,8 +167,8 @@ export interface FarnaviPaywallModalProps {
 /**
  * Unified calm Upgrade / Paywall modal (handles 403 PAYWALL_FEATURE_LOCKED,
  * 403 PAYWALL_LIMIT_REACHED, and MoR checkout-pending states without raw errors).
- * Zero 7-day trial copy — strictly aligned to Free, Monthly Pro ($12/mo),
- * 30-Day Job Hunt Pass ($15), and 90-Day Job Hunt Pass ($39 Best Value).
+ * All prices, pass durations, and free template limits are sourced from
+ * lib/billing/plan-policy.ts so modal copy never drifts from backend policy.
  */
 export function FarnaviPaywallModal({
   open,
@@ -184,16 +185,17 @@ export function FarnaviPaywallModal({
       ? "You reached your Free plan limit"
       : "Unlock Pro tools & 1:1 MS Word export";
 
+  const defaultDescription = PDF_WATERMARK_ON_FREE_TEMPLATES
+    ? `Real PDF with no credit card on ${FREE_TEMPLATE_COUNT} ATS templates anytime, or upgrade for 1:1 Word DOCX, all ${TOTAL_TEMPLATE_COUNT} templates, and full AI tailoring.`
+    : `Real PDF with no credit card on ${FREE_TEMPLATE_COUNT} ATS templates (watermark-free), or upgrade for 1:1 Word DOCX, all ${TOTAL_TEMPLATE_COUNT} templates, and full AI tailoring.`;
+
   const description = isCheckoutPending
-    ? "We are finalizing our Merchant of Record checkout for transparent global payments — one-time Passes with zero auto-renewal and no surprise charges."
-    : paywall?.reason ||
-      PDF_WATERMARK_ON_FREE_TEMPLATES
-        ? `Keep editing on Free templates anytime, or upgrade for 1:1 Word DOCX, all ${TOTAL_TEMPLATE_COUNT} templates, and full AI tailoring.`
-        : `Keep editing and exporting watermark-free PDFs on Free templates anytime, or upgrade for 1:1 Word DOCX, all ${TOTAL_TEMPLATE_COUNT} templates, and full AI tailoring.`;
+    ? "We are finalizing our Merchant of Record checkout for transparent global payments — one-time Passes that never auto-renew and zero surprise charges."
+    : paywall?.reason || defaultDescription;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="fnv-ds max-w-lg rounded-[26px] border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] p-6 sm:p-7 text-[var(--fnv-ink)]">
+      <DialogContent data-testid="farnavi-paywall-modal" className="fnv-ds max-w-lg rounded-[26px] border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] p-6 sm:p-7 text-[var(--fnv-ink)]">
         <DialogHeader className="space-y-2 text-left">
           <div className="inline-flex w-fit items-center gap-2 rounded-full bg-[var(--fnv-sage100)] px-3 py-1 text-[11px] font-semibold text-[var(--fnv-forest)]">
             {isCheckoutPending ? <Sparkles className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
@@ -209,7 +211,7 @@ export function FarnaviPaywallModal({
 
         <div className="mt-2 rounded-2xl border border-[var(--fnv-sage200)] bg-[var(--fnv-sage50)]/70 p-4">
           <div className="fnv-mono text-[10px] text-[var(--fnv-sage600)]">
-            One-time payment · Zero auto-renewal on Passes
+            One-time Passes · Never auto-renews
           </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border border-[var(--fnv-hairline)]">
@@ -220,13 +222,13 @@ export function FarnaviPaywallModal({
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border border-[var(--fnv-hairline)]">
               <div className="text-xs font-medium text-[var(--fnv-ink2)]">{PLAN_PRICING.pass30dDays}-Day Pass</div>
               <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.pass30dUsd}</div>
-              <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · No renew</div>
+              <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · Never auto-renews</div>
             </div>
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border-2 border-[var(--fnv-sage400)]">
               <div className="text-[10px] font-semibold text-[var(--fnv-forest)]">Best Value</div>
               <div className="text-xs font-medium text-[var(--fnv-ink)]">{PLAN_PRICING.pass90dDays}-Day Pass</div>
               <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.pass90dUsd}</div>
-              <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · No renew</div>
+              <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · Never auto-renews</div>
             </div>
           </div>
           <ul className="mt-3 space-y-1.5 text-xs text-[var(--fnv-ink2)]">
@@ -248,7 +250,7 @@ export function FarnaviPaywallModal({
         <DialogFooter className="mt-3 flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-1.5 text-xs text-[var(--fnv-ink3)]">
             <ShieldCheck className="h-4 w-4 text-[var(--fnv-sage600)]" />
-            <span>Your existing Free work stays editable &amp; exportable</span>
+            <span>Real PDF with no credit card on {FREE_TEMPLATE_COUNT} ATS templates</span>
           </div>
           <div className="flex items-center gap-2">
             <Button

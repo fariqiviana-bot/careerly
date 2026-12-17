@@ -292,6 +292,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
             <li>
               <Link
                 href="/pricing"
+                data-testid="marketing-header-pricing-link"
                 onMouseEnter={() => setActiveMenu(null)}
                 onClick={closeAll}
                 className={cn(
@@ -462,6 +463,7 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
 
               <Link
                 href="/pricing"
+                data-testid="marketing-mobile-pricing-link"
                 onClick={closeAll}
                 className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/90 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
               >
