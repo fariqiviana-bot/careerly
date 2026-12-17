@@ -172,10 +172,10 @@ test.describe("Phase 4 Gate (Server Vector PDF, DOCX RTL/Photo/CustomLabels, 8-T
       expect(blockedPdf.status()).toBe(403);
       expect((await blockedPdf.json()).code).toBe("PAYWALL_FEATURE_LOCKED");
 
-      // 1c. Invalid snapshot token must 404
+      // 1c. Unauthenticated snapshot request must 403 before token lookup
       expect(
         (await ctx.request.get("/api/export/pdf/snapshot/deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")).status()
-      ).toBe(404);
+      ).toBe(403);
 
       // 1d. Start trial -> Pro template Combined PDF (Resume + Cover, Letter) succeeds with clean branding
       expect((await ctx.request.post("/api/billing/trial/start")).status()).toBe(200);

@@ -54,6 +54,7 @@ jobs:
           DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
           DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
         run: |
+          npm run db:check:parity
           npm run db:validate:postgres
           test -f prisma/migrations/migration_lock.toml
           ls -1 prisma/migrations/*/migration.sql
@@ -65,6 +66,18 @@ jobs:
 
       - name: TypeScript Strict Check
         run: npm run typecheck
+
+      - name: Run Cycle 1 Verification Suite (Real Prisma & Security Gates)
+        run: |
+          node scripts/verify-p0-2-billing.mjs
+          node scripts/verify-p0-3-pdf-security.mjs
+          node scripts/verify-p0-4-ai-quota.mjs
+          node scripts/verify-p1-1-fact-guard.mjs
+          node scripts/verify-p1-2-renewal-seo.mjs
+          node scripts/verify-p1-3-job-clipper.mjs
+          node scripts/verify-d1-ats-xray.mjs
+          node scripts/verify-d2-defensibility.mjs
+          node scripts/verify-p2-1-prisma-profile.mjs
 
       - name: Production Next.js Build
         run: npm run build
