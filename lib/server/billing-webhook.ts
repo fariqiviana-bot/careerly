@@ -2,6 +2,7 @@ import crypto from "crypto";
 import type { BillingSku } from "@/lib/billing/features";
 import { withKeyLock } from "@/lib/server/concurrency";
 import { sendRenewalReminderEmail } from "@/lib/server/mailer";
+import { getDodoConfig } from "@/lib/server/dodo-payments";
 import { prisma } from "@/lib/server/prisma";
 
 export const PAYMENT_GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000; // 3-day grace period on failed invoice
@@ -89,10 +90,48 @@ export function verifyWebhookSignature(params: {
   rawBody: string;
   stripeHeader: string | null;
   genericHeader: string | null;
+  standardWebhookId?: string | null;
+  standardWebhookTimestamp?: string | null;
+  standardWebhookSignature?: string | null;
   secret: string;
 }): { ok: boolean; reason?: string } {
-  const { rawBody, stripeHeader, genericHeader, secret } = params;
+  const {
+    rawBody,
+    stripeHeader,
+    genericHeader,
+    standardWebhookId,
+    standardWebhookTimestamp,
+    standardWebhookSignature,
+    secret,
+  } = params;
   if (!secret) return { ok: false, reason: "Webhook secret not configured" };
+
+  if (standardWebhookSignature || standardWebhookId || standardWebhookTimestamp) {
+    if (!standardWebhookId || !standardWebhookTimestamp || !standardWebhookSignature) {
+      return { ok: false, reason: "Missing Standard Webhooks headers" };
+    }
+    const ts = Number(standardWebhookTimestamp);
+    if (!Number.isFinite(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > SIGNATURE_TOLERANCE_SEC) {
+      return { ok: false, reason: "Standard Webhooks timestamp outside tolerance window" };
+    }
+    const keyBytes = secret.startsWith("whsec_")
+      ? Buffer.from(secret.slice(6), "base64")
+      : Buffer.from(secret, "utf8");
+    const expected = crypto
+      .createHmac("sha256", keyBytes)
+      .update(`${standardWebhookId}.${standardWebhookTimestamp}.${rawBody}`)
+      .digest("base64");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const tokens = standardWebhookSignature.trim().split(/\s+/);
+    for (const token of tokens) {
+      if (!token.startsWith("v1,")) continue;
+      const candBuf = Buffer.from(token.slice(3), "utf8");
+      if (candBuf.length === expectedBuf.length && crypto.timingSafeEqual(candBuf, expectedBuf)) {
+        return { ok: true };
+      }
+    }
+    return { ok: false, reason: "Invalid Standard Webhooks signature" };
+  }
 
   if (stripeHeader) {
     const parts = stripeHeader.split(",").map((p) => p.trim());
@@ -129,7 +168,7 @@ export function verifyWebhookSignature(params: {
 }
 
 export interface NormalizedWebhookEvent {
-  provider: "stripe" | "paddle" | "lemonsqueezy";
+  provider: "stripe" | "paddle" | "lemonsqueezy" | "dodo";
   eventId: string;
   eventType: string;
   userId?: string;
@@ -208,7 +247,9 @@ export async function processNormalizedBillingEvent(
         t === "charge.refunded" ||
         t === "charge.dispute.created" ||
         t === "order_refunded" ||
-        t === "transaction.refunded";
+        t === "transaction.refunded" ||
+        t === "refund.succeeded" ||
+        t === "dispute.opened";
 
       if (
         !isRefundOrDisputeEvent &&
@@ -236,31 +277,37 @@ export async function processNormalizedBillingEvent(
       const isGraceEvent =
         t === "invoice.payment_failed" ||
         t === "subscription.past_due" ||
+        t === "subscription.on_hold" ||
         ((t === "customer.subscription.updated" || t === "subscription.updated") &&
-          (subStatus === "past_due" || subStatus === "unpaid" || subStatus === "paused"));
+          (subStatus === "past_due" || subStatus === "on_hold" || subStatus === "unpaid" || subStatus === "paused"));
 
       const isCancelEvent =
         t === "customer.subscription.deleted" ||
         t === "subscription.canceled" ||
+        t === "subscription.cancelled" ||
         t === "subscription.expired" ||
+        t === "subscription.failed" ||
         ((t === "customer.subscription.updated" || t === "subscription.updated") &&
           (subStatus === "canceled" ||
             subStatus === "cancelled" ||
             subStatus === "incomplete_expired" ||
-            subStatus === "expired"));
+            subStatus === "expired" ||
+            subStatus === "failed"));
 
       const isOneTimePassEvent =
-        t === "checkout.session.completed" &&
+        (t === "checkout.session.completed" || t === "payment.succeeded") &&
         (normalizedSku === "pass_30d" || normalizedSku === "pass_90d");
 
       const isNewCycleEvent =
         t === "checkout.session.completed" ||
         t === "invoice.paid" ||
         t === "customer.subscription.created" ||
-        t === "subscription.activated";
+        t === "subscription.activated" ||
+        t === "subscription.active" ||
+        t === "subscription.renewed";
 
       const isActiveUpdateEvent =
-        (t === "customer.subscription.updated" || t === "subscription.updated") &&
+        (t === "customer.subscription.updated" || t === "subscription.updated" || t === "subscription.plan_changed") &&
         (!subStatus || subStatus === "active" || subStatus === "trialing");
 
       let action = "noop";
@@ -439,6 +486,30 @@ export async function cancelBillingSubscriptionForUser(user: {
   const timer = setTimeout(() => ctrl.abort(), 12_000);
 
   try {
+    if (provider === "dodo") {
+      const { apiKey, baseUrl } = getDodoConfig();
+      if (!apiKey) {
+        return {
+          ok: false,
+          action: "gateway_unconfigured",
+          reason: "DODO_PAYMENTS_API_KEY not configured",
+        };
+      }
+      const res = await fetch(`${baseUrl}/subscriptions/${encodeURIComponent(subId)}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "cancelled" }),
+        signal: ctrl.signal,
+      });
+      if (res.ok || res.status === 404) {
+        return { ok: true, action: "canceled" };
+      }
+      return { ok: false, action: "failed", reason: `Dodo Payments cancellation returned HTTP ${res.status}` };
+    }
+
     if (provider === "stripe") {
       const key = (process.env.STRIPE_SECRET_KEY || "").trim();
       if (!key) {
@@ -515,3 +586,5 @@ export async function cancelBillingSubscriptionForUser(user: {
     clearTimeout(timer);
   }
 }
+
+export const cancelRemoteSubscription = cancelBillingSubscriptionForUser;

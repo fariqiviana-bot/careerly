@@ -3,6 +3,7 @@ import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { dodoFetch, getDodoConfig, resolveActiveBillingProvider } from "@/lib/server/dodo-payments";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
@@ -29,6 +30,41 @@ export async function POST(req: NextRequest) {
       keySuffix: auth.user.id,
     });
     if (!rl.ok) return rl.response;
+
+    const useDodo =
+      auth.user.billingProvider === "dodo" ||
+      (!auth.user.billingProvider && resolveActiveBillingProvider() === "dodo");
+
+    if (useDodo) {
+      const { apiKey, baseUrl: dodoBaseUrl } = getDodoConfig();
+      if (!apiKey) {
+        return NextResponse.json(
+          { error: "Billing portal is not configured yet.", code: "BILLING_NOT_CONFIGURED" },
+          { status: 503 }
+        );
+      }
+      const customerId = (auth.user.billingCustomerId || "").trim();
+      if (!customerId) {
+        return NextResponse.json({ error: "No active billing profile found for this account" }, { status: 404 });
+      }
+      const returnUrl = `${getAppBaseUrl(req)}/pricing`;
+      const portalRes = await dodoFetch(
+        `${dodoBaseUrl}/customers/${encodeURIComponent(customerId)}/customer-portal/session?return_url=${encodeURIComponent(returnUrl)}`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }
+      );
+      if (!portalRes.ok) {
+        logger.error("billing.portal.dodo_upstream_error", {
+          status: portalRes.status,
+          userId: auth.user.id,
+        });
+        return NextResponse.json({ error: "Could not open billing portal" }, { status: 502 });
+      }
+      const portal = await portalRes.json();
+      return NextResponse.json({ url: portal.link });
+    }
 
     const stripeKey = (process.env.STRIPE_SECRET_KEY || "").trim();
     if (!stripeKey) {
