@@ -46,6 +46,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Log Node.js Version
+        run: node -v
+
       - name: Install dependencies
         run: npm ci
 
@@ -122,3 +125,60 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  postgres-migrate-smoke:
+    name: Real PostgreSQL 16 Migrate Deploy & Billing/Profile Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: farnavi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
+      DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/farnavi"
+      BILLING_WEBHOOK_SECRET: "whsec_ci_gate_secret_key"
+      CRON_SECRET: "cron_ci_gate_secret_token_32chars"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Prisma Schema & Migration Parity
+        run: npm run db:check:parity
+
+      - name: Switch Prisma to PostgreSQL & Generate Client
+        run: npm run db:use:postgres
+
+      - name: Run PostgreSQL 16 Migrate Deploy & Status
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate status
+
+      - name: Run Real PostgreSQL 16 Billing & Profile Smoke Checks
+        run: |
+          node -v
+          node scripts/verify-p0-2-billing.mjs
+          node scripts/verify-p2-1-prisma-profile.mjs
