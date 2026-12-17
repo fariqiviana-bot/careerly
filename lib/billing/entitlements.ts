@@ -11,9 +11,13 @@ import type { FeatureId, PlanId } from "./features";
 import { FREE_PDF_BRANDING } from "./branding";
 import type { BrandingSpec } from "./branding";
 
-export const TRIAL_DAYS = 7;
-export const AI_WORDS: Record<PlanId, number> = { free: 0, trial: 2000, pro: 20000 };
-export const PDF_WATERMARK_ON_FREE_TEMPLATES = false;
+import {
+  TRIAL_DAYS,
+  AI_WORDS,
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+} from "./plan-policy";
+
+export { TRIAL_DAYS, AI_WORDS, PDF_WATERMARK_ON_FREE_TEMPLATES };
 
 const PRO_SKU_VALUES = new Set(["pro", "monthly_pro", "yearly_pro", "pass_30d", "pass_90d"]);
 const PASS_30D_TRANSLATE_REASON =

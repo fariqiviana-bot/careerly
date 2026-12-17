@@ -1,6 +1,16 @@
 import { NextResponse } from "next/server";
 import type { Prisma, User } from "@prisma/client";
 import {
+  FREE_MAX_RESUMES,
+  FREE_MAX_COVER_LETTERS,
+  FREE_MAX_DOCUMENTS,
+  FREE_AI_REWRITES_LIMIT,
+  FREE_SEMANTIC_AUDITS_LIMIT,
+  FREE_VISION_IMPORTS_LIMIT,
+  PRO_VISION_IMPORTS_MONTHLY_LIMIT,
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+} from "@/lib/billing/plan-policy";
+import {
   AI_WORDS,
   resolveEntitlements,
   startTrial,
@@ -32,18 +42,19 @@ export interface EntitlementOverrides {
 export const FREE_SERIES_IDS = new Set(["11", "12", "14"]);
 export const PRO_SERIES_IDS = new Set(["2", "3", "4", "22", "24"]);
 
-export const FREE_MAX_RESUMES = 1;
-export const FREE_MAX_COVER_LETTERS = 1;
-/** Legacy combined constant retained for backwards compatibility (1 resume + 1 cover letter). */
-export const FREE_MAX_DOCUMENTS = FREE_MAX_RESUMES + FREE_MAX_COVER_LETTERS;
-
-export const FREE_AI_REWRITES_LIMIT = 5;
-export const FREE_SEMANTIC_AUDITS_LIMIT = 3;
-export const FREE_VISION_IMPORTS_LIMIT = 2;
-export const PRO_VISION_IMPORTS_MONTHLY_LIMIT = 20;
+export {
+  FREE_MAX_RESUMES,
+  FREE_MAX_COVER_LETTERS,
+  FREE_MAX_DOCUMENTS,
+  FREE_AI_REWRITES_LIMIT,
+  FREE_SEMANTIC_AUDITS_LIMIT,
+  FREE_VISION_IMPORTS_LIMIT,
+  PRO_VISION_IMPORTS_MONTHLY_LIMIT,
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+};
 
 export const ENTITLEMENT_POLICY = {
-  pdfWatermarkOnFreeTemplates: false,
+  pdfWatermarkOnFreeTemplates: PDF_WATERMARK_ON_FREE_TEMPLATES,
   get requireVerifiedEmailForFreeVision(): boolean {
     return process.env.REQUIRE_VERIFIED_EMAIL_FOR_FREE_VISION === "true";
   },

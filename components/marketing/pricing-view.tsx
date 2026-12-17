@@ -29,42 +29,58 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { MagicCard, BorderBeam } from "@/components/magicui";
+import {
+  FREE_AI_REWRITES_LIMIT,
+  FREE_MAX_COVER_LETTERS,
+  FREE_MAX_RESUMES,
+  FREE_SEMANTIC_AUDITS_LIMIT,
+  FREE_TEMPLATE_COUNT,
+  FREE_VISION_IMPORTS_LIMIT,
+  PASS_90D_MONTHLY_EQUIVALENT_USD,
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+  PLAN_PRICING,
+  PRO_AI_WORDS_FORMATTED,
+  PRO_VISION_IMPORTS_MONTHLY_LIMIT,
+  TOTAL_TEMPLATE_COUNT,
+} from "@/lib/billing/plan-policy";
 
 const COMPARE_ROWS: Array<{
   feature: string;
   free: string | boolean;
   pro: string | boolean;
 }> = [
-  { feature: "Active resumes & cover letters", free: "1 resume + 1 cover letter", pro: "Unlimited" },
+  { feature: "Active resumes & cover letters", free: `${FREE_MAX_RESUMES} resume + ${FREE_MAX_COVER_LETTERS} cover letter`, pro: "Unlimited" },
   { feature: "Free templates (Series 11, 12, 14) — clean PDF", free: true, pro: true },
   { feature: "Pro templates (Series 2, 3, 4, 22, 24) in Editor", free: "Open preview", pro: "Full export & share" },
-  { feature: "Watermark-free Vector PDF export", free: "On 3 Free series", pro: "All 8 locked series" },
+  { feature: "Watermark-free Vector PDF export", free: PDF_WATERMARK_ON_FREE_TEMPLATES ? "Branded on Free" : `On ${FREE_TEMPLATE_COUNT} Free series`, pro: `All ${TOTAL_TEMPLATE_COUNT} locked series` },
   { feature: "True 1:1 MS Word (.docx) — Visual & ATS modes", free: false, pro: true },
   { feature: "Complete ZIP bundle export (Resume + Cover + Refs)", free: false, pro: true },
   { feature: "Rule-based ATS analyzer & skill synonyms", free: "Unlimited & instant", pro: "Unlimited & instant" },
-  { feature: "Smart Import (PDF / DOCX / TXT)", free: "Unlimited text + 2 Vision", pro: "Unlimited text + 20 Vision/mo" },
-  { feature: "AI Bullet & Summary rewrites (Before/After diff)", free: "5 free credits", pro: "20,000 AI words/cycle" },
-  { feature: "Semantic JD Match scan", free: "3 free scans", pro: "Full access" },
+  { feature: "Smart Import (PDF / DOCX / TXT)", free: `Unlimited text + ${FREE_VISION_IMPORTS_LIMIT} Vision`, pro: `Unlimited text + ${PRO_VISION_IMPORTS_MONTHLY_LIMIT} Vision/mo` },
+  { feature: "AI Bullet & Summary rewrites (Before/After diff)", free: `${FREE_AI_REWRITES_LIMIT} free credits`, pro: `${PRO_AI_WORDS_FORMATTED} AI words/cycle` },
+  { feature: "Semantic JD Match scan", free: `${FREE_SEMANTIC_AUDITS_LIMIT} free scans`, pro: "Full access" },
   { feature: "Streaming AI Tailor, Cover Letter & Copilot", free: false, pro: true },
   { feature: "Version history restore & public share links", free: false, pro: true },
 ];
 
 const PRICING_FAQS = [
   {
-    q: "What happens when a 30-Day or 90-Day Job Hunt Pass expires?",
-    a: "Your Pass expires cleanly with zero auto-renewal and zero extra charges. Every document you created remains editable (grandfathered), and you can continue exporting clean PDFs on the 3 Free series anytime.",
+    q: `What happens when a ${PLAN_PRICING.pass30dDays}-Day or ${PLAN_PRICING.pass90dDays}-Day Job Hunt Pass expires?`,
+    a: `Your Pass expires cleanly with zero auto-renewal and zero extra charges. Every document you created remains editable (grandfathered), and you can continue exporting clean PDFs on the ${FREE_TEMPLATE_COUNT} Free series anytime.`,
   },
   {
     q: "How is Monthly Pro different from a Job Hunt Pass?",
-    a: "Both unlock the exact same Pro features, all 8 templates, 1:1 MS Word (.docx) export, ZIP bundles, and full AI quotas. Choose Monthly Pro ($12/mo, 1-click cancel) if you want ongoing flexibility, or a 30-Day ($15) / 90-Day ($39) Pass if you want a single one-time payment with zero recurring billing.",
+    a: `Both unlock the exact same Pro features, all ${TOTAL_TEMPLATE_COUNT} templates, 1:1 MS Word (.docx) export, ZIP bundles, and full AI quotas (${PRO_AI_WORDS_FORMATTED} AI words/cycle). Choose Monthly Pro (${PLAN_PRICING.monthlyProUsd}/mo, 1-click cancel) if you want ongoing flexibility, or a ${PLAN_PRICING.pass30dDays}-Day (${PLAN_PRICING.pass30dUsd}) / ${PLAN_PRICING.pass90dDays}-Day (${PLAN_PRICING.pass90dUsd}) Pass if you want a single one-time payment with zero recurring billing.`,
   },
   {
     q: "Does Farnavi put a watermark on Free PDF downloads?",
-    a: "No. All 3 Free series (Series 11 Ivy League, Series 12 Single Column, and Series 14 Minimal) export clean, print-ready Vector PDFs with zero watermark.",
+    a: PDF_WATERMARK_ON_FREE_TEMPLATES
+      ? "Free PDFs carry footer attribution."
+      : `No. All ${FREE_TEMPLATE_COUNT} Free series (Series 11 Ivy League, Series 12 Single Column, and Series 14 Minimal) export clean, print-ready Vector PDFs with zero watermark.`,
   },
   {
     q: "Can I request a refund if Farnavi is not the right fit?",
-    a: "Yes. We offer a transparent 14-day refund policy. See our full Refund Policy page for exact eligibility and how to request a refund.",
+    a: `Yes. We offer a transparent ${PLAN_PRICING.refundWindowDays}-day refund policy. See our full Refund Policy page for exact eligibility and how to request a refund.`,
   },
 ];
 
@@ -103,12 +119,12 @@ export function PricingView() {
         return;
       }
       if (res.status === 503 || data?.code === "BILLING_NOT_CONFIGURED") {
-        openPendingModal("Monthly Pro ($12/mo)");
+        openPendingModal(`Monthly Pro (${PLAN_PRICING.monthlyProUsd}/mo)`);
         return;
       }
       toast.error(data?.error || "Could not start checkout right now.");
     } catch {
-      openPendingModal("Monthly Pro ($12/mo)");
+      openPendingModal(`Monthly Pro (${PLAN_PRICING.monthlyProUsd}/mo)`);
     } finally {
       setBusyPlan(null);
     }
@@ -174,7 +190,7 @@ export function PricingView() {
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-[16px] sm:text-[18px] leading-[1.55] text-[var(--fnv-ink2)]">
             One-time payment. Zero auto-renewal. No surprise charges. Start free with clean
-            watermark-free PDFs and upgrade only when you want MS Word parity, all 8 series, or
+            watermark-free PDFs and upgrade only when you want MS Word parity, all {TOTAL_TEMPLATE_COUNT} series, or
             full AI tailoring.
           </p>
 
@@ -196,7 +212,7 @@ export function PricingView() {
                   </span>
                   <span className="text-[var(--fnv-hairline)]">|</span>
                   <span>
-                    JD scan left:{" "}
+                    JD scans left:{" "}
                     <b className="text-[var(--fnv-ink)]">
                       {entitlements.freeCredits.semanticAudits.remaining}/
                       {entitlements.freeCredits.semanticAudits.limit}
@@ -236,14 +252,14 @@ export function PricingView() {
                 <h2 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">Free</h2>
                 {authenticated && !isPro && <FarnaviTag tone="paper">Current</FarnaviTag>}
               </div>
-              <div className="mt-3 fnv-serif text-[52px] font-light leading-none">$0</div>
+              <div className="mt-3 fnv-serif text-[52px] font-light leading-none">${PLAN_PRICING.freeUsd}</div>
               <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
                 Forever free · Clean PDF without watermark
               </p>
               <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>1 active resume + 1 active cover letter</span>
+                  <span>{FREE_MAX_RESUMES} active resume + {FREE_MAX_COVER_LETTERS} active cover letter</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -251,7 +267,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>Preview all 8 series live in Studio</span>
+                  <span>Preview all {TOTAL_TEMPLATE_COUNT} series live in Studio</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -259,11 +275,11 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>Unlimited text import + 2 Vision credits</span>
+                  <span>Unlimited text import + {FREE_VISION_IMPORTS_LIMIT} Vision credits</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>5 AI rewrites + 1 semantic JD scan</span>
+                  <span>{FREE_AI_REWRITES_LIMIT} AI rewrites + {FREE_SEMANTIC_AUDITS_LIMIT} semantic JD scans</span>
                 </li>
               </ul>
             </div>
@@ -282,7 +298,7 @@ export function PricingView() {
             <div>
               <h2 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">Monthly Pro</h2>
               <div className="mt-3 fnv-serif text-[52px] font-light leading-none">
-                $12<span className="fnv-sans text-sm text-[var(--fnv-ink3)]">/month</span>
+                ${PLAN_PRICING.monthlyProUsd}<span className="fnv-sans text-sm text-[var(--fnv-ink3)]">/month</span>
               </div>
               <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
                 Billed monthly · 1-click cancel anytime
@@ -294,7 +310,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>All 8 locked series unlocked for export &amp; share</span>
+                  <span>All {TOTAL_TEMPLATE_COUNT} locked series unlocked for export &amp; share</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -306,7 +322,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>20 Vision PDF imports / month + Version restore</span>
+                  <span>{PRO_VISION_IMPORTS_MONTHLY_LIMIT} Vision PDF imports / month + Version restore</span>
                 </li>
               </ul>
             </div>
@@ -336,15 +352,15 @@ export function PricingView() {
                 30-Day Job Hunt Pass
               </h2>
               <div className="mt-3 fnv-serif text-[52px] font-light leading-none">
-                $15<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> one-time</span>
+                ${PLAN_PRICING.pass30dUsd}<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> one-time</span>
               </div>
               <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
-                30 days full Pro · Zero auto-renewal
+                {PLAN_PRICING.pass30dDays} days full Pro · Zero auto-renewal
               </p>
               <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>Every Pro feature for a focused 30-day sprint</span>
+                  <span>Every Pro feature for a focused {PLAN_PRICING.pass30dDays}-day sprint</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -352,7 +368,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>All 8 locked series &amp; honest AI tailoring</span>
+                  <span>All {TOTAL_TEMPLATE_COUNT} locked series &amp; honest AI tailoring</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -368,7 +384,7 @@ export function PricingView() {
               variant="outline"
               size="sm"
               disabled={busyPlan !== null || isPro}
-              onClick={() => handlePassSelect("pass_30d", "30-Day Job Hunt Pass ($15 one-time)")}
+              onClick={() => handlePassSelect("pass_30d", `${PLAN_PRICING.pass30dDays}-Day Job Hunt Pass (${PLAN_PRICING.pass30dUsd} one-time)`)}
               className="mt-7 w-full"
             >
               {isPro ? "Active on your account" : "Get 30-Day Pass"}
@@ -386,7 +402,7 @@ export function PricingView() {
                 90-Day Job Hunt Pass
               </h2>
               <div className="mt-3 fnv-serif text-[52px] font-light leading-none">
-                $39<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> one-time</span>
+                ${PLAN_PRICING.pass90dUsd}<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> one-time</span>
               </div>
               <p className="mt-2 text-xs text-[var(--fnv-ink2)]">
                 Full 3-month search · Zero auto-renewal
@@ -394,11 +410,11 @@ export function PricingView() {
               <ul className="mt-6 space-y-2.5 text-[14px] text-[var(--fnv-ink)]">
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                  <span>90 full days of Pro — $13/mo equivalent</span>
+                  <span>{PLAN_PRICING.pass90dDays} full days of Pro — ${PASS_90D_MONTHLY_EQUIVALENT_USD}/mo equivalent</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                  <span>All 8 locked series + 1:1 MS Word (.docx) &amp; ZIP</span>
+                  <span>All {TOTAL_TEMPLATE_COUNT} locked series + 1:1 MS Word (.docx) &amp; ZIP</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
@@ -410,14 +426,14 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                  <span>Protected by our 14-day refund policy</span>
+                  <span>Protected by our {PLAN_PRICING.refundWindowDays}-day refund policy</span>
                 </li>
               </ul>
             </div>
             <FarnaviPillButton
               size="sm"
               disabled={busyPlan !== null || isPro}
-              onClick={() => handlePassSelect("pass_90d", "90-Day Job Hunt Pass ($39 one-time)")}
+              onClick={() => handlePassSelect("pass_90d", `${PLAN_PRICING.pass90dDays}-Day Job Hunt Pass (${PLAN_PRICING.pass90dUsd} one-time)`)}
               className="relative z-10 mt-7 w-full"
             >
               {isPro ? (
