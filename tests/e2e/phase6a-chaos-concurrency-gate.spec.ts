@@ -197,10 +197,11 @@ test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quot
       expect(okCount, `AI quota race leaked! statuses=${JSON.stringify(statuses)}`).toBe(2);
       expect(quotaBlockedCount).toBe(8);
 
-      // Verify DB aiWordsUsed never exceeded trialQuota and charged strictly 2 * 90 = 180 words
+      // Verify DB aiWordsUsed never exceeded trialQuota and reconciled P0-4 post-completion words within 2 * 90 = 180
       const updated = await prisma.user.findUnique({ where: { id: userId }, select: { aiWordsUsed: true } });
       expect(updated?.aiWordsUsed).toBeLessThanOrEqual(trialQuota);
-      expect(updated?.aiWordsUsed).toBe(startUsed + 180);
+      expect(updated?.aiWordsUsed).toBeGreaterThan(startUsed);
+      expect(updated?.aiWordsUsed).toBeLessThanOrEqual(startUsed + 180);
     } finally {
       await prisma.$disconnect();
       await ctx.close();

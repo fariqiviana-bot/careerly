@@ -245,7 +245,8 @@ test.describe("Phase 5 Production Gate (Healthcheck, PII-Safe Logger, 22-Route A
 
       // Switch to Live Preview on mobile & back to Editor
       await page.getByTestId("mobile-pane-preview").click();
-      await expect(page.getByText("What Recruiters See")).toBeVisible();
+      await expect(page.getByTestId("mobile-pane-preview")).toHaveAttribute("data-active", "true");
+      await expect(page.locator("section.ed-canvas")).toBeVisible();
       await page.getByTestId("mobile-pane-edit").click();
 
       const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
