@@ -13,6 +13,19 @@ import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
 import { FarnaviPillButton } from "@/components/ds/primitives";
+import {
+  FREE_AI_REWRITES_LIMIT,
+  FREE_MAX_COVER_LETTERS,
+  FREE_MAX_RESUMES,
+  FREE_SEMANTIC_AUDITS_LIMIT,
+  FREE_TEMPLATE_COUNT,
+  FREE_VISION_IMPORTS_LIMIT,
+  PASS_90D_MONTHLY_EQUIVALENT_USD,
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+  PLAN_PRICING,
+  PRO_AI_WORDS_FORMATTED,
+  TOTAL_TEMPLATE_COUNT,
+} from "@/lib/billing/plan-policy";
 
 interface ShowcaseTemplate {
   seriesId: string;
@@ -88,7 +101,7 @@ const LOCKED_TEMPLATES: ShowcaseTemplate[] = [
 const V9_FAQS = [
   {
     q: "Is Farnavi really free?",
-    a: "Yes. Free ($0) includes 1 active resume, 1 active cover letter, unlimited ATS checks, clean watermark-free Vector PDF downloads on our 3 Free ATS-safe templates, 5 free AI rewrites, 1 semantic JD scan, and 2 Vision PDF imports. Upgrade only when you want more: Monthly Pro ($12/month, 1-click cancel), a 30-Day Job Hunt Pass ($15 one-time), or our Best Value 90-Day Job Hunt Pass ($39 one-time, zero auto-renewal).",
+    a: `Yes. Free (${PLAN_PRICING.freeUsd}) includes ${FREE_MAX_RESUMES} active resume, ${FREE_MAX_COVER_LETTERS} active cover letter, unlimited ATS checks, ${PDF_WATERMARK_ON_FREE_TEMPLATES ? "Vector PDF downloads" : "clean watermark-free Vector PDF downloads"} on our ${FREE_TEMPLATE_COUNT} Free ATS-safe templates, ${FREE_AI_REWRITES_LIMIT} free AI Bullet & Summary rewrites, ${FREE_SEMANTIC_AUDITS_LIMIT} semantic JD scans, and ${FREE_VISION_IMPORTS_LIMIT} Vision PDF imports. Upgrade only when you want streaming AI (${PRO_AI_WORDS_FORMATTED} AI words/cycle), all ${TOTAL_TEMPLATE_COUNT} templates, and 1:1 Word export: Monthly Pro (${PLAN_PRICING.monthlyProUsd}/month, 1-click cancel), a ${PLAN_PRICING.pass30dDays}-Day Job Hunt Pass (${PLAN_PRICING.pass30dUsd} one-time), or our Best Value ${PLAN_PRICING.pass90dDays}-Day Job Hunt Pass (${PLAN_PRICING.pass90dUsd} one-time, zero auto-renewal).`,
   },
   {
     q: "What is an ATS-friendly resume?",
@@ -1598,12 +1611,12 @@ export function LandingPage() {
             <div className="fnv-glass2 flex flex-col justify-between rounded-[26px] p-6">
               <div>
                 <h4 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">Free</h4>
-                <div className="mt-2 fnv-serif text-[48px] font-light leading-none">$0</div>
+                <div className="mt-2 fnv-serif text-[48px] font-light leading-none">${PLAN_PRICING.freeUsd}</div>
                 <p className="mt-2 text-xs text-[var(--fnv-ink3)]">Forever free · No card needed</p>
                 <ul className="mt-5 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                    <span>1 active resume + 1 cover letter</span>
+                    <span>{FREE_MAX_RESUMES} active resume + {FREE_MAX_COVER_LETTERS} cover letter</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -1611,7 +1624,7 @@ export function LandingPage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                    <span>5 AI rewrites, 1 JD scan &amp; 2 Vision imports</span>
+                    <span>{FREE_AI_REWRITES_LIMIT} AI rewrites, {FREE_SEMANTIC_AUDITS_LIMIT} JD scans &amp; {FREE_VISION_IMPORTS_LIMIT} Vision imports</span>
                   </li>
                 </ul>
               </div>
@@ -1625,13 +1638,13 @@ export function LandingPage() {
               <div>
                 <h4 className="fnv-mono text-[11.5px] text-[var(--fnv-sage600)]">Monthly Pro</h4>
                 <div className="mt-2 fnv-serif text-[48px] font-light leading-none">
-                  $12<span className="fnv-sans text-sm text-[var(--fnv-ink3)]">/mo</span>
+                  ${PLAN_PRICING.monthlyProUsd}<span className="fnv-sans text-sm text-[var(--fnv-ink3)]">/mo</span>
                 </div>
                 <p className="mt-2 text-xs text-[var(--fnv-ink3)]">Flexible · 1-click cancel</p>
                 <ul className="mt-5 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                    <span>All 8 templates + 1:1 MS Word (.docx) &amp; ZIP</span>
+                    <span>All {TOTAL_TEMPLATE_COUNT} templates + 1:1 MS Word (.docx) &amp; ZIP</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -1655,7 +1668,7 @@ export function LandingPage() {
                   30-Day Job Hunt Pass
                 </h4>
                 <div className="mt-2 fnv-serif text-[48px] font-light leading-none">
-                  $15<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> once</span>
+                  ${PLAN_PRICING.pass30dUsd}<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> once</span>
                 </div>
                 <p className="mt-2 text-xs text-[var(--fnv-ink3)]">
                   One-time · Zero auto-renewal
@@ -1663,7 +1676,7 @@ export function LandingPage() {
                 <ul className="mt-5 space-y-2.5 text-[14px] text-[var(--fnv-ink2)]">
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                    <span>Full Pro access for 30 days</span>
+                    <span>Full Pro access for {PLAN_PRICING.pass30dDays} days</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -1690,23 +1703,23 @@ export function LandingPage() {
                   90-Day Job Hunt Pass
                 </h4>
                 <div className="mt-2 fnv-serif text-[48px] font-light leading-none">
-                  $39<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> once</span>
+                  ${PLAN_PRICING.pass90dUsd}<span className="fnv-sans text-sm text-[var(--fnv-ink3)]"> once</span>
                 </div>
                 <p className="mt-2 text-xs text-[var(--fnv-ink2)]">
-                  Full job-search runway · $13/mo equivalent
+                  Full job-search runway · ${PASS_90D_MONTHLY_EQUIVALENT_USD}/mo equivalent
                 </p>
                 <ul className="mt-5 space-y-2.5 text-[14px] text-[var(--fnv-ink)]">
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                    <span>Full Pro access for 90 days, one-time</span>
+                    <span>Full Pro access for {PLAN_PRICING.pass90dDays} days, one-time</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                    <span>All 8 locked series + 1:1 MS Word export</span>
+                    <span>All {TOTAL_TEMPLATE_COUNT} locked series + 1:1 MS Word export</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                    <span>Zero auto-renewal &amp; 14-day refund policy</span>
+                    <span>Zero auto-renewal &amp; {PLAN_PRICING.refundWindowDays}-day refund policy</span>
                   </li>
                 </ul>
               </div>

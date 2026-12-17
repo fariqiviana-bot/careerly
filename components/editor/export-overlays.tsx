@@ -6,6 +6,16 @@ import type { Tpl } from "@/lib/template-catalog";
 import type { UnfilledBlankItem } from "@/lib/editor/sage-blanks";
 import { normalizeConsent, type ManagedReference } from "@/lib/editor/doc-sheets";
 import {
+  FREE_AI_REWRITES_LIMIT,
+  FREE_SEMANTIC_AUDITS_LIMIT,
+  FREE_TEMPLATE_COUNT,
+  PASS_90D_MONTHLY_EQUIVALENT_USD,
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+  PLAN_PRICING,
+  PRO_AI_WORDS_FORMATTED,
+  TOTAL_TEMPLATE_COUNT,
+} from "@/lib/billing/plan-policy";
+import {
   Check,
   ChevronDown,
   ChevronRight,
@@ -276,12 +286,14 @@ export function ExportPopover({
               <div className="ed-exp-ot">
                 <span className="ed-exp-rd" data-on={passChoice === "free" ? "true" : "false"} />
                 <span className="font-semibold">Export free</span>
-                <span className="ed-exp-pr app-tnum">$0</span>
+                <span className="ed-exp-pr app-tnum">${PLAN_PRICING.freeUsd}</span>
               </div>
               <div className="ed-exp-opt-d">
                 {isProSeries
                   ? `The file uses Ivy League, the closest free template. Your resume in the editor stays ${tplMeta.name}.`
-                  : "Export as a clean watermark-free PDF instead of Word. Your resume stays as it is."}
+                  : PDF_WATERMARK_ON_FREE_TEMPLATES
+                    ? "Export as a PDF instead of Word. Your resume stays as it is."
+                    : "Export as a clean watermark-free PDF instead of Word. Your resume stays as it is."}
               </div>
             </button>
 
@@ -294,11 +306,11 @@ export function ExportPopover({
             >
               <div className="ed-exp-ot">
                 <span className="ed-exp-rd" data-on={passChoice === "pass30" ? "true" : "false"} />
-                <span className="font-semibold">30-day Job Hunt Pass</span>
-                <span className="ed-exp-pr app-tnum">$15</span>
+                <span className="font-semibold">{PLAN_PRICING.pass30dDays}-day Job Hunt Pass</span>
+                <span className="ed-exp-pr app-tnum">${PLAN_PRICING.pass30dUsd}</span>
               </div>
               <div className="ed-exp-opt-d">
-                Keep {tplMeta.name}, plus Word, all 8 templates and Sage rewrites. Paid once.{" "}
+                Keep {tplMeta.name}, plus Word, all {TOTAL_TEMPLATE_COUNT} templates and Sage rewrites. Paid once.{" "}
                 <b className="font-semibold text-[var(--app-forest)]">Never renews.</b>
               </div>
             </button>
@@ -327,7 +339,7 @@ export function ExportPopover({
                   ? `Fill ${blankCount} ${blankCount === 1 ? "blank" : "blanks"} to export`
                   : passChoice === "free"
                     ? "Export free PDF"
-                    : "Get 30-day Pass \u00B7 $15"}
+                    : `Get ${PLAN_PRICING.pass30dDays}-day Pass \u00B7 ${PLAN_PRICING.pass30dUsd}`}
               </span>
             </button>
 
@@ -370,7 +382,7 @@ export function ExportPopover({
                 <span className="ed-exp-fi ed-exp-fi-pdf">PDF</span>
                 <div className="ed-ios-v">
                   <b>PDF</b>
-                  <span>Best for applying {"\u00B7"} no watermark</span>
+                  <span>Best for applying {"\u00B7"} {PDF_WATERMARK_ON_FREE_TEMPLATES ? "standard PDF" : "no watermark"}</span>
                 </div>
                 <span className="ed-exp-tag-free">Free</span>
               </button>
@@ -672,15 +684,15 @@ export function PlansModal({
           {/* Free */}
           <div className="ed-pl-card">
             <div className="ed-pl-n">Free</div>
-            <div className="ed-pl-pr app-tnum">$0</div>
+            <div className="ed-pl-pr app-tnum">${PLAN_PRICING.freeUsd}</div>
             <div className="ed-pl-rn">Forever. No card.</div>
             <ul className="ed-pl-ul">
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Write, Check and ATS view</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Unlimited PDF and text downloads</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />No watermark</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />3 ATS templates</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Match to a job: 3 a month</li>
-              <li className="ed-pl-no"><Minus strokeWidth={2.2} className="h-3.5 w-3.5" />Sage rewrites</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{PDF_WATERMARK_ON_FREE_TEMPLATES ? "Footer attribution" : "No watermark"}</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{FREE_TEMPLATE_COUNT} ATS templates</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />{FREE_AI_REWRITES_LIMIT} AI bullet rewrites {"\u00B7"} {FREE_SEMANTIC_AUDITS_LIMIT} JD scans</li>
+              <li className="ed-pl-no"><Minus strokeWidth={2.2} className="h-3.5 w-3.5" />Streaming Sage Tailor &amp; Copilot</li>
             </ul>
             <button type="button" disabled={!isProTier} className="ed-pl-btn ed-pl-cur">
               {isProTier ? "Free tier" : "Your plan"}
@@ -689,18 +701,18 @@ export function PlansModal({
 
           {/* 30-day Pass */}
           <div className="ed-pl-card">
-            <div className="ed-pl-n">30-day Pass</div>
+            <div className="ed-pl-n">{PLAN_PRICING.pass30dDays}-day Pass</div>
             <div className="ed-pl-pr app-tnum">
-              $15<small>once</small>
+              ${PLAN_PRICING.pass30dUsd}<small>once</small>
             </div>
             <div className="ed-pl-rn">
               <b>Never renews.</b> Ends {endDate30}.
             </div>
             <ul className="ed-pl-ul">
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in Free</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />All 8 templates, colours, fonts, photo</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />All {TOTAL_TEMPLATE_COUNT} templates, colours, fonts, photo</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Word export</li>
-              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Sage rewrites: 20,000 words</li>
+              <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Sage AI: {PRO_AI_WORDS_FORMATTED} words</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Unlimited job matches</li>
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Version history</li>
             </ul>
@@ -717,12 +729,12 @@ export function PlansModal({
           {/* 90-day Pass (Best value) */}
           <div className="ed-pl-card ed-pl-best">
             <span className="ed-pl-tag">Best value</span>
-            <div className="ed-pl-n">90-day Pass</div>
+            <div className="ed-pl-n">{PLAN_PRICING.pass90dDays}-day Pass</div>
             <div className="ed-pl-pr app-tnum">
-              $39<small>once</small>
+              ${PLAN_PRICING.pass90dUsd}<small>once</small>
             </div>
             <div className="ed-pl-rn">
-              <b>Never renews.</b> $13 a month.
+              <b>Never renews.</b> ${PASS_90D_MONTHLY_EQUIVALENT_USD} a month.
             </div>
             <ul className="ed-pl-ul">
               <li><Check strokeWidth={2.4} className="h-3.5 w-3.5" />Everything in 30-day</li>
@@ -743,7 +755,7 @@ export function PlansModal({
           <div className="ed-pl-card">
             <div className="ed-pl-n">Monthly Pro</div>
             <div className="ed-pl-pr app-tnum">
-              $12<small>/ month</small>
+              ${PLAN_PRICING.monthlyProUsd}<small>/ month</small>
             </div>
             <div className="ed-pl-rn">Renews monthly. Cancel in 2 clicks.</div>
             <ul className="ed-pl-ul">

@@ -17,6 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { MagicCard, BorderBeam } from "@/components/magicui";
 import type { PaywallErrorInfo } from "@/lib/api/entitlements-client";
+import {
+  PDF_WATERMARK_ON_FREE_TEMPLATES,
+  PLAN_PRICING,
+  TOTAL_TEMPLATE_COUNT,
+} from "@/lib/billing/plan-policy";
 
 export interface FarnaviPillButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "ghost" | "outline";
@@ -182,7 +187,9 @@ export function FarnaviPaywallModal({
   const description = isCheckoutPending
     ? "We are finalizing our Merchant of Record checkout for transparent global payments — one-time Passes with zero auto-renewal and no surprise charges."
     : paywall?.reason ||
-      "Keep editing and exporting watermark-free PDFs on Free templates anytime, or upgrade for 1:1 Word DOCX, all 8 templates, and full AI tailoring.";
+      PDF_WATERMARK_ON_FREE_TEMPLATES
+        ? `Keep editing on Free templates anytime, or upgrade for 1:1 Word DOCX, all ${TOTAL_TEMPLATE_COUNT} templates, and full AI tailoring.`
+        : `Keep editing and exporting watermark-free PDFs on Free templates anytime, or upgrade for 1:1 Word DOCX, all ${TOTAL_TEMPLATE_COUNT} templates, and full AI tailoring.`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -207,18 +214,18 @@ export function FarnaviPaywallModal({
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border border-[var(--fnv-hairline)]">
               <div className="text-xs font-medium text-[var(--fnv-ink2)]">Monthly Pro</div>
-              <div className="fnv-serif text-xl mt-0.5">$12<span className="fnv-sans text-xs text-[var(--fnv-ink3)]">/mo</span></div>
+              <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.monthlyProUsd}<span className="fnv-sans text-xs text-[var(--fnv-ink3)]">/mo</span></div>
               <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">1-click cancel</div>
             </div>
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border border-[var(--fnv-hairline)]">
-              <div className="text-xs font-medium text-[var(--fnv-ink2)]">30-Day Pass</div>
-              <div className="fnv-serif text-xl mt-0.5">$15</div>
+              <div className="text-xs font-medium text-[var(--fnv-ink2)]">{PLAN_PRICING.pass30dDays}-Day Pass</div>
+              <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.pass30dUsd}</div>
               <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · No renew</div>
             </div>
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border-2 border-[var(--fnv-sage400)]">
               <div className="text-[10px] font-semibold text-[var(--fnv-forest)]">Best Value</div>
-              <div className="text-xs font-medium text-[var(--fnv-ink)]">90-Day Pass</div>
-              <div className="fnv-serif text-xl mt-0.5">$39</div>
+              <div className="text-xs font-medium text-[var(--fnv-ink)]">{PLAN_PRICING.pass90dDays}-Day Pass</div>
+              <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.pass90dUsd}</div>
               <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · No renew</div>
             </div>
           </div>
@@ -229,7 +236,7 @@ export function FarnaviPaywallModal({
             </li>
             <li className="flex items-center gap-2">
               <Check className="h-3.5 w-3.5 shrink-0 text-[var(--fnv-sage600)]" />
-              <span>All 8 locked recruiter-tested series + unlimited resumes &amp; cover letters</span>
+              <span>All {TOTAL_TEMPLATE_COUNT} locked recruiter-tested series + unlimited resumes &amp; cover letters</span>
             </li>
             <li className="flex items-center gap-2">
               <Check className="h-3.5 w-3.5 shrink-0 text-[var(--fnv-sage600)]" />

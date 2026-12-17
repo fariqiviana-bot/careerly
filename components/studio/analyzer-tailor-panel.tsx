@@ -907,7 +907,7 @@ export function AnalyzerTailorPanel({
         )}
       </div>
 
-      {/* Deep Semantic JD Match (1 Free Scan + Grounded Transferable Skills + Critical Gaps) */}
+      {/* Deep Semantic JD Match (3 Free Scans via FREE_SEMANTIC_AUDITS_LIMIT + Grounded Transferable Skills + Critical Gaps) */}
       <SemanticMatchCard
         authenticated={authenticated}
         content={c}
