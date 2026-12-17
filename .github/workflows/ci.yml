@@ -91,7 +91,16 @@ jobs:
 
       - name: Run Production Server & Full E2E Security/Feature/Chaos Gates
         run: |
-          npx next start -p 3000 -H 127.0.0.1 > /tmp/next-ci.log 2>&1 &
+          node scripts/ci-mock-ai-server.mjs > /tmp/mock-ai.log 2>&1 &
+          MOCK_AI_PID=$!
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:4199/health > /dev/null; then
+              echo "Mock AI server healthy!"
+              break
+            fi
+            sleep 0.5
+          done
+          AI_API_KEY="sk-ci-mock-local-key" AI_BASE_URL="http://127.0.0.1:4199/v1" AI_MODEL="ci-mock-model" npx next start -p 3000 -H 127.0.0.1 > /tmp/next-ci.log 2>&1 &
           SERVER_PID=$!
           for i in $(seq 1 45); do
             if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
@@ -115,7 +124,7 @@ jobs:
             tests/e2e/phase6d-pdf-geometry-prod-gate.spec.ts \
             --workers=1 --reporter=list
           EXIT_CODE=$?
-          kill $SERVER_PID || true
+          kill $SERVER_PID $MOCK_AI_PID || true
           exit $EXIT_CODE
 
       - name: Upload Playwright Failure Report
