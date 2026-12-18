@@ -77,6 +77,7 @@ jobs:
           node scripts/verify-p0-3-pricing-ui.mjs
           node scripts/verify-p1-1-ats-xray-ui.mjs
           node scripts/verify-p1-2-defensibility-ui.mjs
+          node scripts/verify-p1-3-public-seo.mjs
           node scripts/verify-p0-2-billing.mjs
           node scripts/verify-p0-3-pdf-security.mjs
           node scripts/verify-p0-4-ai-quota.mjs
@@ -118,6 +119,7 @@ jobs:
           APP_URL=http://127.0.0.1:3000 node scripts/verify-p0-3-pricing-ui.mjs --live && \
           APP_URL=http://127.0.0.1:3000 node scripts/verify-p1-1-ats-xray-ui.mjs --live && \
           APP_URL=http://127.0.0.1:3000 node scripts/verify-p1-2-defensibility-ui.mjs --live && \
+          APP_URL=http://127.0.0.1:3000 node scripts/verify-p1-3-public-seo.mjs --live && \
           npx playwright test \
             tests/e2e/phase2-lifecycle-gate.spec.ts \
             tests/e2e/phase3-paywall-media-billing-gate.spec.ts \
