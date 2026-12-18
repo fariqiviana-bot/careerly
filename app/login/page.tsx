@@ -28,6 +28,7 @@ import {
 } from "@/lib/api/workspace-client";
 import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { sanitizeNextRedirect } from "@/lib/safe-redirect";
 
 function GoogleGlyph({ className = "h-[16px] w-[16px]" }: { className?: string }) {
   return (
@@ -61,6 +62,7 @@ function LoginInner() {
   const verifyTokenParam = sp.get("verify") || "";
   const oauthError = sp.get("error") || "";
   const modeParam = sp.get("mode") || "";
+  const safeNext = sanitizeNextRedirect(sp.get("next"), "/dashboard");
 
   const [mode, setMode] = useState<"signin" | "register" | "forgot" | "reset">(
     resetTokenParam ? "reset" : modeParam === "register" ? "register" : "signin"
@@ -112,7 +114,7 @@ function LoginInner() {
     } catch (err) {
       console.warn("[login] localStorage clear warning:", err);
     }
-    window.location.assign("/dashboard");
+    window.location.assign(safeNext);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

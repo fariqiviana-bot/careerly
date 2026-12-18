@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useStore, baseContent, type Doc, type DocType } from "@/lib/store";
@@ -13,6 +13,7 @@ import {
   apiListDocumentsSummary,
   apiPermanentDeleteDocument,
   apiRestoreDocumentById,
+  apiUpsertDocument,
   type DocumentSummaryItem,
 } from "@/lib/api/documents-client";
 import { Button } from "@/components/ui/button";
@@ -112,6 +113,82 @@ function DocumentsInner() {
   // Unified Paywall modal state
   const [paywallInfo, setPaywallInfo] = useState<PaywallErrorInfo | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [importingXray, setImportingXray] = useState(false);
+  const xrayHandoffStartedRef = useRef(false);
+
+  // One-shot Studio handoff from /ats-xray (?from=xray)
+  useEffect(() => {
+    if (!authenticated) return;
+    if (sp.get("from") !== "xray") return;
+    if (xrayHandoffStartedRef.current) return;
+
+    let rawStored: string | null = null;
+    try {
+      rawStored = sessionStorage.getItem("farnavi.xray.pendingHandoff");
+      // Clear immediately before any await so reloads/back never duplicate-import
+      sessionStorage.removeItem("farnavi.xray.pendingHandoff");
+    } catch {
+      rawStored = null;
+    }
+    if (!rawStored) return;
+
+    let payload: { rawText?: string; fileName?: string; jobDescription?: string } | null = null;
+    try {
+      payload = JSON.parse(rawStored);
+    } catch {
+      return;
+    }
+    const rawText = typeof payload?.rawText === "string" ? payload.rawText.trim() : "";
+    if (rawText.length < 20) return;
+
+    xrayHandoffStartedRef.current = true;
+    setImportingXray(true);
+
+    (async () => {
+      try {
+        let parsedContent = baseContent();
+        const parseRes = await fetch("/api/import/parse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: rawText.slice(0, 30_000), sourceType: "paste" }),
+        });
+        if (parseRes.ok) {
+          const parseData = await parseRes.json().catch(() => null);
+          if (parseData?.parsed && typeof parseData.parsed === "object") {
+            parsedContent = { ...baseContent(), ...parseData.parsed };
+          }
+        }
+        const baseFileTitle = (payload?.fileName || "ATS X-Ray Resume")
+          .replace(/\.(pdf|docx|txt)$/i, "")
+          .trim();
+        const docTitle = parsedContent.name
+          ? `${parsedContent.name} — ATS X-Ray Import`
+          : baseFileTitle || "ATS X-Ray Resume";
+
+        const created = await apiUpsertDocument({
+          type: "resume",
+          title: docTitle.slice(0, 120),
+          seriesId: "11",
+          content: parsedContent,
+        });
+        if (created?.id) {
+          toast.success("Imported your ATS X-Ray resume into Studio");
+          window.location.replace(`/editor/${created.id}`);
+          return;
+        }
+        throw new Error("Could not create Studio document from ATS X-Ray.");
+      } catch (err: any) {
+        setImportingXray(false);
+        if (err instanceof PaywallError) {
+          setPaywallInfo(err.info);
+          setPaywallOpen(true);
+          toast.error(err.info.reason || "Free plan resume limit reached.");
+        } else {
+          toast.error(err?.message || "Could not auto-import your ATS X-Ray resume.");
+        }
+      }
+    })();
+  }, [authenticated, sp]);
 
   useEffect(() => {
     const t = sp.get("tab");
@@ -340,6 +417,16 @@ function DocumentsInner() {
 
   return (
     <PageCanvas>
+      {importingXray && (
+        <div
+          role="status"
+          data-testid="xray-handoff-banner"
+          className="mb-4 flex items-center gap-2.5 rounded-[16px] border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-3 text-[13px] font-medium text-[var(--app-ink)]"
+        >
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--app-forest)]" />
+          <span>Importing your ATS X-Ray resume into Studio…</span>
+        </div>
+      )}
       <PageHeader
         title="Documents"
         count={mergedActiveDocs.length}
