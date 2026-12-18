@@ -8,10 +8,8 @@ export interface FactCheckResult {
   hadHallucinatedMetrics: boolean;
 }
 
-export interface AggregatedFactCheck {
-  unverifiedMetricsQuarantined: string[];
-  clichesCleaned: string[];
-}
+import type { AggregatedFactCheck } from "@/lib/ai/defensibility-types";
+export type { AggregatedFactCheck };
 
 const UNIT_MULT: Record<string, number> = {
   k: 1_000,

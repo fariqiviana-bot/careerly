@@ -50,6 +50,8 @@ template-inventory.json
 .env.local
 prisma/*.db
 prisma/*.db-journal
+prisma/*.db-shm
+prisma/*.db-wal
 playwright-report/
 test-results/
 audit-report.json

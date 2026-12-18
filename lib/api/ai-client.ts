@@ -4,6 +4,14 @@ import type { SummaryVariant } from "@/app/api/ai/summary/route";
 import type { AiChatPatch } from "@/app/api/ai/chat/route";
 import type { DirectSkillMatch, SemanticCriticalGap, TransferableSkillItem } from "@/lib/server/semantic-matcher";
 import type { ParsedJobPosting } from "@/lib/server/job-parser";
+import type {
+  AggregatedFactCheck,
+  DefendChangeItem,
+  DefensibilityProposalInput,
+  GapHonestyScriptItem,
+  InterviewDefensibilitySheet,
+  TransferableBridgeItem,
+} from "@/lib/ai/defensibility-types";
 import { extractPaywallError, PaywallError } from "@/lib/api/entitlements-client";
 
 export type {
@@ -16,7 +24,54 @@ export type {
   TransferableSkillItem,
   SemanticCriticalGap,
   ParsedJobPosting,
+  AggregatedFactCheck,
+  DefensibilityProposalInput,
+  DefendChangeItem,
+  TransferableBridgeItem,
+  GapHonestyScriptItem,
+  InterviewDefensibilitySheet,
 };
+
+function sanitizeFactCheck(raw: unknown): AggregatedFactCheck | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  const unverifiedMetricsQuarantined = Array.isArray(obj.unverifiedMetricsQuarantined)
+    ? obj.unverifiedMetricsQuarantined.filter((x): x is string => typeof x === "string")
+    : [];
+  const clichesCleaned = Array.isArray(obj.clichesCleaned)
+    ? obj.clichesCleaned.filter((x): x is string => typeof x === "string")
+    : [];
+  return { unverifiedMetricsQuarantined, clichesCleaned };
+}
+
+function sanitizeDefensibilitySheet(raw: unknown): InterviewDefensibilitySheet | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  const summary = obj.summary as Record<string, unknown> | undefined;
+  if (
+    !summary ||
+    typeof summary !== "object" ||
+    !Array.isArray(obj.defendChanges) ||
+    !Array.isArray(obj.transferableBridges) ||
+    !Array.isArray(obj.gapHonestyScripts)
+  ) {
+    return undefined;
+  }
+  return {
+    jobTitle: typeof obj.jobTitle === "string" ? obj.jobTitle : "this role",
+    company: typeof obj.company === "string" ? obj.company : "the team",
+    summary: {
+      totalChanges: Number(summary.totalChanges) || 0,
+      metricsToVerifyCount: Number(summary.metricsToVerifyCount) || 0,
+      transferableCount: Number(summary.transferableCount) || 0,
+      gapCount: Number(summary.gapCount) || 0,
+      readinessNote: typeof summary.readinessNote === "string" ? summary.readinessNote : "",
+    },
+    defendChanges: obj.defendChanges as DefendChangeItem[],
+    transferableBridges: obj.transferableBridges as TransferableBridgeItem[],
+    gapHonestyScripts: obj.gapHonestyScripts as GapHonestyScriptItem[],
+  };
+}
 
 export class JobClipFallbackError extends Error {
   public readonly code: string;
@@ -167,6 +222,8 @@ export async function apiTailorResume(
   callbacks?: AiStreamCallbacks
 ): Promise<{
   proposals: TailorProposal[];
+  directMatches?: DirectSkillMatch[];
+  transferableSkills?: TransferableSkillItem[];
   criticalGaps?: TailorCriticalGap[];
   beforeMatch: number;
   estimatedAfterMatch: number;
@@ -174,6 +231,8 @@ export async function apiTailorResume(
   mode: string;
   provider: string;
   model: string;
+  factCheck?: AggregatedFactCheck;
+  defensibilitySheet?: InterviewDefensibilitySheet;
 }> {
   const res = await fetch("/api/ai/tailor", {
     method: "POST",
@@ -181,7 +240,67 @@ export async function apiTailorResume(
     body: JSON.stringify(payload),
     signal: callbacks?.signal,
   });
-  return consumeAiSse(res, callbacks);
+  const data = await consumeAiSse<Record<string, any>>(res, callbacks);
+  return {
+    ...(data as any),
+    proposals: Array.isArray(data?.proposals) ? data.proposals : [],
+    directMatches: Array.isArray(data?.directMatches) ? data.directMatches : [],
+    transferableSkills: Array.isArray(data?.transferableSkills) ? data.transferableSkills : [],
+    criticalGaps: Array.isArray(data?.criticalGaps) ? data.criticalGaps : [],
+    factCheck: sanitizeFactCheck(data?.factCheck),
+    defensibilitySheet: sanitizeDefensibilitySheet(data?.defensibilitySheet),
+  };
+}
+
+export async function apiBuildDefensibilitySheet(payload: {
+  jobTitle?: string;
+  company?: string;
+  proposals: DefensibilityProposalInput[];
+  directMatches?: DirectSkillMatch[];
+  transferableSkills?: TransferableSkillItem[];
+  criticalGaps?: SemanticCriticalGap[];
+}): Promise<
+  | { ok: true; defensibilitySheet: InterviewDefensibilitySheet }
+  | { ok: false; error: string; status: number }
+> {
+  try {
+    const res = await fetch("/api/ai/defensibility", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jobTitle: payload.jobTitle || "",
+        company: payload.company || "",
+        proposals: (payload.proposals || []).slice(0, 20),
+        directMatches: payload.directMatches || [],
+        transferableSkills: payload.transferableSkills || [],
+        criticalGaps: payload.criticalGaps || [],
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: typeof data?.error === "string" ? data.error : `Refresh failed (HTTP ${res.status})`,
+        status: res.status,
+      };
+    }
+    const sheet = sanitizeDefensibilitySheet(data?.defensibilitySheet);
+    if (!sheet) {
+      return {
+        ok: false,
+        error: "Defensibility sheet response was incomplete.",
+        status: 502,
+      };
+    }
+    return { ok: true, defensibilitySheet: sheet };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || "Network error while refreshing Interview Defensibility Sheet.",
+      status: 0,
+    };
+  }
 }
 
 export async function apiGenerateCoverLetter(
