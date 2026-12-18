@@ -4,53 +4,21 @@ import type {
   TransferableSkillItem,
 } from "@/lib/server/semantic-matcher";
 
-export interface DefensibilityProposalInput {
-  id: string;
-  sourceItemId: string;
-  target: "role" | "summary" | "skills" | "bullet";
-  label: string;
-  reason?: string;
-  before: string;
-  after: string;
-  addedSkills?: string[];
-}
+import type {
+  DefensibilityProposalInput,
+  DefendChangeItem,
+  GapHonestyScriptItem,
+  InterviewDefensibilitySheet,
+  TransferableBridgeItem,
+} from "@/lib/ai/defensibility-types";
 
-export interface DefendChangeItem {
-  proposalId: string;
-  target: DefensibilityProposalInput["target"];
-  label: string;
-  before: string;
-  after: string;
-  placeholdersToFill: string[];
-  talkingPoint: string;
-}
-
-export interface TransferableBridgeItem {
-  jdRequirement: string;
-  sourceEvidence: string;
-  suggestedAnswer: string;
-}
-
-export interface GapHonestyScriptItem {
-  keyword: string;
-  reason: string;
-  honestPivotScript: string;
-}
-
-export interface InterviewDefensibilitySheet {
-  jobTitle: string;
-  company: string;
-  summary: {
-    totalChanges: number;
-    metricsToVerifyCount: number;
-    transferableCount: number;
-    gapCount: number;
-    readinessNote: string;
-  };
-  defendChanges: DefendChangeItem[];
-  transferableBridges: TransferableBridgeItem[];
-  gapHonestyScripts: GapHonestyScriptItem[];
-}
+export type {
+  DefensibilityProposalInput,
+  DefendChangeItem,
+  GapHonestyScriptItem,
+  InterviewDefensibilitySheet,
+  TransferableBridgeItem,
+};
 
 const PLACEHOLDER_RE = /\[(?:X%|N|Nx|\$X|\$Xk|N\+|N users\/clients)\]/g;
 

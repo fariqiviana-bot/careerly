@@ -5,11 +5,21 @@ import { toast } from "sonner";
 import { useStore, type Doc } from "@/lib/store";
 import { getBullets } from "@/components/render/series-all";
 import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
-import { apiTailorResume, type TailorProposal } from "@/lib/api/ai-client";
+import {
+  apiBuildDefensibilitySheet,
+  apiTailorResume,
+  type AggregatedFactCheck,
+  type DirectSkillMatch,
+  type InterviewDefensibilitySheet,
+  type TailorCriticalGap,
+  type TailorProposal,
+  type TransferableSkillItem,
+} from "@/lib/api/ai-client";
 import { apiCreateVersion } from "@/lib/api/documents-client";
 import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
+import { InterviewDefensibilityCard } from "@/components/studio/interview-defensibility-card";
 import {
   AnalyzerTailorPanel,
   type TailorPreviewPayload,
@@ -753,6 +763,13 @@ export function TailorPanel({
   const [busy, setBusy] = useState(false);
   const [stageText, setStageText] = useState("");
   const [proposals, setProposals] = useState<TailorProposal[]>([]);
+  const [directMatches, setDirectMatches] = useState<DirectSkillMatch[]>([]);
+  const [transferableSkills, setTransferableSkills] = useState<TransferableSkillItem[]>([]);
+  const [criticalGaps, setCriticalGaps] = useState<TailorCriticalGap[]>([]);
+  const [factCheck, setFactCheck] = useState<AggregatedFactCheck | null>(null);
+  const [defensibilitySheet, setDefensibilitySheet] = useState<InterviewDefensibilitySheet | null>(null);
+  const [defensibilityBusy, setDefensibilityBusy] = useState(false);
+  const [defensibilityError, setDefensibilityError] = useState<string | null>(null);
   const [proposalIdx, setProposalIdx] = useState(0);
   const [decided, setDecided] = useState<Record<string, "accepted" | "skipped">>({});
   const [beforeAfter, setBeforeAfter] = useState<{ before: number; after: number } | null>(null);
@@ -769,6 +786,12 @@ export function TailorPanel({
   useEffect(() => {
     if (externalTailorResetSignal > 0) {
       setProposals([]);
+      setDirectMatches([]);
+      setTransferableSkills([]);
+      setCriticalGaps([]);
+      setFactCheck(null);
+      setDefensibilitySheet(null);
+      setDefensibilityError(null);
       setDecided({});
       setBeforeAfter(null);
       setProposalIdx(0);
@@ -959,6 +982,12 @@ export function TailorPanel({
       );
       const nextProps = res.proposals || [];
       setProposals(nextProps);
+      setDirectMatches(res.directMatches || []);
+      setTransferableSkills(res.transferableSkills || []);
+      setCriticalGaps(res.criticalGaps || []);
+      setFactCheck(res.factCheck || null);
+      setDefensibilitySheet(res.defensibilitySheet || null);
+      setDefensibilityError(null);
       setDecided({});
       setProposalIdx(0);
       setBeforeAfter({ before: res.beforeMatch, after: res.estimatedAfterMatch });
@@ -1312,6 +1341,53 @@ export function TailorPanel({
                 </button>
               </form>
             )}
+          </div>
+        )}
+
+        {(defensibilitySheet || factCheck) && (
+          <div className="mt-3.5">
+            <InterviewDefensibilityCard
+              sheet={defensibilitySheet}
+              factCheck={factCheck}
+              refreshing={defensibilityBusy}
+              refreshError={defensibilityError}
+              acceptedCount={proposals.filter((p) => decided[p.id] === "accepted").length}
+              totalProposalCount={proposals.length}
+              onRefresh={async () => {
+                if (defensibilityBusy) return;
+                setDefensibilityBusy(true);
+                setDefensibilityError(null);
+                const accepted = proposals.filter((p) => decided[p.id] === "accepted");
+                const activeSubset =
+                  accepted.length > 0
+                    ? accepted
+                    : proposals.filter((p) => decided[p.id] !== "skipped");
+                const result = await apiBuildDefensibilitySheet({
+                  jobTitle: jobTitle.trim() || c.role || "Target Role",
+                  company: jobCompany.trim() || "Target Company",
+                  proposals: activeSubset.slice(0, 20).map((p) => ({
+                    id: p.id,
+                    sourceItemId: p.sourceItemId,
+                    target: p.target,
+                    label: p.label,
+                    reason: p.reason,
+                    before: p.before,
+                    after: p.after,
+                    addedSkills: p.addedSkills,
+                  })),
+                  directMatches,
+                  transferableSkills,
+                  criticalGaps,
+                });
+                setDefensibilityBusy(false);
+                if (result.ok) {
+                  setDefensibilitySheet(result.defensibilitySheet);
+                  toast.success("Interview Defensibility Sheet updated for your selected edits");
+                } else {
+                  setDefensibilityError(result.error);
+                }
+              }}
+            />
           </div>
         )}
 

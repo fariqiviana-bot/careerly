@@ -14,9 +14,13 @@ import {
   type ResumeAnalysisReport,
 } from "@/lib/api/analyze-client";
 import {
+  apiBuildDefensibilitySheet,
   apiGenerateBullets,
   apiGenerateCoverLetter,
   apiTailorResume,
+  type AggregatedFactCheck,
+  type DirectSkillMatch,
+  type InterviewDefensibilitySheet,
   type TailorCriticalGap,
   type TailorProposal,
   type TransferableSkillItem,
@@ -25,6 +29,7 @@ import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
 import { SemanticMatchCard } from "@/components/studio/semantic-match-card";
+import { InterviewDefensibilityCard } from "@/components/studio/interview-defensibility-card";
 import { apiCreateVersion } from "@/lib/api/documents-client";
 import type {
   AnalysisCheckItem,
@@ -103,6 +108,12 @@ export function AnalyzerTailorPanel({
   useEffect(() => {
     if (externalTailorResetSignal > 0) {
       setProposals([]);
+      setCriticalGaps([]);
+      setTailorDirectMatches([]);
+      setTailorTransferable([]);
+      setFactCheck(null);
+      setDefensibilitySheet(null);
+      setDefensibilityError(null);
       setProposalMeta(null);
       setDecidedIds({});
     }
@@ -119,6 +130,12 @@ export function AnalyzerTailorPanel({
   const [tailorStage, setTailorStage] = useState<string>("");
   const [proposals, setProposals] = useState<TailorProposal[]>([]);
   const [criticalGaps, setCriticalGaps] = useState<TailorCriticalGap[]>([]);
+  const [tailorDirectMatches, setTailorDirectMatches] = useState<DirectSkillMatch[]>([]);
+  const [tailorTransferable, setTailorTransferable] = useState<TransferableSkillItem[]>([]);
+  const [factCheck, setFactCheck] = useState<AggregatedFactCheck | null>(null);
+  const [defensibilitySheet, setDefensibilitySheet] = useState<InterviewDefensibilitySheet | null>(null);
+  const [defensibilityBusy, setDefensibilityBusy] = useState(false);
+  const [defensibilityError, setDefensibilityError] = useState<string | null>(null);
   const [proposalMeta, setProposalMeta] = useState<{ before: number; after: number; mode: string } | null>(null);
   const [decidedIds, setDecidedIds] = useState<Record<string, "accepted" | "rejected">>({});
   const [clipperOpen, setClipperOpen] = useState(false);
@@ -350,6 +367,11 @@ export function AnalyzerTailorPanel({
     setTailorStage("Analyzing job requirements...");
     setProposals([]);
     setCriticalGaps([]);
+    setTailorDirectMatches([]);
+    setTailorTransferable([]);
+    setFactCheck(null);
+    setDefensibilitySheet(null);
+    setDefensibilityError(null);
     setDecidedIds({});
     try {
       const res = await apiTailorResume(
@@ -370,6 +392,10 @@ export function AnalyzerTailorPanel({
       const nextProps = res.proposals || [];
       setProposals(nextProps);
       setCriticalGaps(res.criticalGaps || []);
+      setTailorDirectMatches(res.directMatches || []);
+      setTailorTransferable(res.transferableSkills || []);
+      setFactCheck(res.factCheck || null);
+      setDefensibilitySheet(res.defensibilitySheet || null);
       setProposalMeta({
         before: res.beforeMatch,
         after: res.estimatedAfterMatch,
@@ -406,6 +432,38 @@ export function AnalyzerTailorPanel({
       tailorAbortRef.current = null;
       setTailorBusy(false);
       setTailorStage("");
+    }
+  };
+
+  const handleRefreshDefensibility = async () => {
+    if (defensibilityBusy) return;
+    setDefensibilityBusy(true);
+    setDefensibilityError(null);
+    const accepted = proposals.filter((p) => decidedIds[p.id] === "accepted");
+    const activeSubset = accepted.length > 0 ? accepted : proposals.filter((p) => decidedIds[p.id] !== "rejected");
+    const result = await apiBuildDefensibilitySheet({
+      jobTitle: activeJob?.title || "",
+      company: activeJob?.company || "",
+      proposals: activeSubset.slice(0, 20).map((p) => ({
+        id: p.id,
+        sourceItemId: p.sourceItemId,
+        target: p.target,
+        label: p.label,
+        reason: p.reason,
+        before: p.before,
+        after: p.after,
+        addedSkills: p.addedSkills,
+      })),
+      directMatches: tailorDirectMatches,
+      transferableSkills: tailorTransferable,
+      criticalGaps,
+    });
+    setDefensibilityBusy(false);
+    if (result.ok) {
+      setDefensibilitySheet(result.defensibilitySheet);
+      toast.success("Interview Defensibility Sheet synced with your selected edits");
+    } else {
+      setDefensibilityError(result.error);
     }
   };
 
@@ -1274,6 +1332,18 @@ export function AnalyzerTailorPanel({
             })}
           </div>
         </div>
+      )}
+
+      {(defensibilitySheet || factCheck) && (
+        <InterviewDefensibilityCard
+          sheet={defensibilitySheet}
+          factCheck={factCheck}
+          refreshing={defensibilityBusy}
+          refreshError={defensibilityError}
+          acceptedCount={proposals.filter((p) => decidedIds[p.id] === "accepted").length}
+          totalProposalCount={proposals.length}
+          onRefresh={handleRefreshDefensibility}
+        />
       )}
 
       <JobClipperDrawer
