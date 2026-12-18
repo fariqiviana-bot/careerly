@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { TEMPLATE_SEO_ENTRIES } from "@/lib/template-seo";
+import { COMPARE_ENTRIES } from "@/lib/compare-seo";
 
 function getSiteUrl(): string {
   return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://farnavi.com")
@@ -59,6 +60,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "monthly" as const,
       priority: 0.85,
+    })),
+    {
+      url: `${baseUrl}/compare`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
+    ...COMPARE_ENTRIES.map((entry) => ({
+      url: `${baseUrl}/compare/${entry.slug}`,
+      lastModified,
+      changeFrequency: "monthly" as const,
+      priority: 0.8,
     })),
   ];
 }

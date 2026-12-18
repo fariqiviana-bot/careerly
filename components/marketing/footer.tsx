@@ -46,6 +46,7 @@ function FooterDock() {
           <h6 className="fnv-mono mb-3.5 text-[10.5px] tracking-[0.14em] text-[#F3EFE6]/65">Resources</h6>
           <ul className="space-y-2.5 text-sm">
             <li><Link href="/templates" className="text-[#F3EFE6] hover:text-white transition-colors">Templates</Link></li>
+            <li><Link href="/compare" className="text-[#F3EFE6] hover:text-white transition-colors">Compare</Link></li>
             <li><Link href="/help" className="text-[#F3EFE6] hover:text-white transition-colors">Help center</Link></li>
           </ul>
         </div>
