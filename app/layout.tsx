@@ -6,7 +6,10 @@ import { StoreProvider } from "@/lib/store";
 import "./template-fonts.css";
 import "./globals.css";
 
+import { getSiteUrlObject } from "@/lib/seo";
+
 export const metadata: Metadata = {
+  metadataBase: getSiteUrlObject(),
   title: "Farnavi — International Career & Resume OS",
   description: "ATS resumes, personal websites, job tracker, interviews & AI career tools.",
 };
