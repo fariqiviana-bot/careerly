@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { TEMPLATE_SEO_ENTRIES } from "@/lib/template-seo";
 
 function getSiteUrl(): string {
   return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://farnavi.com")
@@ -53,5 +54,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.6,
     },
+    ...TEMPLATE_SEO_ENTRIES.map((entry) => ({
+      url: `${baseUrl}/templates/${entry.slug}`,
+      lastModified,
+      changeFrequency: "monthly" as const,
+      priority: 0.85,
+    })),
   ];
 }

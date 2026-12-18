@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TEMPLATE_CATALOG, previewOf, fileOf, gdocOf, type Tpl } from "@/lib/template-catalog";
+import { getTemplateSeoById } from "@/lib/template-seo";
 import { useStore, templateContentForSeries } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
@@ -168,7 +169,23 @@ export function PublicTemplatesView() {
               </div>
 
               <div className="mt-3 px-1">
-                <h2 className="truncate text-[15px] font-semibold text-[#1d2a22]">{t.name}</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="truncate text-[15px] font-semibold text-[#1d2a22]">
+                    {getTemplateSeoById(t.id) ? (
+                      <Link
+                        href={`/templates/${getTemplateSeoById(t.id)!.slug}`}
+                        className="hover:text-[#2e4636] hover:underline"
+                      >
+                        {t.name}
+                      </Link>
+                    ) : (
+                      t.name
+                    )}
+                  </h2>
+                  <span className="shrink-0 text-[11px] font-medium text-[#5c6b60]">
+                    ATS {t.atsScore}
+                  </span>
+                </div>
                 <p className="mt-0.5 truncate text-[12px] text-[#5c6b60]">
                   {t.columns === 2 ? "Two-column" : "Single-column ATS"} · {t.fonts.heading || "Editorial"}
                 </p>
@@ -190,6 +207,16 @@ export function PublicTemplatesView() {
                   Preview
                 </button>
               </div>
+
+              {getTemplateSeoById(t.id) && (
+                <Link
+                  href={`/templates/${getTemplateSeoById(t.id)!.slug}`}
+                  data-testid={`template-details-link-${t.id}`}
+                  className="mt-2 inline-flex items-center justify-center rounded-full border border-[#ece7de] bg-[#faf8f4] px-3 py-1.5 text-[11.5px] font-medium text-[#2e4636] transition-colors hover:border-[#c3cfc4] hover:bg-[#eef3ee]"
+                >
+                  View Details &amp; Free .docx
+                </Link>
+              )}
             </article>
           ))}
         </section>
