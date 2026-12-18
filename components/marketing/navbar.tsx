@@ -59,6 +59,7 @@ const RESUME_BUILDER_PRIMARY = [
 ];
 
 const RESUME_BUILDER_SECONDARY = [
+  { href: "/ats-xray", label: "Free ATS X-Ray", icon: ScanSearch, dot: "#EAE4D8" },
   { href: "/checker", label: "ATS Resume Checker", icon: ScanSearch, dot: "#EAE4D8" },
   { href: "/pricing", label: "Transparent Pricing", icon: Sparkles, dot: "#EAE4D8" },
   { href: "/help", label: "Help & Guides", icon: HelpCircle, dot: "#EAE4D8" },
@@ -97,6 +98,7 @@ const TOOLS_PRIMARY = [
 
 const TOOLS_SECONDARY = [
   { href: "/tools", label: "All Career Tools", icon: Briefcase, dot: "#EAE4D8" },
+  { href: "/ats-xray", label: "Free ATS X-Ray", icon: ScanSearch, dot: "#EAE4D8" },
   { href: "/checker", label: "ATS Check", icon: ScanSearch, dot: "#EAE4D8" },
   { href: "/help", label: "Help Center", icon: HelpCircle, dot: "#EAE4D8" },
 ];
@@ -243,6 +245,25 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                 )}
               >
                 Templates
+              </Link>
+            </li>
+
+            <li>
+              <Link
+                href="/ats-xray"
+                data-testid="marketing-header-ats-xray-link"
+                onMouseEnter={() => setActiveMenu(null)}
+                onClick={closeAll}
+                className={cn(
+                  "py-1.5 whitespace-nowrap transition-opacity duration-200",
+                  pathname === "/ats-xray"
+                    ? "text-[var(--fnv-forest)] font-semibold"
+                    : isDesktopOpen
+                      ? "text-[#1d2a22] opacity-45 hover:opacity-85"
+                      : "text-[#1d2a22]/85 hover:text-[#1d2a22]"
+                )}
+              >
+                ATS X-Ray
               </Link>
             </li>
 
@@ -449,6 +470,16 @@ export function MarketingNavbar({ variant = "page" }: { variant?: "hero" | "page
                 className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/90 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
               >
                 <span>Templates</span>
+                <ChevronRight className="h-4 w-4 text-[#1d2a22]/65" />
+              </Link>
+
+              <Link
+                href="/ats-xray"
+                data-testid="marketing-mobile-ats-xray-link"
+                onClick={closeAll}
+                className="flex w-full items-center justify-between rounded-[16px] border border-white/75 bg-white/90 px-4 py-3.5 text-[15px] font-medium text-[#1d2a22] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:bg-white/75"
+              >
+                <span>ATS X-Ray</span>
                 <ChevronRight className="h-4 w-4 text-[#1d2a22]/65" />
               </Link>
 

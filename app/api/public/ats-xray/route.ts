@@ -93,6 +93,19 @@ export async function POST(req: NextRequest) {
         if (err?.code === "UNSUPPORTED_FILE_TYPE") {
           return NextResponse.json({ error: err.message }, { status: 400, headers: NO_STORE });
         }
+        if (err?.code === "PARSE_TIMEOUT") {
+          return NextResponse.json({ error: err.message }, { status: 408, headers: NO_STORE });
+        }
+        const msg = String(err?.message || "");
+        if (/maximum allowed|too many entries|exceeds/i.test(msg)) {
+          return NextResponse.json({ error: msg }, { status: 413, headers: NO_STORE });
+        }
+        if (/corrupt|invalid|password|encrypted|zip|word\/document\.xml|pdf/i.test(msg)) {
+          return NextResponse.json(
+            { error: "Could not parse this file. Please upload a non-corrupted PDF, DOCX, or TXT resume." },
+            { status: 422, headers: NO_STORE }
+          );
+        }
         throw err;
       }
     }

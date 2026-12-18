@@ -14,6 +14,7 @@ import {
 export const MAX_XRAY_FILE_BYTES = 4 * 1024 * 1024; // 4 MB cap for public unauthenticated uploads
 export const MAX_XRAY_TEXT_CHARS = 30_000;
 export const MAX_XRAY_JD_CHARS = 15_000;
+export const XRAY_PARSE_TIMEOUT_MS = 10_000;
 
 export interface AtsXrayReport {
   parseHealth: "healthy" | "degraded" | "unreadable";
@@ -127,33 +128,100 @@ export function runAtsXrayFromText(params: {
   });
 }
 
+function hasPdfMagic(buf: Buffer): boolean {
+  return buf.length >= 5 && buf.subarray(0, 5).toString("ascii") === "%PDF-";
+}
+
+function hasDocxZipMagic(buf: Buffer): boolean {
+  return (
+    buf.length >= 4 &&
+    buf[0] === 0x50 &&
+    buf[1] === 0x4b &&
+    buf[2] === 0x03 &&
+    buf[3] === 0x04
+  );
+}
+
+function hasBinaryExecutableHeader(buf: Buffer): boolean {
+  if (buf.length >= 2 && buf[0] === 0x4d && buf[1] === 0x5a) return true; // MZ (PE/EXE)
+  if (buf.length >= 4 && buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46) return true; // ELF
+  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true; // PNG
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true; // JPEG
+  return false;
+}
+
+function decodeStrictUtf8Text(buf: Buffer): string {
+  if (buf.includes(0) || hasBinaryExecutableHeader(buf) || hasPdfMagic(buf) || hasDocxZipMagic(buf)) {
+    throw Object.assign(
+      new Error("Invalid text file. Upload a valid UTF-8 TXT, PDF, or DOCX resume."),
+      { code: "UNSUPPORTED_FILE_TYPE" }
+    );
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  } catch {
+    throw Object.assign(
+      new Error("Invalid UTF-8 text file. Upload a valid UTF-8 TXT, PDF, or DOCX resume."),
+      { code: "UNSUPPORTED_FILE_TYPE" }
+    );
+  }
+}
+
+async function withParseTimeout<T>(promise: Promise<T>, timeoutMs = XRAY_PARSE_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            Object.assign(
+              new Error("Resume parsing timed out. Please upload a smaller or text-based resume."),
+              { code: "PARSE_TIMEOUT" }
+            )
+          );
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function runAtsXrayFromBuffer(params: {
   buffer: Buffer;
   fileName: string;
   mimeType?: string;
   jobDescription?: string;
+  timeoutMs?: number;
 }): Promise<AtsXrayReport> {
   const name = (params.fileName || "resume").trim();
   const lower = name.toLowerCase();
   const mime = (params.mimeType || "").toLowerCase();
+  const timeoutMs = params.timeoutMs ?? XRAY_PARSE_TIMEOUT_MS;
 
-  const isPdf =
-    lower.endsWith(".pdf") ||
-    mime === "application/pdf" ||
-    params.buffer.subarray(0, 5).toString("ascii") === "%PDF-";
-
-  const isDocx =
+  const claimsPdf = lower.endsWith(".pdf") || mime === "application/pdf";
+  const claimsDocx =
     lower.endsWith(".docx") ||
     mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-  const isTxt =
+  const claimsTxt =
     lower.endsWith(".txt") ||
     lower.endsWith(".md") ||
     mime.startsWith("text/plain") ||
     mime.startsWith("text/markdown");
 
-  if (isPdf) {
-    const lines = await extractLinesFromPdfBuffer(params.buffer);
+  const pdfMagic = hasPdfMagic(params.buffer);
+  const docxMagic = hasDocxZipMagic(params.buffer);
+
+  // Strict magic-byte enforcement: never trust spoofed .pdf or .docx extensions/MIME types
+  if (claimsPdf) {
+    if (!pdfMagic) {
+      throw Object.assign(
+        new Error("Invalid PDF file header. Please upload a real PDF document."),
+        { code: "UNSUPPORTED_FILE_TYPE" }
+      );
+    }
+    const lines = await withParseTimeout(extractLinesFromPdfBuffer(params.buffer), timeoutMs);
     const rawText = lines.map((l) => l.text).join("\n");
     const importResult = parseResumeLinesDeterministic(lines, { sourceType: "pdf", fileName: name });
     return buildXrayFromImportResult({
@@ -165,8 +233,14 @@ export async function runAtsXrayFromBuffer(params: {
     });
   }
 
-  if (isDocx) {
-    const lines = await extractLinesFromDocxBuffer(params.buffer);
+  if (claimsDocx) {
+    if (!docxMagic) {
+      throw Object.assign(
+        new Error("Invalid DOCX file header. Please upload a real Word (.docx) document."),
+        { code: "UNSUPPORTED_FILE_TYPE" }
+      );
+    }
+    const lines = await withParseTimeout(extractLinesFromDocxBuffer(params.buffer), timeoutMs);
     const rawText = lines.map((l) => l.text).join("\n");
     const importResult = parseResumeLinesDeterministic(lines, { sourceType: "docx", fileName: name });
     return buildXrayFromImportResult({
@@ -178,11 +252,25 @@ export async function runAtsXrayFromBuffer(params: {
     });
   }
 
-  if (isTxt) {
-    const rawText = params.buffer.toString("utf8");
+  if (claimsTxt) {
+    const rawText = decodeStrictUtf8Text(params.buffer);
     return runAtsXrayFromText({
       rawText,
       sourceType: "txt",
+      fileName: name,
+      jobDescription: params.jobDescription,
+    });
+  }
+
+  // Fallback by real magic bytes when extension/MIME is omitted
+  if (pdfMagic) {
+    const lines = await withParseTimeout(extractLinesFromPdfBuffer(params.buffer), timeoutMs);
+    const rawText = lines.map((l) => l.text).join("\n");
+    const importResult = parseResumeLinesDeterministic(lines, { sourceType: "pdf", fileName: name });
+    return buildXrayFromImportResult({
+      importResult,
+      rawText,
+      sourceType: "pdf",
       fileName: name,
       jobDescription: params.jobDescription,
     });
