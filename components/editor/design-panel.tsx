@@ -17,6 +17,11 @@ import {
   inchesToMm,
   mmToInches,
 } from "@/lib/editor/margin-bounds";
+import {
+  DATE_FORMAT_OPTIONS,
+  getFontEquivalentHint,
+  type ResumeDateFormat,
+} from "@/lib/editor/date-format";
 
 type DesignFilter = "all" | "ats" | "1col" | "2col";
 
@@ -71,6 +76,11 @@ export function DesignPanel({
   const fontSize = Number(settings.fontSize) || 10;
   const sectionSpacing = Number(settings.sectionSpacing) || 14;
   const marginMm = inchesToMm(settings.pageMargin);
+  const dateFormat = (settings.dateFormat || "Jan YYYY") as ResumeDateFormat;
+  const showDescriptions = settings.showDescriptions !== false;
+  const showIcons = settings.showIcons !== false;
+  const activeFont = doc.font || currentTpl.fonts?.body || nativeBodyFontOf(sId);
+  const fontHint = getFontEquivalentHint(activeFont);
 
   const textSizeKey: "S" | "M" | "L" =
     fontSize <= 9.4 ? "S" : fontSize >= 10.6 ? "L" : "M";
@@ -142,6 +152,9 @@ export function DesignPanel({
         lineHeight: 1.35,
         sectionSpacing: 14,
         pageMargin: mmToInches(DEFAULT_MARGIN_MM),
+        dateFormat: "Jan YYYY",
+        showDescriptions: true,
+        showIcons: true,
       } as DocLayoutSettings,
     });
 
@@ -383,6 +396,81 @@ export function DesignPanel({
               </button>
             </div>
           </div>
+
+          {/* Date format switcher (non-destructive render projection) */}
+          <div className="ed-ios-c flex-col items-stretch gap-2 py-2.5 cursor-default">
+            <div className="ed-ios-v">
+              <b>Date format</b>
+              <span>Updates live canvas &amp; PDF without altering saved dates</span>
+            </div>
+            <div
+              data-testid="design-date-format-control"
+              className="grid grid-cols-2 gap-1 rounded-lg border border-[#dad5cb] bg-[#f7f4ee] p-0.5"
+              role="group"
+              aria-label="Date format"
+            >
+              {DATE_FORMAT_OPTIONS.map((opt) => {
+                const active = dateFormat === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    data-testid={`design-date-format-${opt.value}`}
+                    data-active={active ? "true" : "false"}
+                    aria-pressed={active}
+                    onClick={() => patchSettings({ dateFormat: opt.value })}
+                    className={
+                      active
+                        ? "rounded-md bg-[#2e4636] px-2 py-1 text-[11.5px] font-medium text-[#f7f4ee] cursor-pointer"
+                        : "rounded-md bg-transparent px-2 py-1 text-[11.5px] font-medium text-[#4a5a4f] transition-colors hover:bg-white hover:text-[#1d2a22] cursor-pointer"
+                    }
+                  >
+                    {opt.example}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Font-equivalent reassurance hint */}
+          <div className="ed-ios-c justify-between cursor-default" data-testid="design-font-hint">
+            <div className="ed-ios-v">
+              <b>Typography</b>
+              <span>{activeFont} {"·"} {fontHint}</span>
+            </div>
+          </div>
+
+          {/* Show role descriptions switch (lossless) */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showDescriptions}
+            data-testid="design-descriptions-switch"
+            onClick={() => patchSettings({ showDescriptions: !showDescriptions })}
+            className="ed-ios-c justify-between"
+          >
+            <div className="ed-ios-v">
+              <b>Show descriptions</b>
+              <span>Hide role bullets without deleting them</span>
+            </div>
+            <i className="ed-switch" data-on={showDescriptions ? "true" : "false"} aria-hidden="true" />
+          </button>
+
+          {/* Show contact icons switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showIcons}
+            data-testid="design-icons-switch"
+            onClick={() => patchSettings({ showIcons: !showIcons })}
+            className="ed-ios-c justify-between"
+          >
+            <div className="ed-ios-v">
+              <b>Show contact icons</b>
+              <span>Small icons beside email, phone &amp; links</span>
+            </div>
+            <i className="ed-switch" data-on={showIcons ? "true" : "false"} aria-hidden="true" />
+          </button>
 
           {/* Honest Photo switch */}
           {manifest.supportsPhoto ? (

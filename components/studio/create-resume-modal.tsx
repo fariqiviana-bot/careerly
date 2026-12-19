@@ -123,7 +123,7 @@ export function CreateResumeModal({
     const tpl = TEMPLATE_CATALOG.find((t) => t.id === seriesId) || TEMPLATE_CATALOG[0];
     const base = templateContentForSeries(seriesId);
     const content = extraOpts?.content ? { ...base, ...extraOpts.content } : base;
-    const d = addDoc("resume", customTitle || docTitle.trim() || `Series ${seriesId} — ${tpl.name}`, {
+    const d = addDoc("resume", customTitle || docTitle.trim() || `${tpl.name}`, {
       template: seriesId,
       series: seriesId,
       content,
@@ -351,7 +351,7 @@ export function CreateResumeModal({
                     )}
                   </div>
                   <div className="bg-card p-2">
-                    <div className="truncate text-xs font-semibold">Series {t.id} · {t.name}</div>
+                    <div className="truncate text-xs font-semibold">{t.name}</div>
                     <div className="truncate text-[10px] text-muted-foreground">
                       {t.columns === 2 ? "2-Column" : "1-Column ATS"} · {t.fonts.heading}
                     </div>
@@ -366,7 +366,7 @@ export function CreateResumeModal({
               Cancel
             </Button>
             <Button onClick={() => launchWithSeries(selectedSeries)}>
-              Open Series {selectedSeries} in Studio <ArrowRight className="ml-1.5 h-4 w-4" />
+              Open {TEMPLATE_CATALOG.find((t) => t.id === selectedSeries)?.name || "Template"} in Studio <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
           </div>
         </div>

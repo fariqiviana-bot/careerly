@@ -496,7 +496,7 @@ export default function Tracker() {
         )}
       </ResponsiveModal>
 
-      <JobClipperDrawer
+      <JobClipperDrawer defaultTab="url"
         open={clipperOpen}
         onOpenChange={setClipperOpen}
         onApplyJob={handleClippedJob}

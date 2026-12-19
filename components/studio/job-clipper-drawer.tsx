@@ -31,19 +31,33 @@ export interface ClippedJobPayload {
   rawText: string;
 }
 
+export const SAMPLE_EXAMPLE_JOB = {
+  title: "Senior Product Designer",
+  company: "Northstar Labs",
+  description: [
+    "Lead end-to-end UX and UI design for our B2B workflow platform across web and mobile.",
+    "Partner with product managers and engineers to ship accessible, responsive design systems in Figma.",
+    "Run user research interviews, usability testing, and turn findings into measurable roadmap improvements.",
+    "Define core metrics for activation and retention, improving onboarding completion through iterative testing.",
+    "Requirements: 5+ years in product design, shipped SaaS portfolio, Figma expertise, and clear stakeholder communication.",
+  ].join("\n"),
+};
+
 export function JobClipperDrawer({
   open,
   onOpenChange,
   onApplyJob,
+  defaultTab = "paste",
   primaryActionLabel = "Use this job",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApplyJob: (payload: ClippedJobPayload) => void;
   primaryActionLabel?: string;
+  defaultTab?: "url" | "paste";
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [tab, setTab] = useState<"url" | "paste">("url");
+  const [tab, setTab] = useState<"url" | "paste">(defaultTab);
   const [url, setUrl] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [titleHint, setTitleHint] = useState("");
@@ -58,6 +72,7 @@ export function JobClipperDrawer({
     setBusy(false);
     setFallbackNotice(null);
     setParsedResult(null);
+    setTab(defaultTab);
   };
 
   const handleOpenChange = (next: boolean) => {
@@ -189,17 +204,6 @@ export function JobClipperDrawer({
           <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1 text-xs">
             <button
               type="button"
-              data-testid="job-clipper-tab-url"
-              onClick={() => setTab("url")}
-              className={cn(
-                "flex items-center justify-center gap-1.5 rounded-full py-2 font-medium transition-all cursor-pointer",
-                tab === "url" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Link2 className="h-3.5 w-3.5" /> Open ATS Link
-            </button>
-            <button
-              type="button"
               data-testid="job-clipper-tab-paste"
               onClick={() => setTab("paste")}
               className={cn(
@@ -208,6 +212,17 @@ export function JobClipperDrawer({
               )}
             >
               <FileText className="h-3.5 w-3.5" /> Paste Job Text
+            </button>
+            <button
+              type="button"
+              data-testid="job-clipper-tab-url"
+              onClick={() => setTab("url")}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-full py-2 font-medium transition-all cursor-pointer",
+                tab === "url" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Link2 className="h-3.5 w-3.5" /> Open ATS Link
             </button>
           </div>
 
@@ -308,6 +323,21 @@ export function JobClipperDrawer({
                   className="rounded-xl text-xs leading-relaxed"
                 />
               </Field>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  data-testid="job-clipper-sample-btn"
+                  onClick={() => {
+                    setTitleHint(SAMPLE_EXAMPLE_JOB.title);
+                    setCompanyHint(SAMPLE_EXAMPLE_JOB.company);
+                    setPasteText(SAMPLE_EXAMPLE_JOB.description);
+                  }}
+                  className="text-[11px] font-medium text-[#2e4636] underline underline-offset-2 hover:opacity-75 cursor-pointer"
+                >
+                  Load example JD
+                </button>
+              </div>
 
               <Button
                 type="button"

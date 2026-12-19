@@ -7,7 +7,9 @@ import {
   SectionLayoutItem,
   SAMPLE_CONTENT_BY_SERIES,
   SERIES_CATALOG,
+  type DocLayoutSettings,
 } from "@/lib/store";
+import { formatPeriodString, type ResumeDateFormat } from "@/lib/editor/date-format";
 import {
   Series2,
   Series3,
@@ -763,7 +765,7 @@ function mapDocToResumeContent(doc: any): ResumeContent {
               title: e.role || e.title || "ENTER YOUR JOB TITLE HERE",
               company: e.company || "Company Name",
               location: e.location || "",
-              period: e.period || "Date \u2013 Date",
+              period: e.period || e.date || "Date \u2013 Date",
               summaryParagraph,
               bullets,
             };
@@ -818,8 +820,25 @@ function mapDocToResumeContent(doc: any): ResumeContent {
       Array.isArray(c.technicalSkills) && c.technicalSkills.length > 0
         ? c.technicalSkills
         : isCustomUserDoc ? [] : base.technicalSkills,
-    experience: fullExp,
-    education: mappedEdu,
+    experience: (() => {
+      const st = (doc?.settings || {}) as Partial<DocLayoutSettings>;
+      const fmt = (st.dateFormat || "Jan YYYY") as ResumeDateFormat;
+      const showDesc = st.showDescriptions !== false;
+      return fullExp.map((e: any) => ({
+        ...e,
+        period: formatPeriodString(e.period || "", fmt),
+        summaryParagraph: showDesc ? e.summaryParagraph : "",
+        bullets: showDesc ? e.bullets : [],
+      }));
+    })(),
+    education: (() => {
+      const st = (doc?.settings || {}) as Partial<DocLayoutSettings>;
+      const fmt = (st.dateFormat || "Jan YYYY") as ResumeDateFormat;
+      return mappedEdu.map((ed: any) => ({
+        ...ed,
+        date: formatPeriodString(ed.date || "", fmt),
+      }));
+    })(),
     certifications: mappedCerts,
     courses: Array.isArray(c.courses) && c.courses.length > 0 ? c.courses : isCustomUserDoc ? [] : base.courses,
     awards: Array.isArray(c.awards) && c.awards.length > 0 ? c.awards : isCustomUserDoc ? [] : base.awards,
@@ -836,7 +855,11 @@ function mapDocToResumeContent(doc: any): ResumeContent {
   };
 }
 
-function resumeContentToDocContent(next: ResumeContent, prevDocContent: any) {
+function resumeContentToDocContent(
+  next: ResumeContent,
+  prevDocContent: any,
+  settings?: { dateFormat?: ResumeDateFormat; showDescriptions?: boolean }
+) {
   const n: any = next || {};
   const prev = prevDocContent && typeof prevDocContent === "object" ? prevDocContent : {};
 
@@ -865,30 +888,65 @@ function resumeContentToDocContent(next: ResumeContent, prevDocContent: any) {
       ? n.technicalSkills
       : prev.technicalSkills || [],
     experience: Array.isArray(n.experience)
-      ? n.experience.map((e: any, idx: number) => ({
-          id: e.id || `exp-${idx}`,
-          role: e.title || e.role || "",
-          title: e.title || e.role || "",
-          company: e.company || "",
-          location: e.location || "",
-          period: e.period || e.date || "",
-          date: e.period || e.date || "",
-          overview: e.summaryParagraph ?? e.overview ?? "",
-          summaryParagraph: e.summaryParagraph ?? e.overview ?? "",
-          description: e.summaryParagraph ?? e.overview ?? "",
-          showOverview: Boolean((e.summaryParagraph ?? e.overview ?? "").trim()),
-          bullets: Array.isArray(e.bullets) ? e.bullets : getBullets(e),
-        }))
+      ? n.experience.map((e: any, idx: number) => {
+          const prevExp = Array.isArray(prev.experience)
+            ? prev.experience.find((p: any) => p?.id && p.id === e.id) || prev.experience[idx]
+            : undefined;
+          const prevRawPeriod = prevExp ? (prevExp.period || prevExp.date || "") : "";
+          const incomingPeriod = e.period || e.date || "";
+          const resolvedPeriod =
+            prevRawPeriod &&
+            settings?.dateFormat &&
+            incomingPeriod === formatPeriodString(prevRawPeriod, settings.dateFormat)
+              ? prevRawPeriod
+              : incomingPeriod;
+          const keepHiddenDesc = settings?.showDescriptions === false && prevExp;
+          return {
+            id: e.id || `exp-${idx}`,
+            role: e.title || e.role || "",
+            title: e.title || e.role || "",
+            company: e.company || "",
+            location: e.location || "",
+            period: resolvedPeriod,
+            date: resolvedPeriod,
+            overview: keepHiddenDesc ? (prevExp.overview ?? "") : (e.summaryParagraph ?? e.overview ?? ""),
+            summaryParagraph: keepHiddenDesc
+              ? (prevExp.summaryParagraph ?? prevExp.overview ?? "")
+              : (e.summaryParagraph ?? e.overview ?? ""),
+            description: keepHiddenDesc
+              ? (prevExp.description ?? prevExp.overview ?? "")
+              : (e.summaryParagraph ?? e.overview ?? ""),
+            showOverview: keepHiddenDesc
+              ? Boolean(prevExp.showOverview)
+              : Boolean((e.summaryParagraph ?? e.overview ?? "").trim()),
+            bullets: keepHiddenDesc
+              ? (Array.isArray(prevExp.bullets) ? prevExp.bullets : getBullets(prevExp))
+              : (Array.isArray(e.bullets) ? e.bullets : getBullets(e)),
+          };
+        })
       : prev.experience || [],
     education: Array.isArray(n.education)
-      ? n.education.map((ed: any, idx: number) => ({
-          id: ed.id || `edu-${idx}`,
-          degree: ed.degree || "",
-          school: ed.school || "",
-          location: ed.location || "",
-          period: ed.date || ed.period || "",
-          date: ed.date || ed.period || "",
-        }))
+      ? n.education.map((ed: any, idx: number) => {
+          const prevEdu = Array.isArray(prev.education)
+            ? prev.education.find((p: any) => p?.id && p.id === ed.id) || prev.education[idx]
+            : undefined;
+          const prevRawDate = prevEdu ? (prevEdu.period || prevEdu.date || "") : "";
+          const incomingDate = ed.date || ed.period || "";
+          const resolvedDate =
+            prevRawDate &&
+            settings?.dateFormat &&
+            incomingDate === formatPeriodString(prevRawDate, settings.dateFormat)
+              ? prevRawDate
+              : incomingDate;
+          return {
+            id: ed.id || `edu-${idx}`,
+            degree: ed.degree || "",
+            school: ed.school || "",
+            location: ed.location || "",
+            period: resolvedDate,
+            date: resolvedDate,
+          };
+        })
       : prev.education || [],
     certifications: Array.isArray(n.certifications) ? n.certifications : prev.certifications || [],
     courses: Array.isArray(n.courses) ? n.courses : prev.courses || [],
@@ -955,6 +1013,7 @@ export function ResumeRender({
     pageMarginMm: s.pageMargin ? +(s.pageMargin * 25.4).toFixed(2) : 12.7,
     sectionGapPx: s.sectionSpacing || 14,
     showPhoto: true,
+    showIcons: s.showIcons !== false,
     showEmblem: true,
     showSignature: true,
   };
@@ -1007,7 +1066,10 @@ export function ResumeRender({
 
   const handleDirectContentChange = (nextContent: ResumeContent) => {
     if (!onPatch) return;
-    const nextDocContent = resumeContentToDocContent(nextContent, doc?.content);
+    const nextDocContent = resumeContentToDocContent(nextContent, doc?.content, {
+      dateFormat: (s.dateFormat || "Jan YYYY") as ResumeDateFormat,
+      showDescriptions: s.showDescriptions !== false,
+    });
     onPatch(nextDocContent);
   };
 

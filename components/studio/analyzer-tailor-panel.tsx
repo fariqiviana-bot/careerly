@@ -27,7 +27,7 @@ import {
 } from "@/lib/api/ai-client";
 import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
-import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
+import { JobClipperDrawer, SAMPLE_EXAMPLE_JOB, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
 import { SemanticMatchCard } from "@/components/studio/semantic-match-card";
 import { InterviewDefensibilityCard } from "@/components/studio/interview-defensibility-card";
 import { ResumeScoreChecklist } from "@/components/studio/resume-score-checklist";
@@ -863,11 +863,26 @@ export function AnalyzerTailorPanel({
               type="button"
               size="sm"
               variant="outline"
+              data-testid="analyzer-tailor-sample-jd-btn"
+              className="h-7 rounded-full px-2.5 text-[11px]"
+              onClick={() => {
+                setUseCustomJd(true);
+                setCustomTitle(SAMPLE_EXAMPLE_JOB.title);
+                setCustomCompany(SAMPLE_EXAMPLE_JOB.company);
+                setCustomJd(SAMPLE_EXAMPLE_JOB.description);
+              }}
+            >
+              Try example job
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
               data-testid="tailor-clip-jd-btn"
               className="h-7 rounded-full px-2.5 text-[11px]"
               onClick={() => setClipperOpen(true)}
             >
-              <Link2 className="mr-1 h-3 w-3" /> Clip / Paste JD
+              <Link2 className="mr-1 h-3 w-3" /> Clip open ATS link
             </Button>
           <div className="flex gap-1 rounded-full bg-muted p-0.5 text-[11px]">
             <button
