@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { processNormalizedBillingEvent, verifyWebhookSignature } from "@/lib/server/billing-webhook";
 import { resolveSkuFromDodoProductId } from "@/lib/server/dodo-payments";
 import { logger } from "@/lib/server/logger";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 
 export const runtime = "nodejs";
 
@@ -203,6 +204,10 @@ export async function POST(req: NextRequest) {
       nextPaymentAtIso,
     });
 
+    if (result.ok && !result.duplicate && typeof result.action === "string" && (result.action.startsWith("activated-") || result.action === "upgraded-pro")) {
+      const activatedSku = typeof sku === "string" && sku.trim() ? sku.trim() : result.action.replace(/^activated-/, "");
+      await recordFunnelEvent({ event: "pass_activated", userId: userId || null, meta: { sku: activatedSku, source: provider } });
+    }
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     logger.error("billing.webhook.failed", { error: err });

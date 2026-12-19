@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 import {
   MAX_XRAY_FILE_BYTES,
   MAX_XRAY_JD_CHARS,
@@ -88,6 +89,8 @@ export async function POST(req: NextRequest) {
           mimeType: file.type,
           jobDescription: jdRaw || undefined,
         });
+        const anonId = req.headers.get("x-farnavi-anon-id") || req.cookies.get("fnv_anon_id")?.value || undefined;
+        await recordFunnelEvent({ event: "xray_run", anonId, meta: { source: "upload", format: report.sourceType || "file" } });
         return NextResponse.json({ ok: true, report }, { status: 200, headers: NO_STORE });
       } catch (err: any) {
         if (err?.code === "UNSUPPORTED_FILE_TYPE") {
@@ -142,6 +145,8 @@ export async function POST(req: NextRequest) {
       jobDescription: parsed.data.jobDescription,
     });
 
+    const anonId = req.headers.get("x-farnavi-anon-id") || req.cookies.get("fnv_anon_id")?.value || undefined;
+    await recordFunnelEvent({ event: "xray_run", anonId, meta: { source: "paste", format: "text" } });
     return NextResponse.json({ ok: true, report }, { status: 200, headers: NO_STORE });
   } catch (err) {
     console.error("[POST /api/public/ats-xray]", err);

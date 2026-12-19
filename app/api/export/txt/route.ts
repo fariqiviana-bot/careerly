@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 import { buildPlainTextExport } from "@/lib/server/docx-injector";
 import { buildSafeContentDisposition } from "@/lib/server/export-options";
 
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
       customLabels: body?.customLabels,
     });
 
+    await recordFunnelEvent({ event: "export_completed", userId: auth.user.id, meta: { format: "txt", ...(typeof body?.seriesId === "string" ? { seriesId: body.seriesId } : {}), isFree: auth.user.plan === "free" } });
     return new NextResponse(txt, {
       status: 200,
       headers: {

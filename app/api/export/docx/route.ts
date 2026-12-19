@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { requireEntitlement } from "@/lib/server/entitlements";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 import { generateInjectedDocxBuffer } from "@/lib/server/docx-injector";
 import { generateAtsSafeDocxBuffer } from "@/lib/server/ats-docx-builder";
 import { applyVisibilityToContent, buildSafeContentDisposition } from "@/lib/server/export-options";
@@ -97,6 +98,7 @@ export async function POST(req: NextRequest) {
           userId: auth.user.id,
         });
 
+    await recordFunnelEvent({ event: "export_completed", userId: auth.user.id, meta: { format: "docx", seriesId: String(d.seriesId || "11"), isFree: false, source: d.mode } });
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {

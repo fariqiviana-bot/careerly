@@ -169,6 +169,24 @@ export function TryStudioView() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
   const previewWrapRef = useRef<HTMLDivElement | null>(null);
+  const tryOpenedSentRef = useRef(false);
+
+  useEffect(() => {
+    if (tryOpenedSentRef.current) return;
+    tryOpenedSentRef.current = true;
+    try {
+      if (window.sessionStorage.getItem("fnv_try_opened")) return;
+      window.sessionStorage.setItem("fnv_try_opened", "1");
+      const payload = JSON.stringify({ event: "try_opened", meta: { source: "try" } });
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon("/api/telemetry/event", new Blob([payload], { type: "application/json" }));
+      } else {
+        fetch("/api/telemetry/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => {});
+      }
+    } catch {
+      // ignore telemetry/storage errors
+    }
+  }, []);
   const [previewScale, setPreviewScale] = useState<number>(0.62);
 
   useEffect(() => {

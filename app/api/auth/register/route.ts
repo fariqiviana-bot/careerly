@@ -10,6 +10,7 @@ import {
   toPublicUser,
 } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 import { getAppBaseUrl, sendTransactionalEmail } from "@/lib/server/mailer";
 
 export const runtime = "nodejs";
@@ -18,6 +19,8 @@ const RegisterSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   email: z.string().trim().email("Please enter a valid email address").max(160),
   password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  anonId: z.string().trim().max(120).optional(),
+  fromXray: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -60,6 +63,11 @@ export async function POST(req: NextRequest) {
       .catch(() => {});
 
     const { token, expiresAt } = await createSessionForUser(user.id);
+    const anonId = parsed.data.anonId || req.headers.get("x-farnavi-anon-id") || req.cookies.get("fnv_anon_id")?.value || undefined;
+    const fromXrayHeader = (req.headers.get("x-farnavi-from-xray") || "").toLowerCase();
+    const fromXrayReferer = /(?:[?&]|%3[fF]|%26)from(?:=|%3[dD])xray/i.test(req.headers.get("referer") || "");
+    const fromXray = parsed.data.fromXray === true || fromXrayHeader === "1" || fromXrayHeader === "true" || req.cookies.get("fnv_from_xray")?.value === "1" || fromXrayReferer;
+    await recordFunnelEvent({ event: "signup_completed", userId: user.id, anonId, meta: { fromXray } });
     const res = NextResponse.json({ authenticated: true, user: toPublicUser(user) }, { status: 201 });
     attachSessionCookie(res, token, expiresAt, req);
     return res;

@@ -520,6 +520,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const prevSeriesForManifestRef = useRef<string | null>(null);
   const hydratedDocRef = useRef<string | null>(null);
   const isSavingRef = useRef(false);
+  const editedTelemetrySentRef = useRef<Set<string>>(new Set());
   const lastSyncedSnapshotRef = useRef<{
     title?: string;
     seriesId?: string;
@@ -776,6 +777,23 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         { keepalive: opts?.keepalive }
       );
       if (saved?.updatedAt) serverUpdatedAtRef.current = saved.updatedAt;
+      if (!editedTelemetrySentRef.current.has(pending.docId)) {
+        editedTelemetrySentRef.current.add(pending.docId);
+        try {
+          const key = `fnv_edited_${pending.docId}`;
+          if (!window.sessionStorage.getItem(key)) {
+            window.sessionStorage.setItem(key, "1");
+            const payload = JSON.stringify({ event: "resume_edited", meta: { seriesId: pending.payload.seriesId || "11" } });
+            if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+              navigator.sendBeacon("/api/telemetry/event", new Blob([payload], { type: "application/json" }));
+            } else {
+              fetch("/api/telemetry/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => {});
+            }
+          }
+        } catch {
+          // ignore telemetry/storage errors
+        }
+      }
       lastSyncedSnapshotRef.current = {
         title: pending.payload.title,
         seriesId: pending.payload.seriesId,
