@@ -30,6 +30,7 @@ import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
 import { SemanticMatchCard } from "@/components/studio/semantic-match-card";
 import { InterviewDefensibilityCard } from "@/components/studio/interview-defensibility-card";
+import { ResumeScoreChecklist } from "@/components/studio/resume-score-checklist";
 import { apiCreateVersion } from "@/lib/api/documents-client";
 import type {
   AnalysisCheckItem,
@@ -622,6 +623,7 @@ export function AnalyzerTailorPanel({
 
     return (
       <div className="space-y-3.5">
+        <ResumeScoreChecklist doc={doc} />
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">

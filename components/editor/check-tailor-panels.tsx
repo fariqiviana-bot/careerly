@@ -20,6 +20,7 @@ import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
 import { InterviewDefensibilityCard } from "@/components/studio/interview-defensibility-card";
+import { ResumeScoreChecklist } from "@/components/studio/resume-score-checklist";
 import {
   AnalyzerTailorPanel,
   type TailorPreviewPayload,
@@ -586,6 +587,13 @@ export function CheckPanel({
             })
           )}
         </div>
+
+        {/* Instant <15ms 100% free deterministic 26-criteria checklist */}
+        {!showFullAnalyzer && (
+          <div className="mt-4">
+            <ResumeScoreChecklist doc={doc} />
+          </div>
+        )}
 
         {/* PASSED grouped rows (golden 11-check.html) */}
         <div className="ed-ios-gh">
