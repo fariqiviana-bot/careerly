@@ -83,6 +83,7 @@ jobs:
           node scripts/verify-p2-1-try-first-onboarding.mjs
           node scripts/verify-p2-2-resume-score-checklist.mjs
           node scripts/verify-p2-3-analyzer-badge-and-views.mjs
+          node scripts/verify-p2-4-studio-ergonomics.mjs
           node scripts/verify-p0-2-billing.mjs
           node scripts/verify-p0-3-pdf-security.mjs
           node scripts/verify-p0-4-ai-quota.mjs
@@ -129,6 +130,7 @@ jobs:
           APP_URL=http://127.0.0.1:3000 node scripts/verify-p1-5-compare-seo.mjs --live && \
           APP_URL=http://127.0.0.1:3000 node scripts/verify-p2-1-try-first-onboarding.mjs --live && \
           APP_URL=http://127.0.0.1:3000 node scripts/verify-p2-3-analyzer-badge-and-views.mjs --live && \
+          APP_URL=http://127.0.0.1:3000 node scripts/verify-p2-4-studio-ergonomics.mjs --live && \
           npx playwright test \
             tests/e2e/phase2-lifecycle-gate.spec.ts \
             tests/e2e/phase3-paywall-media-billing-gate.spec.ts \

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { inchesToMm } from "@/lib/editor/margin-bounds";
 import { FREE_PDF_BRANDING } from "@/lib/billing/branding";
 import { useParams, useSearchParams } from "next/navigation";
 import { useStore, type Doc, type ResumeContent, type DocumentStyleSettings } from "@/lib/store";
@@ -288,7 +289,7 @@ export default function VectorPrintPage() {
     lineSpacing: doc.settings?.lineHeight || 1.35,
     sectionGapPx: doc.settings?.sectionSpacing || 14,
     pageMarginMm: doc.settings?.pageMargin
-      ? +(doc.settings.pageMargin * 25.4).toFixed(1)
+      ? inchesToMm(doc.settings.pageMargin)
       : 12.7,
     showPhoto: true,
     showIcons: true,

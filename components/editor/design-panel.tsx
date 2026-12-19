@@ -8,7 +8,15 @@ import { TEMPLATE_CATALOG, type Tpl } from "@/lib/template-catalog";
 import { getSeriesDesign } from "@/lib/editor/design-tokens";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { DesignerPanel, type HeaderFooterConfig } from "@/components/studio/designer-panel";
-import { Check, Crown, ChevronDown, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { Check, Crown, ChevronDown, ChevronRight, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import {
+  MIN_MARGIN_MM,
+  MAX_MARGIN_MM,
+  STEP_MARGIN_MM,
+  DEFAULT_MARGIN_MM,
+  inchesToMm,
+  mmToInches,
+} from "@/lib/editor/margin-bounds";
 
 type DesignFilter = "all" | "ats" | "1col" | "2col";
 
@@ -62,6 +70,7 @@ export function DesignPanel({
   const pageSize = String(settings.pageSize || "A4").toLowerCase() === "letter" ? "Letter" : "A4";
   const fontSize = Number(settings.fontSize) || 10;
   const sectionSpacing = Number(settings.sectionSpacing) || 14;
+  const marginMm = inchesToMm(settings.pageMargin);
 
   const textSizeKey: "S" | "M" | "L" =
     fontSize <= 9.4 ? "S" : fontSize >= 10.6 ? "L" : "M";
@@ -132,7 +141,7 @@ export function DesignPanel({
         fontSize: 10,
         lineHeight: 1.35,
         sectionSpacing: 14,
-        pageMargin: 0.48,
+        pageMargin: mmToInches(DEFAULT_MARGIN_MM),
       } as DocLayoutSettings,
     });
 
@@ -334,6 +343,44 @@ export function DesignPanel({
                 onChange={(e) => handleSpacingChange(Number(e.target.value))}
                 className="ed-des-slider-input"
               />
+            </div>
+          </div>
+
+          {/* Page Margins stepper (Word-exact clamped 10–25 mm, instant apply) */}
+          <div className="ed-ios-c justify-between cursor-default">
+            <div className="ed-ios-v">
+              <b>Page Margins</b>
+              <span>{MIN_MARGIN_MM}–{MAX_MARGIN_MM} mm · applies instantly</span>
+            </div>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-[#dad5cb] bg-[#f7f4ee] p-0.5">
+              <button
+                type="button"
+                data-testid="design-margin-dec"
+                disabled={marginMm <= MIN_MARGIN_MM}
+                aria-label="Decrease page margins"
+                title="Decrease page margins by 1 mm"
+                onClick={() => patchSettings({ pageMargin: mmToInches(marginMm - STEP_MARGIN_MM) })}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white text-[#1d2a22] border border-[#e4e0d8] transition-colors hover:bg-[#eef3ee] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+              >
+                <Minus strokeWidth={2} className="h-3.5 w-3.5" />
+              </button>
+              <span
+                data-testid="design-margin-value"
+                className="min-w-[48px] text-center text-[12px] font-semibold text-[#1d2a22] tabular-nums"
+              >
+                {marginMm} mm
+              </span>
+              <button
+                type="button"
+                data-testid="design-margin-inc"
+                disabled={marginMm >= MAX_MARGIN_MM}
+                aria-label="Increase page margins"
+                title="Increase page margins by 1 mm"
+                onClick={() => patchSettings({ pageMargin: mmToInches(marginMm + STEP_MARGIN_MM) })}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white text-[#1d2a22] border border-[#e4e0d8] transition-colors hover:bg-[#eef3ee] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+              >
+                <Plus strokeWidth={2} className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
 
