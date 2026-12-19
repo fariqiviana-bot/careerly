@@ -187,12 +187,33 @@ export function CreateResumeModal({
       }
       description={
         mode === "hub"
-          ? "Every option opens inside the live 1:1 Farnavi Studio with instant preview and ATS verification."
+          ? "Starting from a blank page is the hardest part. Load realistic sample data in one click, import an existing resume, or pick a template — every path opens in the live 1:1 Studio."
           : undefined
       }
     >
       {mode === "hub" && (
         <div className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#c3cfc4] bg-[#eef3ee]/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-[#1d2a22]">
+                <Sparkles className="h-4 w-4 text-[#2e4636]" />
+                <span>Skip the blank page — start with realistic sample data</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#4a5a4f]">
+                Opens the free Ivy League single-column ATS template pre-filled with editable examples.
+              </p>
+            </div>
+            <Button
+              type="button"
+              data-testid="create-modal-sample-btn"
+              size="sm"
+              className="h-9 shrink-0 rounded-full bg-[#2e4636] px-4 text-xs font-medium text-[#f7f4ee] hover:bg-[#23362a]"
+              onClick={() => launchWithSeries("11", "Ivy League — Sample Resume")}
+            >
+              Start with Sample Data <ArrowRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-2">
             {/* Path 1: From 8 Real Templates */}
             <button
