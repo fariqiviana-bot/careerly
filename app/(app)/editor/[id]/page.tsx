@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState , useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { useStore, calculateDocScore, type Content , JUST_CREATED_DOC_IDS , type Doc } from "@/lib/store";
+import { useStore, calculateDocScore, type Content , type ResumeContent , JUST_CREATED_DOC_IDS , type Doc } from "@/lib/store";
 import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
 import { LANGS } from "@/lib/catalog";
 import { ResumeRender } from "@/components/render";
@@ -41,6 +41,7 @@ import {
 } from "@/lib/api/export-client";
 import { Switch } from "@/components/ui/switch";
 import { apiAnalyzeResume, type ResumeAnalysisReport } from "@/lib/api/analyze-client";
+import { evaluateResumeScoreChecklist, type ResumeScoreChecklistReport } from "@/lib/resume-score-checklist";
 import { ResponsiveModal, Field } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -302,7 +303,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [translateOpen, setTranslateOpen] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [canvasView, setCanvasView] = useState<"recruiter" | "ats">("recruiter");
+  const [canvasView, setCanvasView] = useState<"recruiter" | "ats" | "original">("recruiter");
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [autoFitBusy, setAutoFitBusy] = useState(false);
@@ -523,7 +524,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       }
     }
     else if (panelParam === "design" || panelParam === "designer") setStudioTab("designer");
-    else if (panelParam === "check" || panelParam === "analyzer") { setStudioTab("analyzer"); if (sp.get("view") === "ats") setCanvasView("ats"); }
+    else if (panelParam === "check" || panelParam === "analyzer") { setStudioTab("analyzer"); const vp = sp.get("view"); if (vp === "ats" || vp === "original") setCanvasView(vp); }
     else if (panelParam === "tailor") setStudioTab("tailor");
     const overlayParam = (sp.get("overlay") || "").toLowerCase();
     if (overlayParam === "export") {
@@ -1110,6 +1111,33 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       clearTimeout(t);
     };
   }, [currentSig, doc?.id]);
+
+  // 3b. Instant <1ms deterministic 26-criteria checklist (100ms debounced to match ResumeScoreChecklist 1:1)
+  const [liveChecklist, setLiveChecklist] = useState<ResumeScoreChecklistReport>(() =>
+    evaluateResumeScoreChecklist({
+      content: (doc?.content || {}) as unknown as Partial<ResumeContent>,
+      seriesId: String(doc?.series || doc?.template || "11"),
+    })
+  );
+  const checklistDocIdRef = useRef<string | undefined>(doc?.id);
+
+  useEffect(() => {
+    const nextSeriesId = String(doc?.series || doc?.template || "11");
+    const runEval = () =>
+      setLiveChecklist(
+        evaluateResumeScoreChecklist({
+          content: (doc?.content || {}) as unknown as Partial<ResumeContent>,
+          seriesId: nextSeriesId,
+        })
+      );
+    if (checklistDocIdRef.current !== doc?.id) {
+      checklistDocIdRef.current = doc?.id;
+      runEval();
+      return;
+    }
+    const timer = window.setTimeout(runEval, 100);
+    return () => window.clearTimeout(timer);
+  }, [doc?.id, doc?.content, doc?.series, doc?.template]);
 
   if (!doc) {
     return (
@@ -1755,10 +1783,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     setActiveSection(coreSectionsOrder[nextIdx].id);
   };
 
-  const checkTotal = liveAnalysis?.stats?.totalChecks ?? 0;
-  const checkPassed = liveAnalysis?.stats?.passedChecks ?? 0;
-  const checkToFix =
-    (liveAnalysis?.stats?.warningCount ?? 0) + (liveAnalysis?.stats?.errorCount ?? 0);
+  const checkTotal = liveChecklist.totalCount;
+  const checkPassed = liveChecklist.passedCount;
+  const checkToFix = liveChecklist.issueCount;
   const checkRingR = 8.5;
   const checkRingCirc = 2 * Math.PI * checkRingR;
   const checkRingPct = checkTotal > 0 ? Math.min(1, Math.max(0, checkPassed / checkTotal)) : 0;
@@ -1788,7 +1815,10 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     {
       id: "analyzer" as const,
       shortLabel: "Check",
-      ariaLabel: "Check - Analyzer & Fix",
+      ariaLabel:
+        checkToFix > 0
+          ? `Check - Analyzer & Fix - ${checkToFix} ${checkToFix === 1 ? "issue" : "issues"} to fix`
+          : "Check - Analyzer & Fix - All clear",
       icon: ScanSearch,
       badge: checkToFix,
     },
@@ -1883,7 +1913,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const hoverTplMeta = hoverSeriesId ? TEMPLATE_CATALOG.find((t) => t.id === hoverSeriesId) || null : null;
   const livePageFit = estimateLivePageFit(doc.content, sId, activePageSize, totalPages as 1 | 2 | 3);
   const isFreeSeries = !proSeriesIds.includes(sId);
-  const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0.89) * 100)}%`;
+  const checkPctCss = `${Math.round((checkTotal > 0 ? checkPassed / checkTotal : 0) * 100)}%`;
 
   return (
     <div className="no-print-shell ed-shell">
@@ -1922,7 +1952,21 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             >
               <Icon strokeWidth={1.7} />
               <span>{tile.shortLabel}</span>
-              {tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>}
+              {tile.id === "analyzer" ? (
+                <b
+                  data-testid="analyzer-issue-badge"
+                  className={cn("ed-rail-badge", tile.badge === 0 && "ed-rail-badge-ok")}
+                  title={
+                    tile.badge === 0
+                      ? "All clear"
+                      : `${tile.badge} ${tile.badge === 1 ? "issue" : "issues"} to fix`
+                  }
+                >
+                  {tile.badge}
+                </b>
+              ) : (
+                tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>
+              )}
             </button>
           );
         })}
@@ -2169,12 +2213,22 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             {checkTotal > 0 && (
               <button
                 type="button"
+                data-testid="topbar-check-pill"
+                aria-label={
+                  checkToFix > 0
+                    ? `${checkPassed}/${checkTotal} checks passed — ${checkToFix} ${checkToFix === 1 ? "issue" : "issues"} to fix`
+                    : `${checkPassed}/${checkTotal} checks passed — All clear`
+                }
                 onClick={() => {
                   setStudioTab("analyzer");
                   if (panelCollapsed) setPanelCollapsed(false);
                 }}
                 className="ed-hp hidden xl:inline-flex"
-                title="Open Resume Check"
+                title={
+                  checkToFix > 0
+                    ? `Open Resume Check (${checkToFix} to fix)`
+                    : "Open Resume Check (All clear)"
+                }
               >
                 <span
                   className="ed-hp-ring"
@@ -2253,7 +2307,21 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 >
                   <Icon strokeWidth={1.7} />
                   <span>{tile.shortLabel}</span>
-                  {tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>}
+                  {tile.id === "analyzer" ? (
+                    <b
+                      data-testid="analyzer-issue-badge-mobile"
+                      className={cn("ed-rail-badge", tile.badge === 0 && "ed-rail-badge-ok")}
+                      title={
+                        tile.badge === 0
+                          ? "All clear"
+                          : `${tile.badge} ${tile.badge === 1 ? "issue" : "issues"} to fix`
+                      }
+                    >
+                      {tile.badge}
+                    </b>
+                  ) : (
+                    tile.badge > 0 && <b className="ed-rail-badge">{tile.badge}</b>
+                  )}
                 </button>
               );
             })}
@@ -2404,34 +2472,116 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   </button>
                 )}
 
-                <div className="ed-vt" role="tablist" aria-label="Canvas view">
+                <div
+                  className="ed-vt"
+                  role="tablist"
+                  aria-label="Canvas view"
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                    e.preventDefault();
+                    const order: Array<"recruiter" | "ats" | "original"> = ["recruiter", "ats", "original"];
+                    const idx = order.indexOf(canvasView);
+                    const next = order[(idx + (e.key === "ArrowRight" ? 1 : -1) + order.length) % order.length];
+                    setCanvasView(next);
+                  }}
+                >
                   <button
                     type="button"
                     role="tab"
+                    data-testid="canvas-view-recruiter"
                     aria-selected={canvasView === "recruiter"}
+                    aria-label="Recruiters — What Recruiters See"
+                    title="What Recruiters See — visual layout recruiters read"
+                    tabIndex={canvasView === "recruiter" ? 0 : -1}
                     data-active={canvasView === "recruiter" ? "true" : "false"}
                     onClick={() => setCanvasView("recruiter")}
                     className="ed-vt-btn"
                   >
                     <Eye strokeWidth={1.7} className="h-3.5 w-3.5" />
-                    <span>Recruiter view</span>
+                    <span>Recruiters</span>
                   </button>
                   <button
                     type="button"
                     role="tab"
+                    data-testid="canvas-view-ats"
                     aria-selected={canvasView === "ats"}
+                    aria-label="ATS — What ATS Sees"
+                    title="What ATS Sees — exact plain-text reading order hiring software parses"
+                    tabIndex={canvasView === "ats" ? 0 : -1}
                     data-active={canvasView === "ats" ? "true" : "false"}
                     onClick={() => setCanvasView("ats")}
                     className="ed-vt-btn"
                   >
                     <Cpu strokeWidth={1.7} className="h-3.5 w-3.5" />
-                    <span>ATS view</span>
+                    <span>ATS</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="canvas-view-original"
+                    aria-selected={canvasView === "original"}
+                    aria-label="Original File — Original Word .docx"
+                    title="Original Word .docx — 1:1 reference comparison against the original template file"
+                    tabIndex={canvasView === "original" ? 0 : -1}
+                    data-active={canvasView === "original" ? "true" : "false"}
+                    onClick={() => setCanvasView("original")}
+                    className="ed-vt-btn"
+                  >
+                    <FileText strokeWidth={1.7} className="h-3.5 w-3.5" />
+                    <span>Original File</span>
                   </button>
                 </div>
               </div>
 
               <div className="hidden items-center gap-2 sm:flex">
                 <OutlineToggleChip doc={doc} open={outlineOpen} onToggle={toggleOutlineOpen} />
+              </div>
+            </div>
+
+            <div data-testid="canvas-view-caption" className="ed-vt-caption" role="status" aria-live="polite">
+              <span className="min-w-0 truncate">
+                {canvasView === "recruiter" ? (
+                  <>
+                    <strong>What Recruiters See</strong> — visual layout hiring managers read.
+                  </>
+                ) : canvasView === "ats" ? (
+                  <>
+                    <strong>What ATS Sees</strong> — exact plain-text reading order hiring software parses.
+                  </>
+                ) : (
+                  <>
+                    <strong>Original Word .docx</strong> — 1:1 reference for {tplMeta.name} ({activePageSize}).
+                  </>
+                )}
+              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                {canvasView !== "recruiter" && (
+                  <button
+                    type="button"
+                    onClick={() => setCanvasView("recruiter")}
+                    className="ed-vt-caption-link"
+                  >
+                    Recruiters
+                  </button>
+                )}
+                {canvasView !== "ats" && (
+                  <button
+                    type="button"
+                    onClick={() => setCanvasView("ats")}
+                    className="ed-vt-caption-link"
+                  >
+                    ATS
+                  </button>
+                )}
+                {canvasView !== "original" && (
+                  <button
+                    type="button"
+                    onClick={() => setCanvasView("original")}
+                    className="ed-vt-caption-link"
+                  >
+                    Original File
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2554,8 +2704,36 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : canvasView === "ats" ? (
                 <AtsCanvasView doc={doc} />
+              ) : (
+                <div data-testid="original-file-canvas" className="ed-paper-wrap">
+                  <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-[12px] border border-[#dad5cb] bg-white shadow-[0_14px_30px_-14px_rgba(29,42,34,0.22)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ece7de] bg-[#f7f4ee] px-4 py-2.5 text-[12px]">
+                      <div className="flex items-center gap-2 font-medium text-[#1d2a22]">
+                        <FileText strokeWidth={1.7} className="h-3.5 w-3.5 text-[#2e4636]" />
+                        <span>
+                          Original Word .docx Reference — {tplMeta.name} ({activePageSize})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCanvasView("recruiter")}
+                        className="rounded-full border border-[#dad5cb] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#2e4636] transition-colors hover:bg-[#eef3ee] cursor-pointer"
+                      >
+                        Back to Recruiters
+                      </button>
+                    </div>
+                    <div className="bg-white p-2 sm:p-4">
+                      <img
+                        data-testid="original-file-preview-img"
+                        src={`/templates/${["2", "3", "4", "11", "12", "14", "22", "24"].includes(sId) ? sId : "11"}/preview-resume-1p-${activePageSize === "Letter" ? "letter" : "a4"}.png`}
+                        alt={`${tplMeta.name} original Word template reference (${activePageSize})`}
+                        className="mx-auto block h-auto w-full max-w-[760px] rounded-[4px] border border-[#ece7de]"
+                      />
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
 
