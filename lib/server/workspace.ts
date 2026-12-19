@@ -17,7 +17,7 @@ export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T
 export async function pruneDocumentVersions(documentId: string): Promise<void> {
   const overflow = await prisma.documentVersion.findMany({
     where: { documentId },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: MAX_VERSIONS_PER_DOC,
     select: { id: true },
   });

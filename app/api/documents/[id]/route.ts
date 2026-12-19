@@ -24,7 +24,7 @@ export async function GET(
 
     const doc = await prisma.document.findFirst({
       where: { id, userId: user.id, ...(includeDeleted ? {} : { deletedAt: null }) },
-      include: { versions: { orderBy: { createdAt: "desc" }, take: MAX_VERSIONS_PER_DOC } },
+      include: { versions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: MAX_VERSIONS_PER_DOC } },
     });
 
     if (!doc) {

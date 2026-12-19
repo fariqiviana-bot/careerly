@@ -23,7 +23,7 @@ import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
 import { FarnaviTag } from "@/components/ds/primitives";
 import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 import type { AtsXrayReport } from "@/lib/server/ats-xray";
 
 export const XRAY_HANDOFF_STORAGE_KEY = "farnavi.xray.pendingHandoff";
@@ -518,7 +518,7 @@ export function AtsXrayView() {
                         <span>{healthMeta.label}</span>
                       </span>
                       <span className="fnv-mono rounded-full border border-[#dad5cb] bg-[#f7f4ee] px-2.5 py-1 text-[11px] text-[#4a5a4f]">
-                        {report.sourceType.toUpperCase()} · {report.wordCount} words · ~{report.estimatedPages}p
+                        {report.sourceType.toUpperCase()} · {pluralize(report.wordCount, "word")} · ~{report.estimatedPages}p
                       </span>
                     </div>
                     <div className="mt-3 flex items-baseline gap-3">

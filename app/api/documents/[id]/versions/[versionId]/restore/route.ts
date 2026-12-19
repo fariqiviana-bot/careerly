@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { requireSessionUser } from "@/lib/server/auth";
 import { requireEntitlement } from "@/lib/server/entitlements";
+import { FREE_BASIC_VERSION_RESTORE_LIMIT } from "@/lib/billing/plan-policy";
 import { MAX_VERSIONS_PER_DOC, pruneDocumentVersions, serializeDocument } from "@/lib/server/workspace";
 
 export const runtime = "nodejs";
@@ -13,8 +14,6 @@ export async function POST(
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const ent = requireEntitlement(auth.user, "versionHistory");
-    if (!ent.ok) return ent.response;
 
     const { id, versionId } = await context.params;
     const doc = await prisma.document.findFirst({
@@ -29,6 +28,19 @@ export async function POST(
     });
     if (!version) {
       return NextResponse.json({ error: "Version not found" }, { status: 404 });
+    }
+
+    const ent = requireEntitlement(auth.user, "versionHistory");
+    if (!ent.ok) {
+      const latestFreeVersions = await prisma.documentVersion.findMany({
+        where: { documentId: doc.id },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: FREE_BASIC_VERSION_RESTORE_LIMIT,
+        select: { id: true },
+      });
+      if (!latestFreeVersions.some((v) => v.id === version.id)) {
+        return ent.response;
+      }
     }
 
     await prisma.documentVersion.create({
@@ -61,7 +73,7 @@ export async function POST(
         customLabelsJson: version.customLabelsJson,
         headerFooterJson: version.headerFooterJson,
       },
-      include: { versions: { orderBy: { createdAt: "desc" }, take: MAX_VERSIONS_PER_DOC } },
+      include: { versions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: MAX_VERSIONS_PER_DOC } },
     });
 
     return NextResponse.json({ document: serializeDocument(restored) });

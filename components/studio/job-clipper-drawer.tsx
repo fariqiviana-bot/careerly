@@ -23,7 +23,7 @@ import {
   ArrowRight,
   RotateCcw,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 export interface ClippedJobPayload {
   job: ParsedJobPosting;
@@ -155,7 +155,7 @@ export function JobClipperDrawer({
         sourceUrl: res.sourceUrl || (url.trim() || null),
         rawText: clean,
       });
-      toast.success(`Extracted ${res.job.requiredSkills.length} key skill(s)`);
+      toast.success(`Extracted ${pluralize(res.job.requiredSkills.length, "key skill")}`);
     } catch (err: any) {
       toast.error(err?.message || "Could not parse the pasted job description");
     } finally {

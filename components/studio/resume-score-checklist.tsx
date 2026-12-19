@@ -14,7 +14,7 @@ import {
   type ChecklistItem,
   type ResumeScoreChecklistReport,
 } from "@/lib/resume-score-checklist";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 type FilterKey = "all" | "issues" | ChecklistCategory;
 
@@ -119,7 +119,7 @@ export function ResumeScoreChecklist({ doc }: { doc: Doc }) {
               </span>
             </p>
             <p className="mt-0.5 text-[10.5px] text-[#5c6b60]">
-              {report.wordCount} words · target {report.recommendedWordRange[0]}–
+              {pluralize(report.wordCount, "word")} · target {report.recommendedWordRange[0]}–
               {report.recommendedWordRange[1]} ({report.isSeniorProfile ? "senior" : "standard"})
             </p>
           </div>

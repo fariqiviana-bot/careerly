@@ -766,11 +766,13 @@ function S22ContactSidebar({
   fontScale = 1,
   editable = false,
   onPatch,
+  showIcons = true,
 }: {
   content: any;
   fontScale?: number;
   editable?: boolean;
   onPatch?: (patch: Partial<ResumeContent>) => void;
+  showIcons?: boolean;
 }) {
   const phone = content?.phone ?? content?.personal?.phone ?? "(555) 555-5555";
   const email = content?.email ?? content?.personal?.email ?? "youremail@mail.com";
@@ -802,15 +804,17 @@ function S22ContactSidebar({
 
       {rows.map((row) => (
         <React.Fragment key={row.key}>
-          <div
-            style={{
-              position: "absolute",
-              left: `${row.iconX.toFixed(2)}pt`,
-              top: `${row.iconY.toFixed(2)}pt`,
-            }}
-          >
-            <S22ContactIcon kind={row.key} />
-          </div>
+          {showIcons && (
+            <div
+              style={{
+                position: "absolute",
+                left: `${row.iconX.toFixed(2)}pt`,
+                top: `${row.iconY.toFixed(2)}pt`,
+              }}
+            >
+              <S22ContactIcon kind={row.key} />
+            </div>
+          )}
           <div
             style={{
               position: "absolute",
@@ -1522,7 +1526,7 @@ export function Series22Exact({
       <S22VLine xPt={193.95} y0Pt={eduDivY + 3.4} y1Pt={bottomRuleY} />
 
       {/* LEFT TOP: CONTACT */}
-      <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patch} />
+      <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patch} showIcons={style?.showIcons !== false} />
 
       {/* RIGHT TOP: SUMMARY */}
       {isVisible("summary") && (
@@ -1735,7 +1739,7 @@ export function Series22CoverLetter({
       <S22Node xPt={194.0} yPt={269.25} />
       <S22VLine xPt={193.95} y0Pt={272.55} y1Pt={isLetter ? 775.2 : 824.1} />
 
-      <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
+      <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} showIcons={style?.showIcons !== false} />
 
       {/* Right Column: Letter Body */}
       <div style={{ position: "absolute", left: "215.8pt", top: "145.65pt", width: `${rightTextW}pt` }}>
@@ -1849,7 +1853,7 @@ export function Series22References({
       <S22Node xPt={194.0} yPt={269.25} />
       <S22VLine xPt={193.95} y0Pt={272.55} y1Pt={isLetter ? 775.4 : 824.1} />
 
-      <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} />
+      <S22ContactSidebar content={c} fontScale={fontScale} editable={editable} onPatch={patchRoot} showIcons={style?.showIcons !== false} />
 
       <div style={{ position: "absolute", left: "215.8pt", top: "128.16pt", width: `${rightTextW}pt` }}>
         <S22Heading title="REFERENCES" fontScale={fontScale} style={{ marginBottom: pt(10.0, fontScale) }} />

@@ -273,7 +273,7 @@ export async function POST(req: NextRequest) {
 
     const withVersions = await prisma.document.findUnique({
       where: { id: saved.id },
-      include: { versions: { orderBy: { createdAt: "desc" }, take: MAX_VERSIONS_PER_DOC } },
+      include: { versions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: MAX_VERSIONS_PER_DOC } },
     });
 
     return NextResponse.json(

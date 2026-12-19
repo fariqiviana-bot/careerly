@@ -52,7 +52,7 @@ import {
   Maximize2,
   FileText,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 type SubTab = "templates" | "layout" | "rearrange" | "signature";
 type FilterKey = "all" | "ats" | "twocol" | "photo";
@@ -482,7 +482,7 @@ export function DesignerPanel({
               <div className="rounded-xl border border-border bg-card p-2.5 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 font-semibold">
                   <span>
-                    Fill: {lastFit.estimatedFillPercent}% · {lastFit.metrics.wordCount} words
+                    Fill: {lastFit.estimatedFillPercent}% · {pluralize(lastFit.metrics.wordCount, "word")}
                   </span>
                   <Badge variant="secondary" className="text-[9px] uppercase">
                     {lastFit.status}
