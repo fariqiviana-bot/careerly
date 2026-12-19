@@ -247,8 +247,8 @@ export function CheckPanel({
   onReportCounts,
 }: {
   doc: Doc;
-  canvasView: "recruiter" | "ats";
-  onCanvasViewChange: (v: "recruiter" | "ats") => void;
+  canvasView: "recruiter" | "ats" | "original";
+  onCanvasViewChange: (v: "recruiter" | "ats" | "original") => void;
   onJumpToSection: (sec: string) => void;
   onOpenTailor: () => void;
   onOpenSage: (prompt?: string) => void;
