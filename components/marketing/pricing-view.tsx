@@ -31,6 +31,7 @@ import {
 import { MagicCard, BorderBeam } from "@/components/magicui";
 import {
   FREE_AI_REWRITES_LIMIT,
+  FREE_BASIC_VERSION_RESTORE_LIMIT,
   FREE_MAX_COVER_LETTERS,
   FREE_MAX_RESUMES,
   FREE_SEMANTIC_AUDITS_LIMIT,
@@ -60,7 +61,8 @@ const COMPARE_ROWS: Array<{
   { feature: "AI Bullet & Summary rewrites (Before/After diff)", free: `${FREE_AI_REWRITES_LIMIT} free credits`, pro: `${PRO_AI_WORDS_FORMATTED} AI words/cycle` },
   { feature: "Semantic JD Match scan", free: `${FREE_SEMANTIC_AUDITS_LIMIT} free scans`, pro: "Full access" },
   { feature: "Streaming AI Tailor, Cover Letter & Copilot", free: false, pro: true },
-  { feature: "Version history restore & public share links", free: false, pro: true },
+  { feature: "Version history restore", free: `Latest ${FREE_BASIC_VERSION_RESTORE_LIMIT} versions`, pro: "Full history" },
+  { feature: "Public share links", free: false, pro: true },
 ];
 
 const PRICING_FAQS = [

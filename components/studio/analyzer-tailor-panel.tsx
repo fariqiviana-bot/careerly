@@ -60,7 +60,7 @@ import {
   Link2,
   Square,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 const CATEGORY_META: Record<CheckCategory, { label: string; desc: string }> = {
   ats: { label: "ATS & Format", desc: "Parsability, dates, placeholders, length" },
@@ -553,7 +553,7 @@ export function AnalyzerTailorPanel({
       nextDecided[p.id] = "accepted";
     });
     setDecidedIds(nextDecided);
-    toast.success(`Accepted all ${pending.length} changes (previous version auto-backed up)`);
+    toast.success(`Accepted all ${pluralize(pending.length, "change")} (previous version auto-backed up)`);
   };
 
   const handleGenerateCoverLetter = async () => {
@@ -637,12 +637,12 @@ export function AnalyzerTailorPanel({
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {report
-                    ? `${report.stats.passedChecks}/${report.stats.totalChecks} checks passed · ${report.stats.errorCount} critical · ${report.stats.warningCount} warnings`
+                    ? `${report.stats.passedChecks}/${report.stats.totalChecks} checks passed · ${report.stats.errorCount} critical · ${pluralize(report.stats.warningCount, "warning")}`
                     : "Running 28-point ATS & recruiter screening..."}
                 </p>
                 {report && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
-                    <Badge variant="secondary">{report.stats.wordCount} words</Badge>
+                    <Badge variant="secondary">{pluralize(report.stats.wordCount, "word")}</Badge>
                     <Badge variant="secondary">{report.stats.quantifiedRatio}% quantified bullets</Badge>
                     <Badge className="bg-[#EDF4EF] text-[#22704C] hover:bg-[#EDF4EF]">
                       <ShieldCheck className="mr-1 h-3 w-3" /> All 28 Checks Unlocked

@@ -6,6 +6,7 @@
  */
 import {
   AI_WRITING_FEATURE_COPY,
+  FREE_BASIC_VERSION_RESTORE_LIMIT,
   FREE_PDF_WATERMARK_COPY,
   FREE_TEMPLATE_COUNT,
   JD_TARGETING_FEATURE_COPY,
@@ -43,7 +44,7 @@ export const FEATURES: Record<FeatureId, FeatureDef> = {
   aiWriting:       { id: "aiWriting",       label: "AI writing",        minPlan: "pro",  reason: AI_WRITING_FEATURE_COPY },
   atsDeep:         { id: "atsDeep",         label: "Full ATS report",   minPlan: "pro",  reason: "Free shows the overall score. Pro shows all 5 categories." },
   jdTargeting:     { id: "jdTargeting",     label: "Job targeting",     minPlan: "pro",  reason: JD_TARGETING_FEATURE_COPY },
-  versionHistory:  { id: "versionHistory",  label: "Version history",   minPlan: "pro",  reason: "Restoring older versions is Pro." },
+  versionHistory:  { id: "versionHistory",  label: "Version history",   minPlan: "pro",  reason: `Free restores your latest ${FREE_BASIC_VERSION_RESTORE_LIMIT} versions. Pro unlocks full history.` },
   translate:       { id: "translate",       label: "Translate",         minPlan: "pro",  reason: "Resume translation is Pro." }
 };
 

@@ -26,6 +26,8 @@ import { AtsPlainView } from "@/components/studio/ats-plain-view";
 import { AiAssistantDrawer } from "@/components/studio/ai-assistant-drawer";
 import { apiTranslateResume } from "@/lib/api/ai-client";
 import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
+import { FREE_BASIC_VERSION_RESTORE_LIMIT } from "@/lib/billing/plan-policy";
+import { FEATURES } from "@/lib/billing/features";
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import { Lock as LockIcon } from "lucide-react";
 import { defaultSeriesAccent } from "@/lib/editor/design-tokens";
@@ -94,7 +96,7 @@ import {
   PanelLeftOpen,
   MessageSquare,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 import {
   apiGetDocument,
   apiUpsertDocument,
@@ -3110,7 +3112,11 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         title="Version History (Database Snapshots)"
-        description="Save named milestones or restore any previous version. Restoring automatically backs up your current draft first."
+        description={
+          Boolean(entitlements?.can?.versionHistory || isProTier)
+            ? "Save named milestones or restore any previous version. Restoring automatically backs up your current draft first."
+            : `Save named milestones and restore your latest ${pluralize(FREE_BASIC_VERSION_RESTORE_LIMIT, "version")} free. Pro unlocks full history.`
+        }
       >
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -3151,32 +3157,72 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 No saved snapshots yet. Click &ldquo;+ Save Snapshot&rdquo; to create your first milestone.
               </div>
             ) : (
-              dbVersions.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex items-center justify-between rounded-xl border border-border bg-card p-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-xs font-semibold">
-                      <span>{v.label}</span>
-                      <Badge variant="outline" className="text-[9px] uppercase">
-                        {v.trigger}
-                      </Badge>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      Template {v.seriesId} · {new Date(v.savedAt).toLocaleString()}
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="rounded-full text-xs"
-                    onClick={() => handleRestoreSnapshot(v.id)}
+              dbVersions.map((v, idx) => {
+                const canRestoreAll = Boolean(entitlements?.can?.versionHistory || isProTier);
+                const isFreeSlot = idx < FREE_BASIC_VERSION_RESTORE_LIMIT;
+                const isLocked = !canRestoreAll && !isFreeSlot;
+                return (
+                  <div
+                    key={v.id}
+                    data-testid={`version-row-${idx}`}
+                    className="flex items-center justify-between rounded-xl border border-border bg-card p-3"
                   >
-                    Restore
-                  </Button>
-                </div>
-              ))
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                        <span>{v.label}</span>
+                        <Badge variant="outline" className="text-[9px] uppercase">
+                          {v.trigger}
+                        </Badge>
+                        {!canRestoreAll && isFreeSlot && (
+                          <Badge
+                            variant="secondary"
+                            className="bg-[#eef3ee] text-[9px] uppercase text-[#2e4636]"
+                          >
+                            Free
+                          </Badge>
+                        )}
+                        {isLocked && (
+                          <Badge variant="outline" className="text-[9px] uppercase text-muted-foreground">
+                            Pro
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        Template {v.seriesId} · {new Date(v.savedAt).toLocaleString()}
+                      </div>
+                    </div>
+                    {isLocked ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-testid={`version-locked-btn-${idx}`}
+                        className="rounded-full text-xs"
+                        onClick={() => {
+                          setPaywallInfo({
+                            code: "PAYWALL_FEATURE_LOCKED",
+                            feature: "versionHistory",
+                            reason: FEATURES.versionHistory.reason,
+                            upgradeUrl: "/pricing",
+                          });
+                          setPaywallOpen(true);
+                        }}
+                      >
+                        Pro
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-testid={`version-restore-btn-${idx}`}
+                        className="rounded-full text-xs"
+                        onClick={() => handleRestoreSnapshot(v.id)}
+                      >
+                        Restore
+                      </Button>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -3319,8 +3365,8 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                   {masterProfile.contact.role || "No title"} · {masterProfile.contact.email || "No email"}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
-                  Stored: {masterProfile.experience.length} roles · {masterProfile.education.length} education ·{" "}
-                  {masterProfile.skills.length} skills · Updated{" "}
+                  Stored: {pluralize(masterProfile.experience.length, "role")} · {masterProfile.education.length} education ·{" "}
+                  {pluralize(masterProfile.skills.length, "skill")} · Updated{" "}
                   {new Date(masterProfile.updatedAt).toLocaleString()}
                 </div>
               </div>

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { pluralize } from "@/lib/utils";
 import {
   useStore,
   uid,
@@ -1058,7 +1059,7 @@ export function WritePanel({
           </div>
 
           <p className="ed-ios-gf">
-            Started with {manifest.name}&rsquo;s {manifest.defaultSections.length} sections. Anything you add here prints in {manifest.name}&rsquo;s own style
+            Started with {manifest.name}&rsquo;s {pluralize(manifest.defaultSections.length, "section")}. Anything you add here prints in {manifest.name}&rsquo;s own style
             {manifest.columns === 2 ? "; if the sidebar is full, it goes to the main column." : "."}
           </p>
         </div>
@@ -1395,7 +1396,7 @@ export function WritePanel({
             <h2 className="ed-ios-lt">Your resume</h2>
             <span className="app-tnum text-[12px] text-[var(--app-ink-3)]">
               {isPagesMode
-                ? `${totalPages} ${totalPages === 1 ? "page" : "pages"} \u00B7 ${visibleCoreRows.length} sections`
+                ? `${pluralize(totalPages, "page")} \u00B7 ${pluralize(visibleCoreRows.length, "section")}`
                 : `${readyCount} of ${totalStepCount} ready`}
             </span>
           </div>

@@ -10,6 +10,7 @@ import { getReverseChronologicalYears } from "@/lib/editor/date-format";
 import { SAGE_BLANK_PATTERN } from "@/lib/editor/sage-blanks";
 import { getBullets } from "@/components/render/series-all";
 import { ResponsiveModal } from "@/components/shared";
+import { pluralize } from "@/lib/utils";
 import {
   Camera,
   Check,
@@ -592,7 +593,7 @@ export function SummarySectionEditor({
             <i data-tone={meterTone} style={{ width: `${Math.max(6, targetPct)}%` }} />
           </span>
           <span className="app-tnum whitespace-nowrap">
-            {charCount} / 300{"\u2013"}600 chars {"\u00B7"} {linesEst} of 3 lines {"\u00B7"} {wordsCount} words
+            {charCount} / 300{"\u2013"}600 chars {"\u00B7"} {linesEst} of 3 lines {"\u00B7"} {pluralize(wordsCount, "word")}
           </span>
         </div>
         {appliedSource && (
@@ -2611,7 +2612,7 @@ export function SkillsSectionEditor({ doc }: { doc: Doc }) {
       {/* Group 2: Technical Skills & Tools (Preserved Farnavi feature) */}
       <div className="ed-ios-gh">
         <span>TOOLS &amp; TECHNICAL</span>
-        <span className="ed-ios-gh-r app-tnum">{techSkills.length} items</span>
+        <span className="ed-ios-gh-r app-tnum">{pluralize(techSkills.length, "item")}</span>
       </div>
       <div className="ed-ios-g">
         {techSkills.map((tsk) => (

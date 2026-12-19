@@ -135,8 +135,15 @@ test.describe("Phase 3 Gate (Server Paywall, AI Guard/Quota, Media sharp/MagicBy
       expect(basicAnalyze.status()).toBe(200);
       expect((await basicAnalyze.json()).deepReportLocked).toBe(true);
 
-      // Version restore blocked on Free
+      // Free Basic Version History: latest 3 snapshots restorable on Free, 4th+ older blocked (403)
       const snap = await (await ctx.request.post(`/api/documents/${resumeId}/versions`, { data: { label: "v1" } })).json();
+      await new Promise((r) => setTimeout(r, 15));
+      await ctx.request.post(`/api/documents/${resumeId}/versions`, { data: { label: "v2" } });
+      await new Promise((r) => setTimeout(r, 15));
+      await ctx.request.post(`/api/documents/${resumeId}/versions`, { data: { label: "v3" } });
+      await new Promise((r) => setTimeout(r, 15));
+      const snap4 = await (await ctx.request.post(`/api/documents/${resumeId}/versions`, { data: { label: "v4" } })).json();
+      expect((await ctx.request.post(`/api/documents/${resumeId}/versions/${snap4.version.id}/restore`)).status()).toBe(200);
       expect((await ctx.request.post(`/api/documents/${resumeId}/versions/${snap.version.id}/restore`)).status()).toBe(403);
 
       // Start one-time 7-day trial -> unlocks Pro features; second trial attempt returns 409

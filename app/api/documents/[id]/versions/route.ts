@@ -25,7 +25,7 @@ export async function GET(
 
     const versions = await prisma.documentVersion.findMany({
       where: { documentId: id },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MAX_VERSIONS_PER_DOC,
     });
 

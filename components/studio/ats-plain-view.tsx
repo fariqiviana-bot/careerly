@@ -3,6 +3,7 @@
 import React from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { pluralize } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { AtsPlainViewData } from "@/lib/server/resume-analyzer";
 import { CheckCircle2, AlertCircle, Copy, Cpu, FileText } from "lucide-react";
@@ -35,7 +36,7 @@ export function AtsPlainView({ data }: { data: AtsPlainViewData | null }) {
               </Badge>
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {data.wordCount} words · {data.layoutKind === "1-column-ats" ? "1-Column Linear ATS" : "2-Column Reading Order"} · ~{data.estimatedPages} page(s)
+              {pluralize(data.wordCount, "word")} · {data.layoutKind === "1-column-ats" ? "1-Column Linear ATS" : "2-Column Reading Order"} · ~{pluralize(data.estimatedPages, "page")}
             </div>
           </div>
         </div>

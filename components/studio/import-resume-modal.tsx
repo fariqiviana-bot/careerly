@@ -29,7 +29,7 @@ import {
   FilePlus2,
   Replace,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 type SourceTab = "file" | "paste" | "linkedin";
 
@@ -263,8 +263,8 @@ export function ImportResumeModal({
         },
         {
           key: "experience" as const,
-          label: `Work Experience (${result.stats.experienceCount} roles · ${result.stats.bulletCount} bullets)`,
-          currentText: `${(currentContent.experience || []).length} role(s)`,
+          label: `Work Experience (${pluralize(result.stats.experienceCount, "role")} · ${pluralize(result.stats.bulletCount, "bullet")})`,
+          currentText: pluralize((currentContent.experience || []).length, "role"),
           importedText:
             result.parsed.experience.length > 0
               ? result.parsed.experience
@@ -277,7 +277,7 @@ export function ImportResumeModal({
         {
           key: "education" as const,
           label: `Education (${result.stats.educationCount})`,
-          currentText: `${(currentContent.education || []).length} item(s)`,
+          currentText: pluralize((currentContent.education || []).length, "item"),
           importedText:
             result.parsed.education.length > 0
               ? result.parsed.education
@@ -290,7 +290,7 @@ export function ImportResumeModal({
         {
           key: "skills" as const,
           label: `Skills (${result.stats.skillCount})`,
-          currentText: `${(currentContent.skills || []).length} skill(s)`,
+          currentText: pluralize((currentContent.skills || []).length, "skill"),
           importedText:
             result.stats.skillCount > 0
               ? [...result.parsed.skills, ...result.parsed.technicalSkills]
@@ -302,7 +302,7 @@ export function ImportResumeModal({
         {
           key: "extras" as const,
           label: `Certifications, Courses & Awards (${result.parsed.certifications.length + result.parsed.courses.length + result.parsed.awards.length + result.parsed.volunteering.length})`,
-          currentText: `${(currentContent.certifications || []).length + (currentContent.courses || []).length} item(s)`,
+          currentText: pluralize((currentContent.certifications || []).length + (currentContent.courses || []).length, "item"),
           importedText:
             result.parsed.certifications.length +
               result.parsed.courses.length +

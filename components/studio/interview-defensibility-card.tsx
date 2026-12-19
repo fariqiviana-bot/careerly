@@ -19,7 +19,7 @@ import type {
   AggregatedFactCheck,
   InterviewDefensibilitySheet,
 } from "@/lib/ai/defensibility-types";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 interface InterviewDefensibilityCardProps {
   sheet: InterviewDefensibilitySheet | null;
@@ -45,10 +45,10 @@ function buildPrepSheetMarkdown(
   lines.push(
     quarantined === 0 && cliches === 0
       ? "Fact-Guard Status: Fact-Locked · Zero fabricated metrics"
-      : `Fact-Guard Status: Fact-Locked · ${quarantined} unverified metric(s) replaced · ${cliches} cliche(s) cleaned`
+      : `Fact-Guard Status: Fact-Locked · ${pluralize(quarantined, "unverified metric")} replaced · ${pluralize(cliches, "cliche")} cleaned`
   );
   lines.push(
-    `Summary: ${sheet.summary.totalChanges} change(s) · ${sheet.summary.metricsToVerifyCount} metric(s) to verify · ${sheet.summary.transferableCount} transferable bridge(s) · ${sheet.summary.gapCount} honest gap(s)`
+    `Summary: ${pluralize(sheet.summary.totalChanges, "change")} · ${pluralize(sheet.summary.metricsToVerifyCount, "metric")} to verify · ${pluralize(sheet.summary.transferableCount, "transferable bridge")} · ${pluralize(sheet.summary.gapCount, "honest gap")}`
   );
   if (sheet.summary.readinessNote) {
     lines.push(`Readiness Note: ${sheet.summary.readinessNote}`);

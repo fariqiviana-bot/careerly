@@ -24,7 +24,7 @@ import {
   ShieldCheck,
   Loader2,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 
 type StepMode = "hub" | "template" | "jd" | "upload" | "linkedin";
 
@@ -72,7 +72,7 @@ export function CreateResumeModal({
         ? `${p.name} (Imported)`
         : f.name.replace(/\.[^.]+$/, "");
       toast.success(
-        `Imported ${res.stats.experienceCount} role(s) & ${res.stats.skillCount} skill(s) (${res.stats.confidence}% confidence)`
+        `Imported ${pluralize(res.stats.experienceCount, "role")} & ${pluralize(res.stats.skillCount, "skill")} (${res.stats.confidence}% confidence)`
       );
       launchWithSeries(selectedSeries, cleanName, {
         content: {
