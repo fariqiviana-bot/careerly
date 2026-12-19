@@ -26,6 +26,8 @@ import { getBullets } from "@/components/render/series-all";
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Search,
   User,
   FileText,
@@ -660,10 +662,14 @@ export function WritePanel({
     const Icon = getSectionIcon(row.id);
     const isRenaming = renamingId === row.id;
     const menuOpen = openMenuId === row.id;
+    const rowIdx = rows.findIndex((r) => r.id === row.id);
+    const canMoveUp = row.id !== "personal" && rowIdx > 0 && rows[rowIdx - 1]?.id !== "personal";
+    const canMoveDown = row.id !== "personal" && rowIdx >= 0 && rowIdx < rows.length - 1;
 
     return (
       <div
         key={row.id}
+        data-section-row={row.id}
         draggable={organizer && row.id !== "personal"}
         onDragStart={(e) => {
           if (!organizer || row.id === "personal") return;
@@ -711,10 +717,10 @@ export function WritePanel({
             type="button"
             onClick={() => openSectionDetail(row.id)}
             onKeyDown={(e) => {
-              if (organizer && e.altKey && e.key === "ArrowUp") {
+              if (row.id !== "personal" && e.altKey && e.key === "ArrowUp") {
                 e.preventDefault();
                 moveRowByStep(row.id, -1);
-              } else if (organizer && e.altKey && e.key === "ArrowDown") {
+              } else if (row.id !== "personal" && e.altKey && e.key === "ArrowDown") {
                 e.preventDefault();
                 moveRowByStep(row.id, 1);
               }
@@ -761,6 +767,41 @@ export function WritePanel({
 
             <ChevronRight strokeWidth={2} className="ed-ios-chev" />
           </button>
+
+          {row.id !== "personal" && !row.hidden && (
+            <div className="flex shrink-0 items-center gap-0.5 pr-1">
+              <button
+                type="button"
+                data-testid={`section-move-up-${row.id}`}
+                disabled={!canMoveUp}
+                aria-label={`Move ${row.title} up`}
+                title={`Move ${row.title} up`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  moveRowByStep(row.id, -1);
+                }}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent text-[#5c6b60] transition-colors hover:border-[#dad5cb] hover:bg-[#f1efe9] hover:text-[#1d2a22] disabled:pointer-events-none disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronUp strokeWidth={2} className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                data-testid={`section-move-down-${row.id}`}
+                disabled={!canMoveDown}
+                aria-label={`Move ${row.title} down`}
+                title={`Move ${row.title} down`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  moveRowByStep(row.id, 1);
+                }}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent text-[#5c6b60] transition-colors hover:border-[#dad5cb] hover:bg-[#f1efe9] hover:text-[#1d2a22] disabled:pointer-events-none disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronDown strokeWidth={2} className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {organizer && row.id !== "personal" && (
             <button

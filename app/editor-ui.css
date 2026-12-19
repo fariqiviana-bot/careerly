@@ -258,7 +258,7 @@
   transition: background-color var(--ed-fast) var(--ed-ease);
 }
 
-@media (min-width: 640px) { .ed-doc-input { width: 204px; } }
+@media (min-width: 640px) { .ed-doc-input { width: 204px; flex: 0 1 204px; } }
 .ed-doc-input:hover { background: var(--app-nav-hover); }
 .ed-doc-input:focus { background: var(--app-paper); }
 
@@ -301,14 +301,27 @@
 
 @media (min-width: 1024px) {
   .ed-tabs {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
+    position: static;
+    transform: none;
+    margin: 0 auto;
     display: flex;
     align-items: center;
     gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
     background: transparent;
   }
+  .ed-top-right { margin-left: 0; }
+}
+
+@media (min-width: 1536px) {
+  .ed-tabs {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+  }
+  .ed-top-right { margin-left: auto; }
 }
 
 .ed-tab {

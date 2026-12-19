@@ -294,8 +294,23 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [writeView, setWriteView] = useState<WriteViewMode>("section");
   const [hoverSeriesId, setHoverSeriesId] = useState<string | null>(null);
   const [hydratedTargetJob, setHydratedTargetJob] = useState<{ title?: string; company?: string; jd?: string }>({});
+  const cloneContent = useCallback((c: Content): Content => {
+    try {
+      return typeof structuredClone === "function" ? structuredClone(c) : JSON.parse(JSON.stringify(c));
+    } catch {
+      return JSON.parse(JSON.stringify(c));
+    }
+  }, []);
+
   const [undoStack, setUndoStack] = useState<Content[]>([]);
   const [redoStack, setRedoStack] = useState<Content[]>([]);
+  const undoHandlerRef = useRef<() => void>(() => {});
+  const redoHandlerRef = useRef<() => void>(() => {});
+  const prevContentRef = useRef<{ docId: string | undefined; content: Content | null }>({
+    docId: undefined,
+    content: null,
+  });
+  const skipNextUndoCaptureRef = useRef(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
   const [exportDone, setExportDone] = useState<ExportDoneInfo | null>(null);
@@ -367,10 +382,30 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      const target = e.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+      );
       if (mod && e.key === "\\") {
         e.preventDefault();
         e.stopPropagation();
         setPanelCollapsed((v) => !v);
+      } else if (mod && !isEditable && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        undoHandlerRef.current();
+      } else if (
+        mod &&
+        !isEditable &&
+        ((e.key.toLowerCase() === "z" && e.shiftKey) || e.key.toLowerCase() === "y")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        redoHandlerRef.current();
       } else if (e.key === "Escape") {
         setToolsMenuOpen(false);
       }
@@ -708,8 +743,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const flushAutosave = useCallback(async (opts?: { keepalive?: boolean }) => {
     const pending = pendingSaveRef.current;
     if (!pending) return;
-    if (pending.sig === lastSavedSigRef.current) {
+    if (pending.sig === lastSavedSigRef.current && !isSavingRef.current) {
       pendingSaveRef.current = null;
+      setSaveState((prev) => (prev === "saving" ? "saved" : prev));
       return;
     }
 
@@ -1026,7 +1062,20 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
 
   useEffect(() => {
     if (!doc?.id || hydratedDocRef.current !== doc.id) return;
-    if (!currentSig || currentSig === lastSavedSigRef.current) return;
+    if (!currentSig) return;
+    if (currentSig === lastSavedSigRef.current && !isSavingRef.current) {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      pendingSaveRef.current = null;
+      setSaveState((prev) => (prev === "saving" ? "saved" : prev));
+      return;
+    }
 
     pendingSaveRef.current = {
       docId: doc.id,
@@ -1139,6 +1188,28 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     return () => window.clearTimeout(timer);
   }, [doc?.id, doc?.content, doc?.series, doc?.template]);
 
+  // Capture immutable snapshots for direct left-form updateDoc edits (Dual-Sync Undo/Redo parity)
+  useEffect(() => {
+    if (!doc?.id || !doc?.content) return;
+    if (prevContentRef.current.docId !== doc.id || !prevContentRef.current.content) {
+      prevContentRef.current = { docId: doc.id, content: cloneContent(doc.content) };
+      setUndoStack([]);
+      setRedoStack([]);
+      return;
+    }
+    if (skipNextUndoCaptureRef.current) {
+      skipNextUndoCaptureRef.current = false;
+      prevContentRef.current = { docId: doc.id, content: cloneContent(doc.content) };
+      return;
+    }
+    const prevSnap = prevContentRef.current.content;
+    if (JSON.stringify(prevSnap) !== JSON.stringify(doc.content)) {
+      setUndoStack((prev) => [prevSnap, ...prev.slice(0, 39)]);
+      setRedoStack([]);
+      prevContentRef.current = { docId: doc.id, content: cloneContent(doc.content) };
+    }
+  }, [doc?.id, doc?.content, cloneContent]);
+
   if (!doc) {
     return (
       <div className="py-20 text-center text-sm text-muted-foreground">
@@ -1163,28 +1234,39 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       updateDoc(doc.id, { visibility: nextContentOrPatch.__visibility });
       return;
     }
-    setUndoStack((prev) => [JSON.parse(JSON.stringify(doc.content)), ...prev.slice(0, 19)]);
+    skipNextUndoCaptureRef.current = true;
+    setUndoStack((prev) => [cloneContent(doc.content), ...prev.slice(0, 39)]);
     setRedoStack([]);
+    prevContentRef.current = { docId: doc.id, content: cloneContent(nextContentOrPatch) };
     updateDoc(doc.id, { content: nextContentOrPatch });
   };
 
   const handleUndo = () => {
     if (undoStack.length === 0) return;
     const [prev, ...rest] = undoStack;
-    setRedoStack((r) => [JSON.parse(JSON.stringify(doc.content)), ...r]);
+    skipNextUndoCaptureRef.current = true;
+    setRedoStack((r) => [cloneContent(doc.content), ...r.slice(0, 39)]);
     setUndoStack(rest);
-    updateDoc(doc.id, { content: prev });
+    const restored = cloneContent(prev);
+    prevContentRef.current = { docId: doc.id, content: restored };
+    updateDoc(doc.id, { content: restored });
     toast.success("Undid last change");
   };
 
   const handleRedo = () => {
     if (redoStack.length === 0) return;
     const [next, ...rest] = redoStack;
-    setUndoStack((u) => [JSON.parse(JSON.stringify(doc.content)), ...u]);
+    skipNextUndoCaptureRef.current = true;
+    setUndoStack((u) => [cloneContent(doc.content), ...u.slice(0, 39)]);
     setRedoStack(rest);
-    updateDoc(doc.id, { content: next });
+    const restored = cloneContent(next);
+    prevContentRef.current = { docId: doc.id, content: restored };
+    updateDoc(doc.id, { content: restored });
     toast.success("Redid change");
   };
+
+  undoHandlerRef.current = handleUndo;
+  redoHandlerRef.current = handleRedo;
 
   const openHistoryModal = async () => {
     setHistoryOpen(true);
@@ -2085,21 +2167,23 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           <div className="ed-top-right">
             <button
               type="button"
+              data-testid="editor-undo-btn"
               className="ed-ib"
               disabled={undoStack.length === 0}
               onClick={handleUndo}
               title="Undo"
-              aria-label="Undo"
+              aria-label="Undo (Ctrl+Z)"
             >
               <Undo2 strokeWidth={1.7} className="h-4 w-4" />
             </button>
             <button
               type="button"
+              data-testid="editor-redo-btn"
               className="ed-ib"
               disabled={redoStack.length === 0}
               onClick={handleRedo}
               title="Redo"
-              aria-label="Redo"
+              aria-label="Redo (Ctrl+Shift+Z)"
             >
               <Redo2 strokeWidth={1.7} className="h-4 w-4" />
             </button>
