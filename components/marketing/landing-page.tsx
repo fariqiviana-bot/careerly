@@ -352,17 +352,23 @@ export function LandingPage() {
               <span>Build my resume, free</span>
               <span aria-hidden="true">&nbsp;→</span>
             </Link>
-            <Link href="/checker" className="fnv-h13-btn fnv-h13-btn-glass">
-              Check my resume
+            <Link href="/try" data-testid="hero-try-editor-link" className="fnv-h13-btn fnv-h13-btn-glass">
+              Try Editor (No Signup)
             </Link>
           </div>
 
           <div className="fnv-h13-ticks">
-            <span>Free to start, no credit card</span>
+            <span>
+              Free to start, no credit card ·{" "}
+              <Link href="/checker" className="underline underline-offset-2 hover:opacity-80">
+                Check my resume
+              </Link>
+            </span>
           </div>
 
           <div className="fnv-h13-alt">
-            Free, no credit card · <Link href="/checker">Check my resume</Link>
+            Free, no credit card · <Link href="/try">Try editor</Link> ·{" "}
+            <Link href="/checker">Check my resume</Link>
           </div>
         </div>
 

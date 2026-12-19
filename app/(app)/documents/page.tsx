@@ -3,7 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { useStore, baseContent, type Doc, type DocType } from "@/lib/store";
+import { useStore, baseContent,
+  templateContentForSeries, type Doc, type DocType } from "@/lib/store";
 import {
   useEntitlements,
   PaywallError,
@@ -39,6 +40,7 @@ import {
   Trash2,
   RotateCcw,
   Loader2,
+  Sparkles,
   Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -189,6 +191,137 @@ function DocumentsInner() {
       }
     })();
   }, [authenticated, sp]);
+
+  const [importingTry, setImportingTry] = useState(false);
+  const tryHandoffStartedRef = useRef(false);
+
+  // One-shot Studio handoff from /try sandbox (?from=try)
+  useEffect(() => {
+    if (!authenticated) return;
+    if (sp.get("from") !== "try") return;
+    if (tryHandoffStartedRef.current) return;
+
+    let rawStored: string | null = null;
+    try {
+      rawStored = sessionStorage.getItem("farnavi.try.pendingDraft");
+      // Clear immediately before any await so reloads/StrictMode never duplicate-create
+      sessionStorage.removeItem("farnavi.try.pendingDraft");
+    } catch {
+      rawStored = null;
+    }
+    if (!rawStored || rawStored.length > 60_000) return;
+
+    let payload: { seriesId?: unknown; content?: Record<string, unknown> } | null = null;
+    try {
+      const parsed = JSON.parse(rawStored);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        payload = parsed as { seriesId?: unknown; content?: Record<string, unknown> };
+      }
+    } catch {
+      return;
+    }
+    if (!payload) return;
+
+    const safeSeriesId =
+      payload.seriesId === "11" || payload.seriesId === "12" || payload.seriesId === "14"
+        ? payload.seriesId
+        : "11";
+    const incoming =
+      payload.content && typeof payload.content === "object" && !Array.isArray(payload.content)
+        ? payload.content
+        : {};
+    const str = (v: unknown, max: number, fallback = "") =>
+      typeof v === "string" ? v.slice(0, max) : fallback;
+
+    const base = templateContentForSeries(safeSeriesId);
+    const incomingName = str(incoming.name, 140, base.name);
+    const nameParts = incomingName.trim().split(/\s+/).filter(Boolean);
+    const mergedContent = {
+      ...base,
+      name: incomingName,
+      firstName: str(incoming.firstName, 80, nameParts[0] || ""),
+      lastName: str(incoming.lastName, 80, nameParts.slice(1).join(" ")),
+      role: str(incoming.role, 140, base.role),
+      email: str(incoming.email, 140, base.email),
+      phone: str(incoming.phone, 60, base.phone),
+      location: str(incoming.location, 140, base.location || ""),
+      summary: str(incoming.summary, 2500, base.summary),
+      experience: Array.isArray(incoming.experience)
+        ? incoming.experience
+            .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+            .slice(0, 10)
+            .map((e, i) => ({
+              id: str(e.id, 60, `try-exp-${i + 1}`),
+              role: str(e.role, 140),
+              company: str(e.company, 140),
+              location: str(e.location, 140),
+              period: str(e.period, 80),
+              description: str(e.description, 2500),
+            }))
+        : base.experience,
+      skills: Array.isArray(incoming.skills)
+        ? incoming.skills
+            .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+            .slice(0, 40)
+            .map((s) => s.trim().slice(0, 80))
+        : base.skills,
+    };
+
+    tryHandoffStartedRef.current = true;
+    setImportingTry(true);
+
+    (async () => {
+      try {
+        const docTitle = mergedContent.name.trim()
+          ? `${mergedContent.name.trim()} — Resume`
+          : "My Farnavi Resume";
+        const created = await apiUpsertDocument({
+          type: "resume",
+          title: docTitle.slice(0, 120),
+          seriesId: safeSeriesId,
+          content: mergedContent,
+        });
+        if (created?.id) {
+          toast.success("Saved your sandbox resume into Studio");
+          window.location.replace(`/editor/${created.id}`);
+          return;
+        }
+        throw new Error("Could not save your sandbox draft.");
+      } catch (err: any) {
+        setImportingTry(false);
+        if (err instanceof PaywallError) {
+          setPaywallInfo(err.info);
+          setPaywallOpen(true);
+          toast.error(err.info.reason || "Free plan resume limit reached.");
+        } else {
+          toast.error(err?.message || "Could not auto-save your sandbox resume.");
+        }
+      }
+    })();
+  }, [authenticated, sp]);
+
+  const handleStartWithSample = async () => {
+    try {
+      const created = await apiUpsertDocument({
+        type: "resume",
+        title: "Ivy League — Sample Resume",
+        seriesId: "11",
+        content: templateContentForSeries("11"),
+      });
+      if (created?.id) {
+        window.location.assign(`/editor/${created.id}`);
+        return;
+      }
+    } catch (err: any) {
+      if (err instanceof PaywallError) {
+        setPaywallInfo(err.info);
+        setPaywallOpen(true);
+        toast.error(err.info.reason || "Free plan resume limit reached.");
+        return;
+      }
+      toast.error(err?.message || "Could not create sample resume.");
+    }
+  };
 
   useEffect(() => {
     const t = sp.get("tab");
@@ -425,6 +558,16 @@ function DocumentsInner() {
         >
           <Loader2 className="h-4 w-4 animate-spin text-[var(--app-forest)]" />
           <span>Importing your ATS X-Ray resume into Studio…</span>
+        </div>
+      )}
+      {importingTry && (
+        <div
+          role="status"
+          data-testid="try-handoff-banner"
+          className="mb-4 flex items-center gap-2.5 rounded-[16px] border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-3 text-[13px] font-medium text-[var(--app-ink)]"
+        >
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--app-forest)]" />
+          <span>Saving your sandbox resume into Studio…</span>
         </div>
       )}
       <PageHeader
@@ -750,13 +893,23 @@ function DocumentsInner() {
         ) : list.length === 0 ? (
           <EmptyState
             icon={<Files strokeWidth={1.5} className="h-6 w-6" />}
-            title="Start your next application cleanly"
-            sub="Pick from 8 locked templates with 1:1 MS Word & Vector PDF parity, or run Smart Import on an existing PDF/DOCX."
+            title="Starting from a blank page is the hardest part"
+            sub="You don't have to write from scratch. Launch a realistic editable sample in one click, choose from 8 templates with 1:1 MS Word & Vector PDF parity, or import an existing PDF/DOCX."
             action={
-              <Button onClick={() => setCreateOpen(true)} className="h-9">
-                <Plus strokeWidth={1.5} className="h-4 w-4" />
-                Create new
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <Button
+                  data-testid="documents-empty-sample-btn"
+                  onClick={() => void handleStartWithSample()}
+                  className="h-9 bg-[#17432F] text-white hover:bg-[#113525]"
+                >
+                  <Sparkles strokeWidth={1.5} className="h-4 w-4" />
+                  Start with Sample Data
+                </Button>
+                <Button variant="outline" onClick={() => setCreateOpen(true)} className="h-9">
+                  <Plus strokeWidth={1.5} className="h-4 w-4" />
+                  Create new
+                </Button>
+              </div>
             }
           />
         ) : view === "grid" ? (
