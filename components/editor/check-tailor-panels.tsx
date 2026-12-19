@@ -18,7 +18,7 @@ import {
 import { apiCreateVersion } from "@/lib/api/documents-client";
 import { useEntitlements, PaywallError, type PaywallErrorInfo } from "@/lib/api/entitlements-client";
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
-import { JobClipperDrawer, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
+import { JobClipperDrawer, SAMPLE_EXAMPLE_JOB, type ClippedJobPayload } from "@/components/studio/job-clipper-drawer";
 import { InterviewDefensibilityCard } from "@/components/studio/interview-defensibility-card";
 import { ResumeScoreChecklist } from "@/components/studio/resume-score-checklist";
 import {
@@ -1142,7 +1142,7 @@ export function TailorPanel({
                 data-testid="tailor-jd-textarea"
                 value={jobDesc}
                 onChange={(e) => setJobDesc(e.target.value)}
-                placeholder="Paste the job description here, or clip from a URL\u2026"
+                placeholder="Paste the job description here, or clip an open ATS link\u2026"
                 className="ed-ios-textarea text-[13px]"
               />
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1168,11 +1168,23 @@ export function TailorPanel({
                 )}
                 <button
                   type="button"
+                  data-testid="tailor-sample-jd-btn"
+                  onClick={() => {
+                    setJobTitle(SAMPLE_EXAMPLE_JOB.title);
+                    setJobCompany(SAMPLE_EXAMPLE_JOB.company);
+                    setJobDesc(SAMPLE_EXAMPLE_JOB.description);
+                  }}
+                  className="ed-chk-chip"
+                >
+                  <span>Try example job</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setClipperOpen(true)}
                   className="ed-chk-chip"
                 >
                   <Link2 strokeWidth={1.8} className="h-3 w-3" />
-                  <span>Clip job URL</span>
+                  <span>Clip open ATS link</span>
                 </button>
               </div>
             </div>

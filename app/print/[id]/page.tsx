@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { inchesToMm } from "@/lib/editor/margin-bounds";
+import { formatPeriodString, type ResumeDateFormat } from "@/lib/editor/date-format";
 import { FREE_PDF_BRANDING } from "@/lib/billing/branding";
 import { useParams, useSearchParams } from "next/navigation";
 import { useStore, type Doc, type ResumeContent, type DocumentStyleSettings } from "@/lib/store";
@@ -15,7 +16,12 @@ import { Series14Exact, Series14CoverLetter, Series14References } from "@/compon
 import { Series22Exact, Series22CoverLetter, Series22References } from "@/components/render/series-22";
 import { Series24Exact, Series24CoverLetter, Series24References } from "@/components/render/series-24";
 
-function toResumeContent(c: any): ResumeContent {
+function toResumeContent(
+  c: any,
+  settings?: { dateFormat?: ResumeDateFormat; showDescriptions?: boolean }
+): ResumeContent {
+  const dateFormat = (settings?.dateFormat || "Jan YYYY") as ResumeDateFormat;
+  const showDescriptions = settings?.showDescriptions !== false;
   const rawName = String(c?.name || c?.fullName || "").trim();
   const isStarterOrEmpty =
     !rawName ||
@@ -34,15 +40,16 @@ function toResumeContent(c: any): ResumeContent {
       title: e.role || e.title || "",
       company: e.company || "",
       location: e.location || "",
-      period: e.period || e.date || "",
-      summaryParagraph: e.showOverview ? e.overview : e.summaryParagraph,
-      bullets:
-        Array.isArray(e.bullets) && e.bullets.length > 0
+      period: formatPeriodString(e.period || e.date || "", dateFormat),
+      summaryParagraph: showDescriptions ? (e.showOverview ? e.overview : e.summaryParagraph) : "",
+      bullets: showDescriptions
+        ? Array.isArray(e.bullets) && e.bullets.length > 0
           ? e.bullets
           : String(e.description || "")
               .split(/\r?\n/)
               .map((l) => l.replace(/^[\u2022\-*]\s*/, "").trim())
-              .filter(Boolean),
+              .filter(Boolean)
+        : [],
     }));
 
   const rawEdu = Array.isArray(c?.education) ? c.education : [];
@@ -51,7 +58,7 @@ function toResumeContent(c: any): ResumeContent {
     degree: ed.degree || "",
     school: ed.school || "",
     location: ed.location || "",
-    date: ed.period || ed.date || "",
+    date: formatPeriodString(ed.period || ed.date || "", dateFormat),
   }));
 
   const rawProSkills = Array.isArray(c?.skills)
@@ -278,7 +285,7 @@ export default function VectorPrintPage() {
   const sId = String(querySeries || (doc as any).seriesId || doc.series || doc.template || "11");
   const isLetter = doc.settings?.pageSize === "Letter";
   const pageCount = (doc.settings?.pageCount || 1) as 1 | 2 | 3;
-  const content = toResumeContent(doc.content);
+  const content = toResumeContent(doc.content, doc.settings as any);
   const style: DocumentStyleSettings = {
     pageSize: isLetter ? "Letter" : "A4",
     pageCount,
@@ -292,7 +299,7 @@ export default function VectorPrintPage() {
       ? inchesToMm(doc.settings.pageMargin)
       : 12.7,
     showPhoto: true,
-    showIcons: true,
+    showIcons: doc.settings?.showIcons !== false,
     showEmblem: true,
     showSignature: true,
   };

@@ -6,6 +6,7 @@ import { apiUploadMedia } from "@/lib/api/media-client";
 import { useStore, uid, type Doc, type Content, type Exp, type Edu } from "@/lib/store";
 import { PREWRITTEN_PHRASES } from "@/lib/catalog";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
+import { getReverseChronologicalYears } from "@/lib/editor/date-format";
 import { SAGE_BLANK_PATTERN } from "@/lib/editor/sage-blanks";
 import { getBullets } from "@/components/render/series-all";
 import { ResponsiveModal } from "@/components/shared";
@@ -1334,11 +1335,33 @@ export function ExperienceSectionEditor({
 
               <div className="ed-mpk">
                 <div className="ed-mpk-h">
-                  <button type="button" onClick={() => setDateYearCursor((y) => y - 1)} className="ed-ib">
+                  <button
+                    type="button"
+                    aria-label="Previous year"
+                    onClick={() => setDateYearCursor((y) => Math.max(1970, y - 1))}
+                    className="ed-ib"
+                  >
                     <ChevronLeft strokeWidth={2} className="h-4 w-4" />
                   </button>
-                  <b className="app-tnum">{dateYearCursor}</b>
-                  <button type="button" onClick={() => setDateYearCursor((y) => y + 1)} className="ed-ib">
+                  <select
+                    data-testid="date-year-select"
+                    aria-label="Select year"
+                    value={dateYearCursor}
+                    onChange={(e) => setDateYearCursor(Number(e.target.value))}
+                    className="app-tnum rounded-md border border-[#dad5cb] bg-white px-2 py-0.5 text-[13px] font-semibold text-[#1d2a22] cursor-pointer"
+                  >
+                    {getReverseChronologicalYears().map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    aria-label="Next year"
+                    onClick={() => setDateYearCursor((y) => Math.min(new Date().getFullYear(), y + 1))}
+                    className="ed-ib"
+                  >
                     <ChevronRight strokeWidth={2} className="h-4 w-4" />
                   </button>
                 </div>

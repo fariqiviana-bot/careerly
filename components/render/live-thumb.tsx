@@ -116,7 +116,7 @@ export function LiveDocThumb({ doc }: { doc: Doc }) {
       ? +(doc.settings.pageMargin * 25.4).toFixed(1)
       : 12.7,
     showPhoto: true,
-    showIcons: true,
+    showIcons: doc.settings?.showIcons !== false,
     showEmblem: true,
     showSignature: true,
   };

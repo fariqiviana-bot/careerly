@@ -102,6 +102,8 @@ export type DocLayoutSettings = {
   showLink: boolean;
   uppercaseName: boolean;
   dateAlign?: "left" | "right";
+  showIcons?: boolean;
+  showDescriptions?: boolean;
 };
 
 export type Doc = {
@@ -426,6 +428,9 @@ export interface DocumentStyleSettings {
   fontScale: number;
   lineSpacing: number;
   pageMarginMm: number;
+  dateFormat?: "January YYYY" | "Jan YYYY" | "MM/YYYY" | "YYYY";
+  showIcons?: boolean;
+  showDescriptions?: boolean;
   sectionGapPx: number;
   showPhoto: boolean;
   showEmblem: boolean;
@@ -2508,6 +2513,9 @@ function mapResumeDocToLegacyDoc(d: ResumeDocument): Doc {
       lineHeight: d.style?.lineSpacing || 1.35,
       sectionSpacing: d.style?.sectionGapPx || 14,
       pageMargin: d.style?.pageMarginMm ? +(d.style.pageMarginMm / 25.4).toFixed(2) : 0.5,
+      ...(d.style?.dateFormat ? { dateFormat: d.style.dateFormat } : {}),
+      ...(d.style?.showIcons !== undefined ? { showIcons: d.style.showIcons } : {}),
+      ...(d.style?.showDescriptions !== undefined ? { showDescriptions: d.style.showDescriptions } : {}),
     },
     createdAt: d.updatedAt,
     updatedAt: d.updatedAt,
@@ -3051,6 +3059,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       lineSpacing: Number(rSettings.lineHeight) || baseStyle.lineSpacing,
       sectionGapPx: Number(rSettings.sectionSpacing) || baseStyle.sectionGapPx,
       pageMarginMm: rSettings.pageMargin ? +(Number(rSettings.pageMargin) * 25.4).toFixed(1) : baseStyle.pageMarginMm,
+      ...(rSettings.dateFormat ? { dateFormat: rSettings.dateFormat } : {}),
+      ...(rSettings.showIcons !== undefined ? { showIcons: Boolean(rSettings.showIcons) } : {}),
+      ...(rSettings.showDescriptions !== undefined ? { showDescriptions: Boolean(rSettings.showDescriptions) } : {}),
     };
     const c = remote.content || {};
     const hasRemoteContent = Boolean(c && typeof c === "object" && Object.keys(c).length > 0);
@@ -3176,6 +3187,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
               pageSize: d.style?.pageSize || "A4",
               pageCount: Math.min(d.style?.pageCount || 1, maxPagesForSeries) as 1 | 2 | 3,
               accentColor: patch.accent || tpl.accentColor,
+              ...(d.style?.dateFormat ? { dateFormat: d.style.dateFormat } : {}),
+              ...(d.style?.showIcons !== undefined ? { showIcons: d.style.showIcons } : {}),
+              ...(d.style?.showDescriptions !== undefined ? { showDescriptions: d.style.showDescriptions } : {}),
             }
           : {
               ...(d.style || cloneStyle(nextSeries)),
@@ -3191,6 +3205,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           if (patch.settings.lineHeight) nextStyle.lineSpacing = patch.settings.lineHeight;
           if (patch.settings.sectionSpacing) nextStyle.sectionGapPx = patch.settings.sectionSpacing;
           if (patch.settings.pageMargin) nextStyle.pageMarginMm = +(patch.settings.pageMargin * 25.4).toFixed(1);
+          if (patch.settings.dateFormat) nextStyle.dateFormat = patch.settings.dateFormat;
+          if (patch.settings.showIcons !== undefined) nextStyle.showIcons = patch.settings.showIcons;
+          if (patch.settings.showDescriptions !== undefined) nextStyle.showDescriptions = patch.settings.showDescriptions;
         }
 
         const nextVisibility: Record<string, boolean> = {

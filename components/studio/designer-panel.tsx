@@ -8,6 +8,15 @@ import { useEntitlements } from "@/lib/api/entitlements-client";
 import { Lock as LockIcon } from "lucide-react";
 import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
 import { getSeriesDesign } from "@/lib/editor/design-tokens";
+import { getFontEquivalentHint } from "@/lib/editor/date-format";
+import {
+  MIN_MARGIN_MM,
+  MAX_MARGIN_MM,
+  STEP_MARGIN_MM,
+  DEFAULT_MARGIN_MM,
+  inchesToMm,
+  mmToInches,
+} from "@/lib/editor/margin-bounds";
 
 function accentForSeries(id: string, fallback = "#202124"): string {
   const r = getSeriesDesign(id);
@@ -152,7 +161,7 @@ export function DesignerPanel({
     fontSize: 10,
     lineHeight: 1.35,
     sectionSpacing: 14,
-    pageMargin: 0.48,
+    pageMargin: mmToInches(DEFAULT_MARGIN_MM),
     dateFormat: "Jan YYYY",
     dateAlign: "right",
     sectionCase: "AA",
@@ -260,7 +269,7 @@ export function DesignerPanel({
       fontSize: 10,
       lineHeight: 1.35,
       sectionSpacing: 14,
-      pageMargin: 0.48,
+      pageMargin: mmToInches(DEFAULT_MARGIN_MM),
       dateFormat: "Jan YYYY",
       sectionCase: "AA",
       skillsLayout: "inline",
@@ -371,7 +380,7 @@ export function DesignerPanel({
 
           {!isProTier && (
             <div className="rounded-xl border border-[#c9d7c2] bg-[#eef2ea]/75 px-3 py-2 text-[11px] leading-relaxed text-[#2e4636]">
-              All <strong>8 templates</strong> are open to edit &amp; preview. Series 11, 12 &amp; 14 export clean watermark-free PDFs on Free; <strong>Pro Preview</strong> series unlock at Export &amp; Share.
+              All <strong>8 templates</strong> are open to edit &amp; preview. Ivy League, Single Column &amp; Minimal export clean watermark-free PDFs on Free; <strong>Pro Preview</strong> series unlock at Export &amp; Share.
             </div>
           )}
           <div className="grid grid-cols-2 gap-2.5">
@@ -422,8 +431,11 @@ export function DesignerPanel({
                   </div>
                   <div className="bg-card p-2">
                     <div className="truncate text-xs font-semibold">{t.name}</div>
-                    <div className="truncate text-[10px] text-muted-foreground">
-                      {t.columns === 2 ? "2-Column" : "Single-Column"} · {t.fonts.heading}
+                    <div
+                      className="truncate text-[10px] text-muted-foreground"
+                      title={`${t.fonts.body || t.fonts.heading || "Default"} · ${getFontEquivalentHint(t.fonts.body || t.fonts.heading || "")}`}
+                    >
+                      {t.columns === 2 ? "2-Column" : "Single-Column"} · {t.fonts.body || t.fonts.heading || "Default"}
                     </div>
                   </div>
                 </button>
@@ -507,7 +519,10 @@ export function DesignerPanel({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <div className="mb-1 text-[11px] font-medium text-muted-foreground">Paper Size</div>
+                <div className="mb-2 text-[11px] text-muted-foreground">
+              Font: <strong className="font-medium text-foreground">{currentTpl.fonts.body || currentTpl.fonts.heading || "Merriweather"}</strong> · {getFontEquivalentHint(currentTpl.fonts.body || currentTpl.fonts.heading || "")}
+            </div>
+            <div className="mb-1 text-[11px] font-medium text-muted-foreground">Paper Size</div>
                 <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
                   {(["A4", "Letter"] as const).map((sz) => (
                     <button
@@ -601,15 +616,15 @@ export function DesignerPanel({
               <div>
                 <div className="mb-1 flex justify-between">
                   <span className="text-muted-foreground">Page Margins</span>
-                  <span className="font-semibold">{settings.pageMargin.toFixed(2)} in</span>
+                  <span className="font-semibold">{inchesToMm(settings.pageMargin)} mm</span>
                 </div>
                 <input
                   type="range"
-                  min={0.32}
-                  max={0.75}
-                  step={0.02}
-                  value={settings.pageMargin}
-                  onChange={(e) => patchSettings({ pageMargin: Number(e.target.value) })}
+                  min={MIN_MARGIN_MM}
+                  max={MAX_MARGIN_MM}
+                  step={STEP_MARGIN_MM}
+                  value={inchesToMm(settings.pageMargin)}
+                  onChange={(e) => patchSettings({ pageMargin: mmToInches(Number(e.target.value)) })}
                   className="w-full accent-primary"
                 />
               </div>
@@ -988,7 +1003,7 @@ export function DesignerPanel({
                   className="h-7 shrink-0 rounded-full text-[10px]"
                   onClick={() => {
                     updateDoc(doc.id, { series: "22", template: "22" });
-                    toast.success("Switched to Professional Photo template (Series 22)");
+                    toast.success("Switched to Photo Column template");
                   }}
                 >
                   Use Photo Template
