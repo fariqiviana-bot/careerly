@@ -731,6 +731,7 @@ export function CheckPanel({
 export function TailorPanel({
   doc,
   hydratedTargetJob,
+  externalTargetVersion = 0,
   onJumpToSection,
   onTailorPreviewChange,
   externalTailorResetSignal = 0,
@@ -738,6 +739,7 @@ export function TailorPanel({
 }: {
   doc: Doc;
   hydratedTargetJob?: { title?: string; company?: string; jd?: string };
+  externalTargetVersion?: number;
   onJumpToSection: (sec: string) => void;
   onTailorPreviewChange?: (preview: TailorPreviewPayload | null) => void;
   externalTailorResetSignal?: number;
@@ -765,6 +767,19 @@ export function TailorPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.tailoredJobTitle, doc.tailoredCompany, doc.tailoredJd, hydratedTargetJob]);
+
+  const lastExternalTargetVersionRef = useRef(0);
+  useEffect(() => {
+    if (externalTargetVersion <= lastExternalTargetVersionRef.current) return;
+    lastExternalTargetVersionRef.current = externalTargetVersion;
+    const tTitle = hydratedTargetJob?.title ?? doc.tailoredJobTitle ?? "";
+    const tComp = hydratedTargetJob?.company ?? doc.tailoredCompany ?? "";
+    const tJd = hydratedTargetJob?.jd ?? doc.tailoredJd ?? "";
+    if (tTitle) setJobTitle(tTitle);
+    if (tComp) setJobCompany(tComp);
+    setJobDesc(tJd);
+    setEditingJob(!tJd);
+  }, [externalTargetVersion, hydratedTargetJob, doc.tailoredJobTitle, doc.tailoredCompany, doc.tailoredJd]);
   const [clipperOpen, setClipperOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);

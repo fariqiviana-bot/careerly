@@ -11,6 +11,7 @@ import { WritePanel, type WriteViewMode } from "@/components/editor/write-panel"
 import { CoverLetterPanel, ReferencesPanel } from "@/components/editor/doc-sheet-panels";
 import { DesignPanel } from "@/components/editor/design-panel";
 import { CheckPanel, TailorPanel, AtsCanvasView } from "@/components/editor/check-tailor-panels";
+import { CAPTURE_TAILOR_HANDOFF_KEY, parseCaptureTailorHandoff, type CaptureTailorHandoff } from "@/lib/jobs/capture-cleaner";
 import { ExportPopover, PlansModal, ExportDoneCard, type ExportDoneInfo } from "@/components/editor/export-overlays";
 import { getTemplateManifest } from "@/lib/editor/template-manifest";
 import { findUnfilledBlanks, stripLinesWithBlanks } from "@/lib/editor/sage-blanks";
@@ -296,6 +297,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
   const [writeView, setWriteView] = useState<WriteViewMode>("section");
   const [hoverSeriesId, setHoverSeriesId] = useState<string | null>(null);
   const [hydratedTargetJob, setHydratedTargetJob] = useState<{ title?: string; company?: string; jd?: string }>({});
+  const [captureHandoffVersion, setCaptureHandoffVersion] = useState(0);
+  const captureHandoffConsumedRef = useRef<string | null>(null);
+  const pendingCaptureTargetRef = useRef<CaptureTailorHandoff | null>(null);
   const cloneContent = useCallback((c: Content): Content => {
     try {
       return typeof structuredClone === "function" ? structuredClone(c) : JSON.parse(JSON.stringify(c));
@@ -597,6 +601,38 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   }, [sp, doc.id, doc.activeTab]);
 
+  // One-shot Studio handoff from /capture or /tracker (?from=capture)
+  useEffect(() => {
+    if (sp.get("from") !== "capture") return;
+    if (captureHandoffConsumedRef.current === doc.id) return;
+    captureHandoffConsumedRef.current = doc.id;
+
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem(CAPTURE_TAILOR_HANDOFF_KEY);
+      window.sessionStorage.removeItem(CAPTURE_TAILOR_HANDOFF_KEY);
+    } catch {
+      raw = null;
+    }
+
+    setStudioTab("tailor");
+    const handoff = parseCaptureTailorHandoff(raw);
+    if (!handoff) return;
+
+    pendingCaptureTargetRef.current = handoff;
+    setHydratedTargetJob({
+      title: handoff.title || undefined,
+      company: handoff.company || undefined,
+      jd: handoff.jd || undefined,
+    });
+    updateDocRef.current(doc.id, {
+      ...(handoff.title ? { tailoredJobTitle: handoff.title } : {}),
+      ...(handoff.company ? { tailoredCompany: handoff.company } : {}),
+      ...(handoff.jd ? { tailoredJd: handoff.jd } : {}),
+    });
+    setCaptureHandoffVersion((v) => v + 1);
+  }, [sp, doc.id]);
+
   const [hydratedTick, setHydratedTick] = useState(0);
   const latestDocRef = useRef(doc);
   latestDocRef.current = doc;
@@ -640,7 +676,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
         if (cancelled) return;
         if (remote) {
           if (remote.updatedAt) serverUpdatedAtRef.current = remote.updatedAt;
-          if (remote.targetJobTitle || remote.targetCompany || remote.targetJd) {
+          const captureOverride = pendingCaptureTargetRef.current;
+          if (captureOverride) {
+            setHydratedTargetJob({
+              title: captureOverride.title || undefined,
+              company: captureOverride.company || undefined,
+              jd: captureOverride.jd || undefined,
+            });
+          } else if (remote.targetJobTitle || remote.targetCompany || remote.targetJd) {
             setHydratedTargetJob({
               title: remote.targetJobTitle || undefined,
               company: remote.targetCompany || undefined,
@@ -681,9 +724,9 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
               settings: remote.settings,
               visibility: remote.visibility,
               sectionOrder: remote.sectionOrder,
-              tailoredJobTitle: remote.targetJobTitle ?? doc.tailoredJobTitle,
-              tailoredCompany: remote.targetCompany ?? doc.tailoredCompany,
-              tailoredJd: remote.targetJd ?? doc.tailoredJd,
+              tailoredJobTitle: pendingCaptureTargetRef.current?.title ?? remote.targetJobTitle ?? doc.tailoredJobTitle,
+              tailoredCompany: pendingCaptureTargetRef.current?.company ?? remote.targetCompany ?? doc.tailoredCompany,
+              tailoredJd: pendingCaptureTargetRef.current?.jd ?? remote.targetJd ?? doc.tailoredJd,
             });
           }
           setSaveState("saved");
@@ -2516,6 +2559,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
             ) : (
               <TailorPanel
                 hydratedTargetJob={hydratedTargetJob}
+                externalTargetVersion={captureHandoffVersion}
                 doc={doc}
                 onRequestUpgrade={() => router.push("/pricing")}
                 onTailorPreviewChange={(preview) => {
