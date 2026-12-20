@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 import { getUserEntitlements } from "@/lib/server/entitlements";
 import { getAiStatus } from "@/lib/server/ai-client";
 import {
@@ -157,6 +158,7 @@ export async function POST(req: NextRequest) {
 
             if (visionRes.ok) {
               visionRes.result.stats.visionCreditsRemaining = visionGuard.remaining;
+              await recordFunnelEvent({ event: "resume_imported", userId: auth.user.id, meta: { source: "vision", format: "pdf" } });
               return NextResponse.json(visionRes.result);
             }
 
@@ -233,6 +235,7 @@ export async function POST(req: NextRequest) {
       }
 
       const finalResult = await runSafeEnhance(rawText, base);
+      await recordFunnelEvent({ event: "resume_imported", userId: auth.user.id, meta: { source: "upload", format: ext || "file" } });
       return NextResponse.json(finalResult);
     }
 
@@ -273,6 +276,7 @@ export async function POST(req: NextRequest) {
       base.parsed.linkedin = linkedinUrl.replace(/^https?:\/\/(www\.)?/i, "");
     }
     const finalResult = await runSafeEnhance(text, base);
+    await recordFunnelEvent({ event: "resume_imported", userId: auth.user.id, meta: { source: sourceType, format: "text" } });
     return NextResponse.json(finalResult);
   } catch (err) {
     console.error("[POST /api/import/parse]", err);

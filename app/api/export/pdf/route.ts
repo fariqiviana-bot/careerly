@@ -12,6 +12,7 @@ import { createPdfRenderToken, deletePdfRenderToken } from "@/lib/server/pdf-ren
 import { renderVectorPdfFromLoopback } from "@/lib/server/pdf-renderer";
 import { serializeDocument } from "@/lib/server/workspace";
 import { logger } from "@/lib/server/logger";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 
 export const runtime = "nodejs";
 
@@ -159,6 +160,7 @@ export async function POST(req: NextRequest) {
         ? "Resume_And_Cover"
         : "Resume";
 
+    await recordFunnelEvent({ event: "export_completed", userId: auth.user.id, meta: { format: "pdf", seriesId, isFree: auth.user.plan === "free", source: d.mode } });
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
       headers: {

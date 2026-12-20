@@ -6,6 +6,7 @@ import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { getAppBaseUrl } from "@/lib/server/mailer";
 import { dodoFetch, getDodoConfig, getDodoProductIdForSku, resolveActiveBillingProvider } from "@/lib/server/dodo-payments";
 import { logger } from "@/lib/server/logger";
+import { recordFunnelEvent } from "@/lib/server/telemetry";
 
 export const runtime = "nodejs";
 
@@ -139,6 +140,7 @@ export async function POST(req: NextRequest) {
       }
 
       const data = await dodoRes.json();
+      await recordFunnelEvent({ event: "pass_checkout_started", userId: auth.user.id, meta: { sku: canonicalSku, source: "dodo" } });
       return NextResponse.json({
         url: data.checkout_url,
         sessionId: data.session_id,
@@ -214,6 +216,7 @@ export async function POST(req: NextRequest) {
     }
 
     const session = await stripeRes.json();
+    await recordFunnelEvent({ event: "pass_checkout_started", userId: auth.user.id, meta: { sku: canonicalSku, source: "stripe" } });
     return NextResponse.json({
       url: session.url,
       sessionId: session.id,

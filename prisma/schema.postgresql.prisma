@@ -247,3 +247,16 @@ model BillingWebhookEvent {
 
   @@index([provider, processedAt])
 }
+
+model FunnelEvent {
+  id        String   @id @default(cuid())
+  event     String
+  userId    String?
+  anonId    String?
+  metaJson  String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([event, createdAt])
+  @@index([userId, createdAt])
+  @@index([anonId, createdAt])
+}

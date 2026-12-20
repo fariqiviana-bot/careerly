@@ -153,8 +153,10 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       "export/pdf/snapshot/[token]/route.ts",
       "health/route.ts",
       "internal/maintenance/cleanup/route.ts",
+      "admin/kpi-summary/route.ts",
       "public/ats-xray/route.ts",
       "share/[token]/route.ts",
+      "telemetry/event/route.ts",
     ]);
 
     const covered = new Set<string>([
@@ -178,6 +180,7 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
     expect((await request.post("/api/billing/webhook", { data: "{}" })).status()).toBe(401);
     expect((await request.post("/api/internal/maintenance/cleanup")).status()).toBe(401);
     expect((await request.post("/api/cron/renewal-reminders")).status()).toBe(401);
+    expect((await request.get("/api/admin/kpi-summary")).status()).toBe(401);
     expect((await request.get("/api/export/pdf/snapshot/invalid_token_123")).status()).toBe(403);
     expect((await request.get("/api/share/nonexistent_share_token")).status()).toBe(404);
     expect((await request.get("/api/cv/nonexistent_public_cv")).status()).toBe(404);
