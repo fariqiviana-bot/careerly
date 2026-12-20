@@ -90,6 +90,7 @@ jobs:
           node scripts/verify-m1-1-job-capture.mjs
           node scripts/verify-m1-2-mcp-server.mjs
           node scripts/verify-m1-3-browser-extension.mjs
+          node scripts/verify-m1-4-launch-kit.mjs
           node scripts/verify-p0-2-billing.mjs
           node scripts/verify-p0-3-pdf-security.mjs
           node scripts/verify-p0-4-ai-quota.mjs
@@ -143,6 +144,7 @@ jobs:
           APP_URL=http://127.0.0.1:3000 node scripts/verify-m1-1-job-capture.mjs --live && \
           APP_URL=http://127.0.0.1:3000 node scripts/verify-m1-2-mcp-server.mjs --live && \
           APP_URL=http://127.0.0.1:3000 node scripts/verify-m1-3-browser-extension.mjs --live && \
+          APP_URL=http://127.0.0.1:3000 node scripts/verify-m1-4-launch-kit.mjs --live && \
           npx playwright test \
             tests/e2e/phase2-lifecycle-gate.spec.ts \
             tests/e2e/phase3-paywall-media-billing-gate.spec.ts \

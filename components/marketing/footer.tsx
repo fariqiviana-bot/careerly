@@ -47,6 +47,7 @@ function FooterDock() {
           <ul className="space-y-2.5 text-sm">
             <li><Link href="/templates" className="text-[#F3EFE6] hover:text-white transition-colors">Templates</Link></li>
             <li><Link href="/compare" className="text-[#F3EFE6] hover:text-white transition-colors">Compare</Link></li>
+            <li><Link href="/proof" className="text-[#F3EFE6] hover:text-white transition-colors">Technical proof</Link></li>
             <li><Link href="/help" className="text-[#F3EFE6] hover:text-white transition-colors">Help center</Link></li>
           </ul>
         </div>
