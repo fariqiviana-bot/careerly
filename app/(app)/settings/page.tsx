@@ -38,6 +38,7 @@ import {
   Blocks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { McpSettingsCard } from "@/components/studio/mcp-settings-card";
 
 type SettingsSection =
   | "profile"
@@ -563,6 +564,7 @@ export default function Settings() {
 
           {section === "integrations" && (
             <div className="grid gap-4 sm:grid-cols-2">
+              <McpSettingsCard />
               {[
                 {
                   icon: Chrome,
