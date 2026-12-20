@@ -15,7 +15,9 @@
     "typecheck": "tsc --noEmit",
     "db:validate:postgres": "node scripts/check-prisma-parity.js --validate-postgres",
     "db:check:parity": "node scripts/check-prisma-parity.js",
-    "db:migrate:deploy": "prisma migrate deploy"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "check:tier0": "node scripts/check-tier0-freeze.mjs",
+    "check:series": "node scripts/check-series-hygiene.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
