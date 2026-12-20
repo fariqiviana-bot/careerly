@@ -45,6 +45,8 @@ model User {
   applications    JobApplication[]
   interviews      InterviewSession[]
   mediaAssets     MediaAsset[]
+  mcpOAuthCodes   McpOAuthCode[]
+  mcpAccessTokens McpAccessToken[]
 }
 
 model Session {
@@ -259,4 +261,38 @@ model FunnelEvent {
   @@index([event, createdAt])
   @@index([userId, createdAt])
   @@index([anonId, createdAt])
+}
+
+model McpOAuthCode {
+  id                  String    @id @default(cuid())
+  codeHash            String    @unique
+  userId              String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId            String    @default("mcp-client")
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String    @default("S256")
+  scopes              String    @default("resume:read resume:write")
+  expiresAt           DateTime
+  usedAt              DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model McpAccessToken {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String    @default("Personal MCP Token")
+  scopes     String    @default("resume:read resume:write")
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
 }

@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CSRF_EXEMPT_PREFIXES = ["/api/billing/webhook", "/api/webhooks/"];
+// Exact-path exemptions so cookie-authenticated /api/mcp/tokens stays CSRF-protected.
+const CSRF_EXEMPT_EXACT = new Set(["/api/mcp", "/api/oauth/token", "/api/oauth/revoke"]);
 
 function getAllowedHosts(req: NextRequest): Set<string> {
   const hosts = new Set<string>();
@@ -30,7 +32,7 @@ export function middleware(req: NextRequest) {
   }
 
   const pathname = req.nextUrl.pathname;
-  if (CSRF_EXEMPT_PREFIXES.some((p) => pathname.startsWith(p))) {
+  if (CSRF_EXEMPT_EXACT.has(pathname) || CSRF_EXEMPT_PREFIXES.some((p) => pathname.startsWith(p))) {
     return NextResponse.next();
   }
 

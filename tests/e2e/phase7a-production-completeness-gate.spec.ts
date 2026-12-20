@@ -129,6 +129,9 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       { file: "jobs/clip/route.ts", method: "POST", url: "/api/jobs/clip", body: { text: "Senior Engineer at Acme" } },
       { file: "jobs/parse-text/route.ts", method: "POST", url: "/api/jobs/parse-text", body: { text: "Senior Engineer at Acme" } },
       { file: "master-profile/route.ts", method: "GET", url: "/api/master-profile" },
+      { file: "mcp/tokens/route.ts", method: "GET", url: "/api/mcp/tokens" },
+      { file: "mcp/tokens/[id]/route.ts", method: "DELETE", url: "/api/mcp/tokens/nonexistent_tok" },
+      { file: "oauth/authorize/route.ts", method: "POST", url: "/api/oauth/authorize", body: { redirect_uri: "https://example.com/cb", code_challenge: "a".repeat(43) } },
       { file: "me/entitlements/route.ts", method: "GET", url: "/api/me/entitlements" },
       { file: "media/[id]/route.ts", method: "DELETE", url: "/api/media/med_000000000000000000000000" },
       { file: "media/upload/route.ts", method: "POST", url: "/api/media/upload" },
@@ -156,6 +159,9 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
       "admin/kpi-summary/route.ts",
       "public/ats-xray/route.ts",
       "share/[token]/route.ts",
+      "mcp/route.ts",
+      "oauth/revoke/route.ts",
+      "oauth/token/route.ts",
       "telemetry/event/route.ts",
     ]);
 
@@ -181,6 +187,9 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
     expect((await request.post("/api/internal/maintenance/cleanup")).status()).toBe(401);
     expect((await request.post("/api/cron/renewal-reminders")).status()).toBe(401);
     expect((await request.get("/api/admin/kpi-summary")).status()).toBe(401);
+    expect((await request.post("/api/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } })).status()).toBe(401);
+    expect((await request.post("/api/oauth/revoke")).status()).toBe(401);
+    expect((await request.post("/api/oauth/token", { data: {} })).status()).toBe(400);
     expect((await request.get("/api/export/pdf/snapshot/invalid_token_123")).status()).toBe(403);
     expect((await request.get("/api/share/nonexistent_share_token")).status()).toBe(404);
     expect((await request.get("/api/cv/nonexistent_public_cv")).status()).toBe(404);
