@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Farnavi — Free ATS Autofill & Job Saver",
+  "short_name": "Farnavi",
+  "version": "1.0.0",
+  "description": "100% free, least-privilege human-in-the-loop autofill for Workday, Greenhouse & Lever plus 1-click job saving to Farnavi.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Farnavi — ATS Autofill & Job Saver",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}
