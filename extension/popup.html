@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Farnavi — ATS Autofill &amp; Job Saver</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon-48.png" alt="Farnavi" width="24" height="24" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Farnavi</h1>
+          <p class="brand-sub">Free ATS Autofill &amp; Job Saver</p>
+        </div>
+      </div>
+      <span id="platform-badge" class="badge">Web</span>
+    </header>
+
+    <main class="main">
+      <section class="actions">
+        <button type="button" id="save-job-btn" class="btn btn-primary">
+          Save Job to Farnavi
+        </button>
+        <button type="button" id="fill-form-btn" class="btn btn-secondary">
+          Fill This Form
+        </button>
+      </section>
+
+      <p id="status-msg" class="status" role="status" aria-live="polite"></p>
+      <p class="safety-note">
+        Human-in-the-loop only. Skips password, file, SSN, EEOC, salary &amp; DOB fields. Never clicks Submit.
+      </p>
+
+      <details class="panel" id="profile-panel">
+        <summary class="panel-summary">Local Profile (saved in browser)</summary>
+        <form id="profile-form" class="form-grid">
+          <label class="field">
+            <span>First name</span>
+            <input type="text" name="firstName" autocomplete="given-name" />
+          </label>
+          <label class="field">
+            <span>Last name</span>
+            <input type="text" name="lastName" autocomplete="family-name" />
+          </label>
+          <label class="field field-full">
+            <span>Full name (optional override)</span>
+            <input type="text" name="fullName" autocomplete="name" />
+          </label>
+          <label class="field field-full">
+            <span>Email</span>
+            <input type="email" name="email" autocomplete="email" />
+          </label>
+          <label class="field">
+            <span>Phone</span>
+            <input type="tel" name="phone" autocomplete="tel" />
+          </label>
+          <label class="field">
+            <span>Location / City</span>
+            <input type="text" name="location" />
+          </label>
+          <label class="field">
+            <span>Current role</span>
+            <input type="text" name="currentRole" />
+          </label>
+          <label class="field">
+            <span>Current company</span>
+            <input type="text" name="currentCompany" />
+          </label>
+          <label class="field field-full">
+            <span>LinkedIn URL</span>
+            <input type="url" name="linkedin" placeholder="https://linkedin.com/in/..." />
+          </label>
+          <label class="field field-full">
+            <span>Website / Portfolio</span>
+            <input type="url" name="website" placeholder="https://..." />
+          </label>
+          <label class="field field-full">
+            <span>Farnavi App URL</span>
+            <input type="url" name="appOrigin" placeholder="https://farnavi.com" />
+          </label>
+          <button type="submit" class="btn btn-secondary field-full">Save Local Profile</button>
+        </form>
+      </details>
+
+      <details class="panel" id="sync-panel">
+        <summary class="panel-summary">Sync from Farnavi (optional MCP token)</summary>
+        <div class="sync-body">
+          <p class="hint">
+            Paste a <code>resume:read</code> token from Settings &rarr; Integrations to pull your latest resume contact details. The token is never stored.
+          </p>
+          <input
+            type="password"
+            id="mcp-token-input"
+            class="input-full"
+            placeholder="fnv_mcp_..."
+            autocomplete="off"
+          />
+          <button type="button" id="sync-mcp-btn" class="btn btn-outline">
+            Sync from Farnavi
+          </button>
+        </div>
+      </details>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
