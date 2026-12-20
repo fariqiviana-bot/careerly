@@ -57,7 +57,10 @@ assert.ok(tryViewSrc.includes("@/lib/billing/plan-policy"), "try-studio-view.tsx
 assert.ok(tryViewSrc.includes("FREE_TEMPLATE_COUNT"), "try-studio-view.tsx must use FREE_TEMPLATE_COUNT");
 assert.ok(tryViewSrc.includes("PDF_WATERMARK_ON_FREE_TEMPLATES"), "try-studio-view.tsx must use PDF_WATERMARK_ON_FREE_TEMPLATES");
 assert.ok(tryViewSrc.includes('farnavi.try.pendingDraft'), "try-studio-view.tsx must use farnavi.try.pendingDraft");
-assert.ok(!/\bfetch\s*\(/.test(tryViewSrc), "try-studio-view.tsx must not make direct network/API calls");
+const nonTelemetryFetches = Array.from(tryViewSrc.matchAll(/\bfetch\s*\(\s*([^,\n)]+)/g))
+  .map((m) => m[1].trim())
+  .filter((arg) => arg !== '"/api/telemetry/event"' && arg !== "'/api/telemetry/event'");
+assert.deepEqual(nonTelemetryFetches, [], `try-studio-view.tsx must not make non-telemetry network/API calls: ${nonTelemetryFetches.join(", ")}`);
 assert.ok(!tryViewSrc.includes("dangerouslySetInnerHTML"), "try-studio-view.tsx must not use dangerouslySetInnerHTML");
 assert.ok(!/\bSeries\s+\d+\b/i.test(tryViewSrc), "try-studio-view.tsx must not expose 'Series X' labels");
 assert.ok(!/from-purple|to-cyan|bg-gradient/i.test(tryViewSrc), "try-studio-view.tsx must have zero forbidden gradients");
@@ -87,7 +90,7 @@ assert.ok(landingSrc.includes('data-testid="hero-try-editor-link"'), "landing-pa
 const sitemapPaths = new Set(sitemap().map((e) => new URL(e.url).pathname));
 assert.ok(sitemapPaths.has("/try"), "app/sitemap.ts missing /try");
 assert.ok(robots().rules[0].allow.includes("/try"), "app/robots.ts must allow /try");
-console.log(`[PASS] 1. Static P2-1 checks passed (/try SSR, plan-policy terms, zero fetch/gradients/Series-X, ?from=try handoff, sample CTAs, sitemap=${sitemapPaths.size} paths, robots.ts)`);
+console.log(`[PASS] 1. Static P2-1 checks passed (/try SSR, plan-policy terms, zero non-telemetry fetch/gradients/Series-X, ?from=try handoff, sample CTAs, sitemap=${sitemapPaths.size} paths, robots.ts)`);
 
 // 2. Live (--live) Playwright & Zero-Cookie Crawler Verification
 if (process.argv.includes("--live")) {
@@ -151,8 +154,16 @@ if (process.argv.includes("--live")) {
 
     const mutatingCalls = [];
     const mutatingListener = (req) => {
-      if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method()) && req.url().includes("/api/")) {
-        mutatingCalls.push(`${req.method()} ${req.url()}`);
+      if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method())) return;
+      const url = req.url();
+      let pathname = "";
+      try {
+        pathname = new URL(url).pathname;
+      } catch {
+        return;
+      }
+      if (pathname.startsWith("/api/") && pathname !== "/api/telemetry/event") {
+        mutatingCalls.push(`${req.method()} ${url}`);
       }
     };
     page.on("request", mutatingListener);
@@ -182,7 +193,7 @@ if (process.argv.includes("--live")) {
     assert.ok(previewText12.toLowerCase().includes(testName.toLowerCase()), "Switching to Single Column lost edited name");
 
     assert.deepEqual(mutatingCalls, [], `Unauthenticated /try fired mutating API calls: ${mutatingCalls.join(", ")}`);
-    console.log("[PASS] 2c. Unauthenticated /try editing verified: upfront terms visible, Blank/Sample toggle works, live preview synced, 0 mutating /api/ calls");
+    console.log("[PASS] 2c. Unauthenticated /try editing verified: upfront terms visible, Blank/Sample toggle works, live preview synced, 0 non-telemetry mutating /api/ calls");
 
     // Stop counting mutating calls before deliberate signup
     page.off("request", mutatingListener);
