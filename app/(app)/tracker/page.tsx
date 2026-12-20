@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useStore, type TrackItem } from "@/lib/store";
 import { STATUS, STATUS_ORDER, type TrackStatus } from "@/lib/catalog";
@@ -37,8 +39,11 @@ import {
   Table as TableIcon,
   Download,
   Link2,
+  BookmarkPlus,
+  Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CAPTURE_TAILOR_HANDOFF_KEY, cleanCapturedJobText, normalizeCapturedUrl } from "@/lib/jobs/capture-cleaner";
 
 function formatTrackDate(raw?: string): string {
   if (!raw) return "Recently";
@@ -58,7 +63,34 @@ const STAGE_DOT_COLOR: Record<TrackStatus, string> = {
 };
 
 export default function Tracker() {
+  const router = useRouter();
   const { tracker, addTrack, moveTrack, updateTrack, removeTrack, docs, addInterview } = useStore();
+
+  const handleTailorFromTracker = (t: TrackItem) => {
+    try {
+      const normalizedUrl = normalizeCapturedUrl(t.url || "");
+      window.sessionStorage.setItem(
+        CAPTURE_TAILOR_HANDOFF_KEY,
+        JSON.stringify({
+          title: t.title || "",
+          company: t.company || "",
+          jd: cleanCapturedJobText(t.notes || ""),
+          ...(normalizedUrl ? { url: normalizedUrl } : {}),
+          capturedAt: new Date().toISOString(),
+        })
+      );
+    } catch {
+      // Ignore storage quota issues
+    }
+    const linked =
+      (t.resumeId && docs.find((d) => d.id === t.resumeId)) ||
+      docs.find((d) => !d.type || d.type === "resume" || d.type === "tailored");
+    if (linked?.id) {
+      router.push(`/editor/${encodeURIComponent(linked.id)}?tab=tailor&from=capture`);
+    } else {
+      router.push("/documents?from=capture");
+    }
+  };
   const [view, setView] = useState<"board" | "table">("board");
   const [add, setAdd] = useState(false);
   const [clipperOpen, setClipperOpen] = useState(false);
@@ -177,6 +209,20 @@ export default function Tracker() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <div className="mt-2.5 flex items-center justify-end border-t border-[#F1F2F0] pt-2">
+        <button
+          type="button"
+          data-testid="tracker-tailor-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleTailorFromTracker(t);
+          }}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2 py-1 text-[11.5px] font-medium text-[#17432F] transition-colors hover:bg-[#F2F8F5]"
+        >
+          <Target strokeWidth={1.6} className="h-3.5 w-3.5" />
+          Tailor Resume
+        </button>
+      </div>
     </div>
   );
 
@@ -187,7 +233,7 @@ export default function Tracker() {
         count={tracker.length}
         sub="Clip ATS links, attach tailored resumes, and track every stage."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {/* Segmented Board / Table toggle */}
             <div
               role="group"
@@ -228,6 +274,12 @@ export default function Tracker() {
             <Button variant="outline" className="h-9" onClick={exportCsv}>
               <Download strokeWidth={1.5} className="h-4 w-4" />
               CSV
+            </Button>
+            <Button variant="outline" className="h-9" asChild>
+              <Link href="/capture" data-testid="tracker-quick-capture-btn">
+                <BookmarkPlus strokeWidth={1.5} className="h-4 w-4" />
+                1-Click Job Capture
+              </Link>
             </Button>
             <Button variant="outline" className="h-9" onClick={() => setClipperOpen(true)}>
               <Link2 strokeWidth={1.5} className="h-4 w-4" />
@@ -436,6 +488,16 @@ export default function Tracker() {
                   onChange={(e) => updateTrack(current.id, { url: e.target.value })}
                 />
               </Field>
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  className="h-9 bg-[#17432F] text-white hover:bg-[#22704C]"
+                  onClick={() => handleTailorFromTracker(current)}
+                >
+                  <Target strokeWidth={1.6} className="h-4 w-4" />
+                  Tailor Resume in Studio
+                </Button>
+              </div>
             </TabsContent>
             <TabsContent value="documents" className="mt-4 space-y-3">
               {(["Resume", "Cover letter"] as const).map((k) => (

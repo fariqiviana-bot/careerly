@@ -3,6 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { CAPTURE_TAILOR_HANDOFF_KEY, parseCaptureTailorHandoff } from "@/lib/jobs/capture-cleaner";
+import { apiListDocuments } from "@/lib/api/workspace-client";
 import { useStore, baseContent,
   templateContentForSeries, type Doc, type DocType } from "@/lib/store";
 import {
@@ -194,6 +196,7 @@ function DocumentsInner() {
 
   const [importingTry, setImportingTry] = useState(false);
   const tryHandoffStartedRef = useRef(false);
+  const captureHandoffStartedRef = useRef(false);
 
   // One-shot Studio handoff from /try sandbox (?from=try)
   useEffect(() => {
@@ -295,6 +298,68 @@ function DocumentsInner() {
           toast.error(err.info.reason || "Free plan resume limit reached.");
         } else {
           toast.error(err?.message || "Could not auto-save your sandbox resume.");
+        }
+      }
+    })();
+  }, [authenticated, sp]);
+
+  // One-shot Studio handoff from /capture or /tracker when user had no resume yet (?from=capture)
+  useEffect(() => {
+    if (!authenticated) return;
+    if (sp.get("from") !== "capture") return;
+    if (captureHandoffStartedRef.current) return;
+
+    let rawStored: string | null = null;
+    try {
+      rawStored = sessionStorage.getItem(CAPTURE_TAILOR_HANDOFF_KEY);
+    } catch {
+      rawStored = null;
+    }
+    const handoff = parseCaptureTailorHandoff(rawStored);
+    if (!handoff) {
+      try {
+        sessionStorage.removeItem(CAPTURE_TAILOR_HANDOFF_KEY);
+      } catch {}
+      return;
+    }
+
+    captureHandoffStartedRef.current = true;
+    (async () => {
+      try {
+        const listRes: any = await apiListDocuments({ limit: 15, fields: "summary" });
+        const items: any[] = Array.isArray(listRes)
+          ? listRes
+          : Array.isArray(listRes?.items)
+            ? listRes.items
+            : [];
+        const existing = items.find(
+          (d) => d && typeof d.id === "string" && (!d.type || d.type === "resume" || d.type === "tailored")
+        );
+        if (existing?.id) {
+          window.location.replace(`/editor/${encodeURIComponent(existing.id)}?tab=tailor&from=capture`);
+          return;
+        }
+        const docTitle = handoff.title
+          ? `${handoff.title} — Resume`.slice(0, 120)
+          : "My Farnavi Resume";
+        const created = await apiUpsertDocument({
+          type: "resume",
+          title: docTitle,
+          seriesId: "11",
+          content: templateContentForSeries("11"),
+        });
+        if (created?.id) {
+          window.location.replace(`/editor/${encodeURIComponent(created.id)}?tab=tailor&from=capture`);
+          return;
+        }
+        throw new Error("Could not create a resume for tailoring.");
+      } catch (err: any) {
+        if (err instanceof PaywallError) {
+          setPaywallInfo(err.info);
+          setPaywallOpen(true);
+          toast.error(err.info.reason || "Free plan resume limit reached.");
+        } else {
+          toast.error(err?.message || "Could not open your captured job in Studio.");
         }
       }
     })();
