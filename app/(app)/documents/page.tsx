@@ -33,6 +33,12 @@ import {
 import { DocCard } from "@/components/doc-card";
 import { CreateResumeModal } from "@/components/studio/create-resume-modal";
 import { PageCanvas, PageHeader, EmptyState, DangerConfirm } from "@/components/shared";
+import { TEMPLATE_CATALOG } from "@/lib/template-catalog";
+
+function getTemplateName(id?: string | number | null): string {
+  const key = String(id || "11");
+  return TEMPLATE_CATALOG.find((t) => t.id === key)?.name || "Classic Template";
+}
 import { FarnaviPaywallModal } from "@/components/ds/primitives";
 import {
   Plus,
@@ -900,7 +906,7 @@ function DocumentsInner() {
                             </span>
                           </div>
                           <div className="mt-0.5 text-[12px] text-[#878C89]">
-                            Series {item.seriesId} · Purges automatically after 30 days
+                            {getTemplateName(item.seriesId)} · Purges automatically after 30 days
                           </div>
                         </div>
 
@@ -1038,7 +1044,7 @@ function DocumentsInner() {
                         {d.title.replace(/^Series\s+\d+\s*[—\-·]\s*/i, "")}
                       </div>
                       <div className="text-[12px] text-[#878C89]">
-                        Series {d.series || d.template} · Edited{" "}
+                        {getTemplateName(d.series || d.template)} · Edited{" "}
                         {d.updatedAt && !Number.isNaN(new Date(d.updatedAt).getTime())
                           ? new Date(d.updatedAt).toLocaleDateString()
                           : "Today"}

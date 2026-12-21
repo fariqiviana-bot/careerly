@@ -158,7 +158,7 @@ export function DocCard({ doc }: { doc: Doc }) {
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#878C89]">
               <span className="truncate">
-                {tplMeta?.name || `Series ${sId}`} · Edited {formatEditedDate(doc.updatedAt)}
+                {tplMeta?.name || "Classic Template"} · Edited {formatEditedDate(doc.updatedAt)}
               </span>
               {scoreVal > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-[#4A4F4C]">

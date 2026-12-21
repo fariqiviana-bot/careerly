@@ -156,6 +156,24 @@ export function FarnaviCardSkeleton({ lines = 3, className }: { lines?: number; 
   );
 }
 
+export const ICON_STROKE_WIDTH = 1.5;
+
+export interface UiIconProps extends React.SVGProps<SVGSVGElement> {
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: React.AriaAttributes["aria-hidden"] }>;
+  strokeWidth?: number;
+}
+
+export function UiIcon({ icon: Icon, strokeWidth = ICON_STROKE_WIDTH, className, "aria-hidden": ariaHidden = true }: UiIconProps) {
+  return <Icon className={className} strokeWidth={strokeWidth} aria-hidden={ariaHidden} />;
+}
+
+export function UiMicroToken({ className, children, ...props }: React.HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span className={cn("ui-micro-token", className)} {...props}>
+      {children}
+    </span>
+  );
+}
 export interface FarnaviPaywallModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -198,7 +216,7 @@ export function FarnaviPaywallModal({
       <DialogContent data-testid="farnavi-paywall-modal" className="fnv-ds max-w-lg rounded-[26px] border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] p-6 sm:p-7 text-[var(--fnv-ink)]">
         <DialogHeader className="space-y-2 text-left">
           <div className="inline-flex w-fit items-center gap-2 rounded-full bg-[var(--fnv-sage100)] px-3 py-1 text-[11px] font-semibold text-[var(--fnv-forest)]">
-            {isCheckoutPending ? <Sparkles className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+            {isCheckoutPending ? <Sparkles className="h-3.5 w-3.5" strokeWidth={ICON_STROKE_WIDTH} /> : <Lock className="h-3.5 w-3.5" strokeWidth={ICON_STROKE_WIDTH} />}
             <span>{isCheckoutPending ? "Transparent Global Billing" : "Farnavi Pro & Job Hunt Passes"}</span>
           </div>
           <DialogTitle className="fnv-serif text-2xl sm:text-[28px] font-normal leading-tight text-[var(--fnv-ink)]">
@@ -216,18 +234,18 @@ export function FarnaviPaywallModal({
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border border-[var(--fnv-hairline)]">
               <div className="text-xs font-medium text-[var(--fnv-ink2)]">Monthly Pro</div>
-              <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.monthlyProUsd}<span className="fnv-sans text-xs text-[var(--fnv-ink3)]">/mo</span></div>
+              <div className="fnv-serif ui-tnum text-xl mt-0.5 tabular-nums">${PLAN_PRICING.monthlyProUsd}<span className="fnv-sans text-xs text-[var(--fnv-ink3)]">/mo</span></div>
               <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">1-click cancel</div>
             </div>
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border border-[var(--fnv-hairline)]">
-              <div className="text-xs font-medium text-[var(--fnv-ink2)]">{PLAN_PRICING.pass30dDays}-Day Pass</div>
-              <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.pass30dUsd}</div>
+              <div className="ui-tnum text-xs font-medium tabular-nums text-[var(--fnv-ink2)]">{PLAN_PRICING.pass30dDays}-Day Pass</div>
+              <div className="fnv-serif ui-tnum text-xl mt-0.5 tabular-nums">${PLAN_PRICING.pass30dUsd}</div>
               <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · Never auto-renews</div>
             </div>
             <div className="rounded-xl bg-[var(--fnv-paper)] p-3 border-2 border-[var(--fnv-sage400)]">
               <div className="text-[10px] font-semibold text-[var(--fnv-forest)]">Best Value</div>
-              <div className="text-xs font-medium text-[var(--fnv-ink)]">{PLAN_PRICING.pass90dDays}-Day Pass</div>
-              <div className="fnv-serif text-xl mt-0.5">${PLAN_PRICING.pass90dUsd}</div>
+              <div className="ui-tnum text-xs font-medium tabular-nums text-[var(--fnv-ink)]">{PLAN_PRICING.pass90dDays}-Day Pass</div>
+              <div className="fnv-serif ui-tnum text-xl mt-0.5 tabular-nums">${PLAN_PRICING.pass90dUsd}</div>
               <div className="text-[11px] text-[var(--fnv-ink3)] mt-0.5">One-time · Never auto-renews</div>
             </div>
           </div>
@@ -238,7 +256,7 @@ export function FarnaviPaywallModal({
             </li>
             <li className="flex items-center gap-2">
               <Check className="h-3.5 w-3.5 shrink-0 text-[var(--fnv-sage600)]" />
-              <span>All {TOTAL_TEMPLATE_COUNT} locked recruiter-tested series + unlimited resumes &amp; cover letters</span>
+              <span className="ui-tnum tabular-nums">All {TOTAL_TEMPLATE_COUNT} recruiter-tested templates + unlimited resumes &amp; cover letters</span>
             </li>
             <li className="flex items-center gap-2">
               <Check className="h-3.5 w-3.5 shrink-0 text-[var(--fnv-sage600)]" />
@@ -250,7 +268,7 @@ export function FarnaviPaywallModal({
         <DialogFooter className="mt-3 flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-1.5 text-xs text-[var(--fnv-ink3)]">
             <ShieldCheck className="h-4 w-4 text-[var(--fnv-sage600)]" />
-            <span>Real PDF with no credit card on {FREE_TEMPLATE_COUNT} ATS templates</span>
+            <span className="ui-tnum tabular-nums">Real PDF with no credit card on {FREE_TEMPLATE_COUNT} ATS templates</span>
           </div>
           <div className="flex items-center gap-2">
             <Button

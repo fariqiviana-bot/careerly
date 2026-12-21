@@ -18,7 +18,7 @@ const SCAN_EXTENSIONS = new Set([
   ".html",
 ]);
 
-const SERIES_RE = /\b(series\s*\d+|all\s*\d+\s*series|\d+\s*free\s*series|free\s*series|(?:locked|pro|template)\s+series)\b/i;
+const SERIES_RE = /\b(?:series\s*\d+|all\s*\d+\s*series|\d+\s*(?:free\s+|recruiter-tested\s+)?series|free\s*series|(?:locked|pro|template|recruiter-tested)\s+series)\b|\bseries\s*(?:\$\{|\{)/i;
 
 const toPosix = (p) => p.replace(/\\/g, "/");
 const reportOnly = process.argv.includes("--report-only");

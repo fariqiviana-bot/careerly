@@ -31,7 +31,7 @@ const RESUME_BUILDER_PRIMARY = [
   {
     href: "/documents",
     label: "Resume Studio",
-    desc: "Write and edit across 8 recruiter-tested series",
+    desc: "Write and edit across 8 recruiter-tested templates",
     icon: FilePenLine,
     dot: "#E8C56E",
   },

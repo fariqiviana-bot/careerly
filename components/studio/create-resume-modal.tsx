@@ -227,7 +227,7 @@ export function CreateResumeModal({
                 </div>
                 <Badge className="rounded-full bg-sage-mist text-primary hover:bg-sage-mist">Recommended</Badge>
               </div>
-              <div className="text-sm font-semibold text-foreground">Start from Template (8 Series)</div>
+              <div className="text-sm font-semibold text-foreground">Start from Template (8 Templates)</div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 Pick from your 3 Free ATS or 5 Pro Studio templates with exact original typography and layout.
               </p>
