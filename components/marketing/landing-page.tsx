@@ -9,6 +9,7 @@ import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { SilkRibbonWebGL } from "@/components/marketing/silk-ribbon-webgl";
 import { PromiseInteractiveDemo } from "@/components/marketing/promise-interactive-demo";
+import { LandingParserSection } from "@/components/marketing/landing-parser-section";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
@@ -1526,6 +1527,7 @@ export function LandingPage() {
           </BentoGrid>
         </div>
       </section>
+      <LandingParserSection />
 
       {/* =====================================================================
           SECTION 7: PRIVACY BAND (Exact v9 "Your story stays yours.")
