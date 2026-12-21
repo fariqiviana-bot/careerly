@@ -352,13 +352,23 @@ export function LandingParserSection() {
   return (
     <section
       id="parser-view"
-      className="relative py-16 sm:py-20 bg-[var(--fnv-ivory)] border-y border-[var(--fnv-hairline)]"
+      className="relative overflow-hidden py-16 sm:py-20 fnv-grain border-y border-[var(--fnv-hairline)]"
+      style={{
+        backgroundColor: "var(--fnv-ivory)",
+        backgroundImage: [
+          "radial-gradient(circle, rgba(29, 42, 34, 0.055) 1px, transparent 1.25px)",
+          "radial-gradient(ellipse 68% 58% at 10% 12%, rgba(201, 215, 194, 0.62), transparent 68%)",
+          "radial-gradient(ellipse 64% 56% at 92% 88%, rgba(247, 210, 188, 0.46), transparent 68%)",
+          "radial-gradient(ellipse 60% 52% at 88% 14%, rgba(220, 230, 231, 0.55), transparent 66%)",
+        ].join(", "),
+        backgroundSize: "22px 22px, auto, auto, auto",
+      }}
     >
-      <div className="mx-auto max-w-[1160px] px-5">
+      <div className="relative z-10 mx-auto max-w-[1160px] px-5">
         <div className="mx-auto max-w-[720px] text-center">
           <div className="fnv-mono text-[var(--fnv-sage600)]">ATS Parser View</div>
           <h2 className="mt-4 fnv-serif text-[34px] sm:text-5xl md:text-[54px] font-light leading-[1.08] sm:leading-[1.04] tracking-[-0.025em] text-[var(--fnv-ink)]">
-            See exactly what an ATS reads—line by line.
+            See exactly what an ATS reads — <em className="text-[var(--fnv-forest)]">line by line</em>.
           </h2>
           <p className="mt-4 text-[15px] sm:text-[16px] leading-[1.6] text-[var(--fnv-ink2)]">
             Free · No login required · Zero data stored before signup
@@ -366,9 +376,17 @@ export function LandingParserSection() {
         </div>
 
         <ScrollReveal>
-          <div className="mt-10 sm:mt-12 rounded-[24px] border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] shadow-[var(--ui-shadow-workbench)] overflow-hidden grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--fnv-hairline)]">
+          <div
+            className="mt-10 sm:mt-12 rounded-[26px] overflow-hidden fnv-glass2 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--fnv-hairline)]"
+            style={{
+              boxShadow:
+                "inset 0 1px 0 rgba(255, 255, 255, 0.92), " +
+                "0 28px 60px -28px rgba(29, 42, 34, 0.34), " +
+                "0 8px 24px -12px rgba(29, 42, 34, 0.12)",
+            }}
+          >
             {/* Left Pane: Input Controls */}
-            <div className="lg:col-span-5 min-w-0 p-5 sm:p-7 flex flex-col justify-between gap-6">
+            <div className="lg:col-span-5 min-w-0 bg-[rgba(255,253,248,0.58)] p-5 sm:p-7 flex flex-col justify-between gap-6">
               <div className="min-w-0">
                 <div
                   role="tablist"
@@ -442,13 +460,13 @@ export function LandingParserSection() {
                       onDragLeave={() => setDragActive(false)}
                       onDrop={handleDrop}
                       className={cn(
-                        "rounded-2xl border border-dashed px-5 py-9 text-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fnv-forest)]/40",
+                        "rounded-2xl border border-dashed px-5 py-9 text-center cursor-pointer transition-colors shadow-[inset_0_2px_8px_rgba(29,42,34,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fnv-forest)]/40",
                         dragActive
-                          ? "border-[var(--fnv-forest)] bg-[var(--fnv-sage50)]"
-                          : "border-[var(--fnv-hairline)] bg-[var(--ui-surface-subtle)] hover:border-[var(--fnv-sage400)]"
+                          ? "border-[var(--fnv-forest)] bg-[rgba(224,232,218,0.8)]"
+                          : "border-[var(--fnv-sage400)]/70 bg-[rgba(238,242,234,0.62)] hover:bg-[rgba(224,232,218,0.65)] hover:border-[var(--fnv-forest)]/60"
                       )}
                     >
-                      <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)]">
+                      <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-white/80 bg-white/85 shadow-sm">
                         <UiIcon icon={FileUp} className="h-5 w-5 text-[var(--fnv-forest)]" />
                       </div>
                       <p className="mt-3.5 text-[14px] font-medium text-[var(--fnv-ink)]">
@@ -460,7 +478,7 @@ export function LandingParserSection() {
                     </div>
 
                     {selectedFile && (
-                      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] px-3.5 py-2.5 min-w-0">
+                      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/80 bg-white/80 px-3.5 py-2.5 shadow-sm min-w-0">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <UiIcon icon={FileText} className="h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
                           <div className="min-w-0">
@@ -506,7 +524,7 @@ export function LandingParserSection() {
                         if (error) setError(null);
                       }}
                       placeholder="Paste your plain resume text here (minimum 40 characters)..."
-                      className="w-full resize-y rounded-2xl border border-[var(--fnv-hairline)] bg-[var(--ui-surface-subtle)] p-3.5 text-[13.5px] leading-[1.55] text-[var(--fnv-ink)] placeholder:text-[var(--fnv-ink3)] focus:border-[var(--fnv-forest)] focus:bg-[var(--fnv-paper)] focus:outline-none focus:ring-2 focus:ring-[var(--fnv-forest)]/15"
+                      className="w-full resize-y rounded-2xl border border-[var(--fnv-sage400)]/55 bg-[rgba(238,242,234,0.48)] p-3.5 text-[13.5px] leading-[1.55] text-[var(--fnv-ink)] placeholder:text-[var(--fnv-ink3)] shadow-[inset_0_2px_8px_rgba(29,42,34,0.03)] focus:border-[var(--fnv-forest)] focus:bg-[var(--fnv-paper)] focus:outline-none focus:ring-2 focus:ring-[var(--fnv-forest)]/15"
                     />
                     <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-[var(--fnv-ink3)]">
                       <span>Minimum 40 characters</span>
@@ -519,12 +537,12 @@ export function LandingParserSection() {
               </div>
 
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     disabled={loading}
                     onClick={handleRunParser}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--fnv-forest)] px-5 py-2.5 text-[13.5px] font-medium text-[var(--fnv-paper)] transition-colors hover:bg-[var(--fnv-forest2)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center justify-center gap-2 rounded-full fnv-btn-primary px-5 py-2.5 text-[13.5px] font-medium disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {loading ? (
                       <Loader2
@@ -541,7 +559,7 @@ export function LandingParserSection() {
                     type="button"
                     disabled={loading}
                     onClick={handleTrySample}
-                    className="inline-flex items-center justify-center rounded-full border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] px-4 py-2.5 text-[13.5px] font-medium text-[var(--fnv-ink)] transition-colors hover:bg-[var(--fnv-linen)]/60 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center justify-center rounded-full fnv-btn-ghost px-4 py-2.5 text-[13.5px] font-medium disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     Try Sample Resume
                   </button>
@@ -555,7 +573,7 @@ export function LandingParserSection() {
             </div>
 
             {/* Right Pane: Live ATS Output */}
-            <div className="lg:col-span-7 min-w-0 bg-[var(--ui-surface-subtle)] flex flex-col justify-between">
+            <div className="lg:col-span-7 min-w-0 bg-[rgba(238,242,234,0.44)] flex flex-col justify-between">
               {loading ? (
                 <div
                   role="status"
@@ -594,7 +612,7 @@ export function LandingParserSection() {
                           <button
                             type="button"
                             onClick={handleTrySample}
-                            className="inline-flex items-center rounded-full border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fnv-ink)] hover:bg-[var(--fnv-linen)]/60 transition-colors"
+                            className="inline-flex items-center rounded-full fnv-btn-ghost px-3.5 py-1.5 text-[12.5px] font-medium"
                           >
                             Try Sample Resume
                           </button>
@@ -613,7 +631,7 @@ export function LandingParserSection() {
               ) : report && healthMeta ? (
                 <div className="flex flex-1 flex-col min-w-0">
                   {/* Top metadata strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-b border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] px-5 py-4 sm:px-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-b border-[var(--fnv-hairline)] bg-[rgba(255,253,248,0.68)] px-5 py-4 sm:px-6">
                     <div className="min-w-0">
                       <div className="text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--fnv-ink3)]">
                         Parse Health
@@ -719,19 +737,11 @@ export function LandingParserSection() {
                   </div>
 
                   {/* Line-by-Line ATS Stream */}
-                  <div className="flex items-center justify-between gap-3 px-5 py-2.5 sm:px-6 border-b border-[var(--fnv-hairline)]">
-                    <span className="text-[11.5px] font-medium uppercase tracking-[0.04em] text-[var(--fnv-ink3)]">
-                      Extracted Line Stream ({rawLines.length})
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyRaw()}
-                        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--fnv-ink2)] hover:text-[var(--fnv-ink)] transition-colors"
-                      >
-                        <UiIcon icon={copiedRaw ? Check : Copy} className="h-3.5 w-3.5" />
-                        <span>{copiedRaw ? "Copied" : "Copy Raw Text"}</span>
-                      </button>
+                  <div className="border-b border-[var(--fnv-hairline)] p-4 sm:p-5 min-w-0">
+                    <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+                      <span className="ui-tnum text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--fnv-ink3)]">
+                        Extracted Line Stream ({rawLines.length})
+                      </span>
                       <button
                         type="button"
                         onClick={handleReset}
@@ -740,29 +750,51 @@ export function LandingParserSection() {
                         Reset
                       </button>
                     </div>
-                  </div>
-                  <div className="max-h-[300px] overflow-auto bg-[var(--fnv-paper)] border-b border-[var(--fnv-hairline)]">
-                    {report.rawExtractedText.trim().length === 0 ? (
-                      <p className="px-5 py-6 text-[13px] italic text-[var(--fnv-ink3)]">
-                        No readable text could be extracted from this file.
-                      </p>
-                    ) : (
-                      <div className="py-2 font-mono text-[12px] leading-[1.6]">
-                        {rawLines.map((line, idx) => (
-                          <div key={idx} className="flex items-start gap-3 px-4 py-0.5 hover:bg-[var(--ui-surface-subtle)]">
-                            <span
-                              aria-hidden="true"
-                              className="ui-tnum w-7 shrink-0 select-none text-right text-[11px] text-[var(--fnv-ink3)]"
-                            >
-                              {String(idx + 1).padStart(linePadWidth, "0")}
-                            </span>
-                            <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[var(--fnv-ink)]">
-                              {line.length > 0 ? line : " "}
-                            </span>
-                          </div>
-                        ))}
+                    <div className="bg-[#16221b] text-[#e7eee9] rounded-[18px] shadow-[0_18px_36px_-18px_rgba(22,34,27,0.55)] border border-white/10 overflow-hidden">
+                      <div className="bg-[#1d2c23] border-b border-white/10 px-3.5 py-2 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="inline-flex items-center gap-1.5 shrink-0" aria-hidden="true">
+                            <span className="h-2 w-2 rounded-full bg-[#5b7163]" />
+                            <span className="h-2 w-2 rounded-full bg-[#738c7c]" />
+                            <span className="h-2 w-2 rounded-full bg-[#92ab9b]" />
+                          </span>
+                          <span className="truncate font-mono text-[10.5px] tracking-[0.04em] text-[#a9bdb0]">
+                            ATS_PLAIN_TEXT_STREAM · UTF-8
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyRaw()}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[11.5px] font-medium text-[#d4e1d8] hover:bg-white/10 hover:text-white transition-colors"
+                        >
+                          <UiIcon icon={copiedRaw ? Check : Copy} className="h-3.5 w-3.5" />
+                          <span>{copiedRaw ? "Copied" : "Copy Raw Text"}</span>
+                        </button>
                       </div>
-                    )}
+                      <div className="max-h-[300px] overflow-auto">
+                        {report.rawExtractedText.trim().length === 0 ? (
+                          <p className="px-5 py-6 text-[13px] italic text-[#93aa9b]">
+                            No readable text could be extracted from this file.
+                          </p>
+                        ) : (
+                          <div className="py-2.5 font-mono text-[12px] leading-[1.65]">
+                            {rawLines.map((line, idx) => (
+                              <div key={idx} className="flex items-start gap-3 px-4 py-0.5 hover:bg-white/[0.04]">
+                                <span
+                                  aria-hidden="true"
+                                  className="ui-tnum w-7 shrink-0 select-none text-right text-[11px] text-[#7c9484]"
+                                >
+                                  {String(idx + 1).padStart(linePadWidth, "0")}
+                                </span>
+                                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[#edf2ee]">
+                                  {line.length > 0 ? line : " "}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Top Parse Blockers */}
@@ -799,7 +831,7 @@ export function LandingParserSection() {
                   )}
 
                   {/* Action Footer */}
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-3 bg-[var(--fnv-paper)] px-5 py-3.5 sm:px-6 text-[13px]">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-3 bg-[rgba(255,253,248,0.68)] px-5 py-3.5 sm:px-6 text-[13px]">
                     <Link
                       href="/ats-xray"
                       className="inline-flex items-center gap-1.5 font-medium text-[var(--fnv-forest)] hover:text-[var(--fnv-forest2)] transition-colors"
@@ -819,7 +851,7 @@ export function LandingParserSection() {
               ) : (
                 /* Empty State: Alive Preview */
                 <div className="flex flex-1 flex-col justify-between min-w-0">
-                  <div className="border-b border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] px-5 py-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2">
+                  <div className="border-b border-[var(--fnv-hairline)] bg-[rgba(255,253,248,0.68)] px-5 py-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2">
                     <span className="fnv-mono text-[11px] text-[var(--fnv-sage600)]">
                       Preview · What the ATS parser checks
                     </span>
@@ -838,18 +870,35 @@ export function LandingParserSection() {
                       <p className="text-[12px] font-medium text-[var(--fnv-ink2)]">
                         Sample extracted stream
                       </p>
-                      <div className="mt-2 overflow-x-auto rounded-xl border border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] py-2 font-mono text-[12px] leading-[1.6]">
-                        {PREVIEW_LINES.map((line, idx) => (
-                          <div key={idx} className="flex items-start gap-3 px-3.5 py-0.5">
-                            <span
-                              aria-hidden="true"
-                              className="ui-tnum w-5 shrink-0 select-none text-right text-[11px] text-[var(--fnv-ink3)]"
-                            >
-                              {String(idx + 1).padStart(2, "0")}
+                      <div className="mt-2.5 bg-[#16221b] text-[#e7eee9] rounded-[18px] shadow-[0_18px_36px_-18px_rgba(22,34,27,0.55)] border border-white/10 overflow-hidden">
+                        <div className="bg-[#1d2c23] border-b border-white/10 px-3.5 py-2 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 shrink-0" aria-hidden="true">
+                              <span className="h-2 w-2 rounded-full bg-[#5b7163]" />
+                              <span className="h-2 w-2 rounded-full bg-[#738c7c]" />
+                              <span className="h-2 w-2 rounded-full bg-[#92ab9b]" />
                             </span>
-                            <span className="min-w-0 break-words text-[var(--fnv-ink2)]">{line}</span>
+                            <span className="truncate font-mono text-[10.5px] tracking-[0.04em] text-[#a9bdb0]">
+                              ATS_PLAIN_TEXT_STREAM · UTF-8
+                            </span>
                           </div>
-                        ))}
+                          <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.05em] text-[#a9bdb0] bg-white/[0.07]">
+                            Preview
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto py-2.5 font-mono text-[12px] leading-[1.65]">
+                          {PREVIEW_LINES.map((line, idx) => (
+                            <div key={idx} className="flex items-start gap-3 px-3.5 py-0.5">
+                              <span
+                                aria-hidden="true"
+                                className="ui-tnum w-5 shrink-0 select-none text-right text-[11px] text-[#7c9484]"
+                              >
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <span className="min-w-0 break-words text-[#edf2ee]">{line}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
 
@@ -872,7 +921,7 @@ export function LandingParserSection() {
                     </div>
                   </div>
 
-                  <div className="border-t border-[var(--fnv-hairline)] bg-[var(--fnv-paper)] px-5 py-3.5 sm:px-6 text-[12.5px] text-[var(--fnv-ink3)]">
+                  <div className="border-t border-[var(--fnv-hairline)] bg-[rgba(255,253,248,0.68)] px-5 py-3.5 sm:px-6 text-[12.5px] text-[var(--fnv-ink3)]">
                     No fake scores, no blurred locks — upload a file or paste text on the left to inspect your real parser output.
                   </div>
                 </div>
