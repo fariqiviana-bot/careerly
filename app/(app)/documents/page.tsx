@@ -680,11 +680,11 @@ function DocumentsInner() {
               </span>
               <span className="truncate text-[#4A4F4C]">
                 {isPro
-                  ? "Unlimited documents across all 8 locked series"
+                  ? "Unlimited documents across all 8 templates"
                   : activeResumeCount > entitlements.limits.maxResumes ||
                       activeCoverCount > entitlements.limits.maxCoverLetters
-                    ? "Clean PDF on Series 11, 12 & 14 · Existing documents remain editable"
-                    : "Clean PDF on Series 11, 12 & 14"}
+                    ? "Clean PDF on Free templates (Ivy League, Single Column & Minimal) · Existing documents remain editable"
+                    : "Clean PDF on Free templates (Ivy League, Single Column & Minimal)"}
               </span>
             </div>
 

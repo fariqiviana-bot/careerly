@@ -57,7 +57,7 @@ export async function POST(
     const targetActive = typeof body.active === "boolean" ? body.active : true;
     if (targetActive && isProSeries(doc.seriesId)) {
       const tplCheck = assertFeature(auth.user, "premiumTemplate", {
-        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Series 11, 12, or 14) or upgrade to Pro.",
+        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Ivy League, Single Column, or Minimal) or upgrade to Pro.",
       });
       if (!tplCheck.ok) return tplCheck.response;
     }

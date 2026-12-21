@@ -18,11 +18,11 @@ const SCAN_EXTENSIONS = new Set([
   ".html",
 ]);
 
-const SERIES_RE = /\b(series\s*\d+|all\s*\d+\s*series|\d+\s*free\s*series|free\s*series)\b/i;
+const SERIES_RE = /\b(series\s*\d+|all\s*\d+\s*series|\d+\s*free\s*series|free\s*series|(?:locked|pro|template)\s+series)\b/i;
 
 const toPosix = (p) => p.replace(/\\/g, "/");
 const reportOnly = process.argv.includes("--report-only");
-const root = process.cwd();
+const rootFlagIdx = process.argv.indexOf("--root"); const rootEq = process.argv.find((a) => a.startsWith("--root=")); const root = rootEq ? path.resolve(rootEq.slice("--root=".length)) : (rootFlagIdx !== -1 && process.argv[rootFlagIdx + 1] ? path.resolve(process.argv[rootFlagIdx + 1]) : process.cwd());
 
 function isExcluded(relPosix) {
   return EXCLUDED_PREFIXES.some((prefix) => relPosix.startsWith(prefix));

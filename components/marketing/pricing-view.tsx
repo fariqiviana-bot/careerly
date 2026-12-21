@@ -51,9 +51,9 @@ const COMPARE_ROWS: Array<{
   pro: string | boolean;
 }> = [
   { feature: "Active resumes & cover letters", free: `${FREE_MAX_RESUMES} resume + ${FREE_MAX_COVER_LETTERS} cover letter`, pro: "Unlimited" },
-  { feature: "Free templates (Series 11, 12, 14) — clean PDF", free: true, pro: true },
-  { feature: "Pro templates (Series 2, 3, 4, 22, 24) in Editor", free: "Open preview", pro: "Full export & share" },
-  { feature: "Watermark-free Vector PDF export", free: PDF_WATERMARK_ON_FREE_TEMPLATES ? "Branded on Free" : `On ${FREE_TEMPLATE_COUNT} Free series`, pro: `All ${TOTAL_TEMPLATE_COUNT} locked series` },
+  { feature: "Free templates (Ivy League, Single Column & Minimal) — clean PDF", free: true, pro: true },
+  { feature: "Pro design templates in Editor", free: "Open preview", pro: "Full export & share" },
+  { feature: "Watermark-free Vector PDF export", free: PDF_WATERMARK_ON_FREE_TEMPLATES ? "Branded on Free" : `On all ${FREE_TEMPLATE_COUNT} Free templates`, pro: `All ${TOTAL_TEMPLATE_COUNT} templates` },
   { feature: "True 1:1 MS Word (.docx) — Visual & ATS modes", free: false, pro: true },
   { feature: "Complete ZIP bundle export (Resume + Cover + Refs)", free: false, pro: true },
   { feature: "Rule-based ATS analyzer & skill synonyms", free: "Unlimited & instant", pro: "Unlimited & instant" },
@@ -68,7 +68,7 @@ const COMPARE_ROWS: Array<{
 const PRICING_FAQS = [
   {
     q: `What happens when a ${PLAN_PRICING.pass30dDays}-Day or ${PLAN_PRICING.pass90dDays}-Day Job Hunt Pass expires?`,
-    a: `Your Pass expires cleanly with zero auto-renewal and zero extra charges. Every document you created remains editable (grandfathered), and you can continue exporting clean PDFs on the ${FREE_TEMPLATE_COUNT} Free series anytime.`,
+    a: `Your Pass expires cleanly with zero auto-renewal and zero extra charges. Every document you created remains editable (grandfathered), and you can continue exporting clean PDFs on all ${FREE_TEMPLATE_COUNT} Free templates anytime.`,
   },
   {
     q: "How is Monthly Pro different from a Job Hunt Pass?",
@@ -78,7 +78,7 @@ const PRICING_FAQS = [
     q: "Does Farnavi put a watermark on Free PDF downloads?",
     a: PDF_WATERMARK_ON_FREE_TEMPLATES
       ? "Free PDFs carry footer attribution."
-      : `No. All ${FREE_TEMPLATE_COUNT} Free series (Series 11 Ivy League, Series 12 Single Column, and Series 14 Minimal) export clean, print-ready Vector PDFs with zero watermark.`,
+      : `No. All ${FREE_TEMPLATE_COUNT} Free templates (Ivy League, Single Column, and Minimal) export clean, print-ready Vector PDFs with zero watermark.`,
   },
   {
     q: "Can I request a refund if Farnavi is not the right fit?",
@@ -192,7 +192,7 @@ export function PricingView() {
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-[16px] sm:text-[18px] leading-[1.55] text-[var(--fnv-ink2)]">
             One-time payment. Zero auto-renewal. No surprise charges. Start free with clean
-            watermark-free PDFs and upgrade only when you want MS Word parity, all {TOTAL_TEMPLATE_COUNT} series, or
+            watermark-free PDFs and upgrade only when you want MS Word parity, all {TOTAL_TEMPLATE_COUNT} templates, or
             full AI tailoring.
           </p>
 
@@ -265,11 +265,11 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>Clean PDF on Series 11, 12 &amp; 14</span>
+                  <span>Clean PDF on Ivy League, Single Column &amp; Minimal</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>Preview all {TOTAL_TEMPLATE_COUNT} series live in Studio</span>
+                  <span>Preview all {TOTAL_TEMPLATE_COUNT} templates live in Studio</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -312,7 +312,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>All {TOTAL_TEMPLATE_COUNT} locked series unlocked for export &amp; share</span>
+                  <span>All {TOTAL_TEMPLATE_COUNT} templates unlocked for export &amp; share</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -370,7 +370,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                  <span>All {TOTAL_TEMPLATE_COUNT} locked series &amp; honest AI tailoring</span>
+                  <span>All {TOTAL_TEMPLATE_COUNT} templates &amp; honest AI tailoring</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -416,7 +416,7 @@ export function PricingView() {
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                  <span>All {TOTAL_TEMPLATE_COUNT} locked series + 1:1 MS Word (.docx) &amp; ZIP</span>
+                  <span>All {TOTAL_TEMPLATE_COUNT} templates + 1:1 MS Word (.docx) &amp; ZIP</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
