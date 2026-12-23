@@ -47,15 +47,22 @@ async function upstashPipeline(commands: Array<Array<string | number>>): Promise
 }
 
 export function getClientIp(req: Request): string {
-  // Prefer platform-set headers that cannot be spoofed by end clients
-  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+  const trustProxy = process.env.TRUST_PROXY === "true";
+  const trustCloudflare = process.env.TRUST_CLOUDFLARE === "true";
+  const isVercel = process.env.VERCEL === "1";
 
-  const vercelIp = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
-  if (vercelIp) return vercelIp;
+  // Only trust proxy-injected IP headers when deployed behind that verified proxy
+  if (trustCloudflare || trustProxy) {
+    const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+    if (cfIp) return cfIp;
+  }
 
-  const trustProxy = process.env.TRUST_PROXY === "true" || process.env.VERCEL === "1";
-  if (trustProxy) {
+  if (isVercel || trustProxy) {
+    const vercelIp = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelIp) return vercelIp;
+  }
+
+  if (trustProxy || isVercel) {
     const realIp = req.headers.get("x-real-ip")?.trim();
     if (realIp) return realIp;
     const fwd = req.headers.get("x-forwarded-for");

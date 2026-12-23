@@ -56,6 +56,10 @@ export async function sendTransactionalEmail(
 export function getAppBaseUrl(req?: Request): string {
   const configured = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
   if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    console.error("[mailer] APP_URL / NEXT_PUBLIC_APP_URL is not configured in production; refusing untrusted Host header.");
+    return "https://farnavi.com";
+  }
   if (req) {
     const proto = (req.headers.get("x-forwarded-proto") || "http").split(",")[0].trim();
     const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000").split(",")[0].trim();
