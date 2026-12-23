@@ -10,7 +10,7 @@ function getSiteUrl(): string {
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = getSiteUrl();
-  const lastModified = new Date();
+  const lastModified = new Date("2026-12-23T00:00:00.000Z");
 
   return [
     {
@@ -72,6 +72,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "monthly",
       priority: 0.6,
+    },
+    {
+      url: `${baseUrl}/privacy`,
+      lastModified,
+      changeFrequency: "yearly",
+      priority: 0.4,
+    },
+    {
+      url: `${baseUrl}/terms`,
+      lastModified,
+      changeFrequency: "yearly",
+      priority: 0.4,
+    },
+    {
+      url: `${baseUrl}/refund`,
+      lastModified,
+      changeFrequency: "yearly",
+      priority: 0.4,
     },
     ...TEMPLATE_SEO_ENTRIES.map((entry) => ({
       url: `${baseUrl}/templates/${entry.slug}`,

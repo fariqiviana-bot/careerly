@@ -32,6 +32,12 @@ const SENSITIVE_FIELD_RE =
 const SUBMIT_OR_APPLY_RE =
   /\b(submit|apply|apply\s+now|send\s+application|complete\s+application|finish\s+application|continue|next\s+step|sign\s+in|log\s+in|register|create\s+account)\b/i;
 
+const NON_APPLICANT_FIELD_RE =
+  /\b(reference|referee|emergency|supervisor|manager|recruiter|referrer|referred\s*by|spouse|guardian|next\s*of\s*kin|beneficiary|co\s*signer|contact\s*person)\b/i;
+
+const PAST_EMPLOYMENT_RE =
+  /\b(previous|former|past|prior|last)\s*(company|employer|organization|org|job|role|position|title)\b/i;
+
 function tokenizeText(raw) {
   if (typeof raw !== "string" || !raw) return "";
   return raw
@@ -150,6 +156,11 @@ export function matchProfileField(descriptor) {
   const automation = tokenizeText(descriptor.dataAutomationId || "");
   const haystack = buildHaystack(descriptor);
 
+  // Never autofill third-party contact fields (references, emergency contacts, supervisors)
+  if (NON_APPLICANT_FIELD_RE.test(haystack)) {
+    return null;
+  }
+
   // 1. First / Last name (before generic name)
   if (
     auto === "given-name" ||
@@ -171,12 +182,15 @@ export function matchProfileField(descriptor) {
     return "email";
   }
 
-  // 3. Phone
+  // 3. Phone (exclude phone extension / country code / area code / fax)
   if (
-    type === "tel" ||
-    auto === "tel" ||
-    auto === "tel-national" ||
-    /\b(phone|phone\s*number|mobile|telephone|cell)\b/i.test(haystack)
+    !/\b(ext|extension|country\s*code|area\s*code|fax)\b/i.test(haystack) &&
+    (
+      type === "tel" ||
+      auto === "tel" ||
+      auto === "tel-national" ||
+      /\b(phone|phone\s*number|mobile|telephone|cell)\b/i.test(haystack)
+    )
   ) {
     return "phone";
   }
@@ -186,8 +200,12 @@ export function matchProfileField(descriptor) {
     return "linkedin";
   }
 
-  // 5. Portfolio / Website / GitHub
-  if (/\b(portfolio|website|personal\s*site|personal\s*url|home\s*page|web\s*site|git\s*hub|other\s*website)\b/i.test(haystack)) {
+  // 5. Portfolio / Personal Website (exclude GitHub/social profiles and company/employer websites)
+  if (
+    !/\b(git\s*hub|twitter|dribbble|behance|stack\s*overflow)\b/i.test(haystack) &&
+    !/\b(company|employer|organization|org|business|corporate)\s*(web\s*site|site|url)\b/i.test(haystack) &&
+    /\b(portfolio|website|personal\s*site|personal\s*url|home\s*page|web\s*site|other\s*website)\b/i.test(haystack)
+  ) {
     return "website";
   }
 
@@ -201,22 +219,29 @@ export function matchProfileField(descriptor) {
     return "location";
   }
 
-  // 7. Current Company (Lever uses name="org")
+  // 7. Current Role / Title (MUST run before Current Company so organization-title maps to currentRole)
   if (
-    auto === "organization" ||
-    rawName === "org" ||
-    rawId === "org" ||
-    /\b(current\s*company|company\s*name|company|employer|current\s*employer|organization|current\s*organization)\b/i.test(haystack)
-  ) {
-    return "currentCompany";
-  }
-
-  // 8. Current Role / Title
-  if (
-    auto === "organization-title" ||
-    /\b(current\s*role|current\s*title|job\s*title|headline|current\s*position|position\s*title)\b/i.test(haystack)
+    !PAST_EMPLOYMENT_RE.test(haystack) &&
+    (
+      auto === "organization-title" ||
+      /\b(current\s*role|current\s*title|job\s*title|headline|current\s*position|position\s*title|organization\s*title)\b/i.test(haystack)
+    )
   ) {
     return "currentRole";
+  }
+
+  // 8. Current Company (Lever uses name="org"; exclude past/previous employers and company websites)
+  if (
+    !PAST_EMPLOYMENT_RE.test(haystack) &&
+    !/\b(web\s*site|site|url)\b/i.test(haystack) &&
+    (
+      auto === "organization" ||
+      rawName === "org" ||
+      rawId === "org" ||
+      /\b(current\s*company|company\s*name|company|employer|current\s*employer|organization|current\s*organization)\b/i.test(haystack)
+    )
+  ) {
+    return "currentCompany";
   }
 
   // 9. Full Name (Lever uses name="name")
