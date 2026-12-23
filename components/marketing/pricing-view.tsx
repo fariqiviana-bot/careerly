@@ -105,7 +105,7 @@ export function PricingView() {
 
   const handleMonthlyCheckout = async () => {
     if (!authenticated) {
-      router.push("/login?mode=register");
+      router.push(`/login?mode=register&next=${encodeURIComponent("/pricing?plan=monthly")}`);
       return;
     }
     setBusyPlan("monthly");
@@ -134,7 +134,7 @@ export function PricingView() {
 
   const handlePassSelect = async (sku: "pass_30d" | "pass_90d", label: string) => {
     if (!authenticated) {
-      router.push("/login?mode=register");
+      router.push(`/login?mode=register&next=${encodeURIComponent(`/pricing?plan=${sku}`)}`);
       return;
     }
     setBusyPlan(sku);

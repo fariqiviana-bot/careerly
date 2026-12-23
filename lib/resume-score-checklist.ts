@@ -51,6 +51,9 @@ const ATS_SINGLE_COLUMN_SERIES = new Set(["11", "12", "14"]);
 // Precompiled linear module-level RegExps (no nested quantifiers)
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 const PHONE_DIGIT_RE = /\d/g;
+const PLACEHOLDER_EMAIL_RE = /^(?:your\.?email|name|email|hello|contact|user|jane\.?doe|john\.?doe|alex\.?rivera)@(?:example\.com|domain\.com|email\.com|mail\.com|company\.com)$/i;
+const PLACEHOLDER_PHONE_RE = /^(?:1?5551234567|1?0000000000|1?1234567890|5550000000|0000000000)$/;
+const PLACEHOLDER_LOCATION_RE = /^(?:city,\s*(?:state|country|region)|your\s+city|location|city\s*\/\s*country)$/i;
 const CLEAN_URL_RE = /^(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s]*)?$/i;
 const WORD_RE = /[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g;
 const LEADING_BULLET_RE = /^[•▪▫◦‣⁃\-*+]+\s*/;
@@ -420,14 +423,22 @@ export function evaluateResumeScoreChecklist(input: {
   // =========================================================================
 
   // 1.1 Email present & valid
+  const isPlaceholderEmail = Boolean(d.email && PLACEHOLDER_EMAIL_RE.test(d.email.trim()));
   push({
     id: "ats-email",
     category: "ats",
     title: "Valid email address",
-    status: d.email && EMAIL_RE.test(d.email) ? "pass" : "fail",
+    status:
+      d.email && EMAIL_RE.test(d.email)
+        ? isPlaceholderEmail
+          ? "warning"
+          : "pass"
+        : "fail",
     detail:
       d.email && EMAIL_RE.test(d.email)
-        ? `Contact email detected (${d.email}).`
+        ? isPlaceholderEmail
+          ? "Replace the starter placeholder email with your real contact email."
+          : `Contact email detected (${d.email}).`
         : d.email
         ? "Email looks malformed — use a standard address like name@domain.com."
         : "Add a professional email address in your header so recruiters and ATS can reach you.",
@@ -435,15 +446,26 @@ export function evaluateResumeScoreChecklist(input: {
   });
 
   // 1.2 Phone present
-  const phoneDigits = (d.phone.match(PHONE_DIGIT_RE) || []).length;
+  const phoneDigitsArr = d.phone.match(PHONE_DIGIT_RE) || [];
+  const phoneDigits = phoneDigitsArr.length;
+  const isPlaceholderPhone = PLACEHOLDER_PHONE_RE.test(phoneDigitsArr.join(""));
   push({
     id: "ats-phone",
     category: "ats",
     title: "Phone number included",
-    status: phoneDigits >= 7 ? "pass" : d.phone ? "warning" : "fail",
+    status:
+      phoneDigits >= 7
+        ? isPlaceholderPhone
+          ? "warning"
+          : "pass"
+        : d.phone
+        ? "warning"
+        : "fail",
     detail:
       phoneDigits >= 7
-        ? "Reachable phone number included."
+        ? isPlaceholderPhone
+          ? "Replace the starter placeholder phone number with your real number."
+          : "Reachable phone number included."
         : d.phone
         ? "Phone number looks incomplete — include area/country code."
         : "Add a phone number so recruiters can schedule screening calls quickly.",
@@ -451,14 +473,17 @@ export function evaluateResumeScoreChecklist(input: {
   });
 
   // 1.3 Location present
+  const isPlaceholderLocation = Boolean(d.location && PLACEHOLDER_LOCATION_RE.test(d.location.trim()));
   push({
     id: "ats-location",
     category: "ats",
     title: "City / location listed",
-    status: d.location.length >= 2 ? "pass" : "warning",
+    status: d.location.length >= 2 && !isPlaceholderLocation ? "pass" : "warning",
     detail:
       d.location.length >= 2
-        ? `Location listed (${d.location}).`
+        ? isPlaceholderLocation
+          ? "Replace the starter placeholder location with your real city or 'Remote'."
+          : `Location listed (${d.location}).`
         : "Add your city, region, or 'Remote' for ATS location filters (no street address needed).",
     weight: 3,
   });
