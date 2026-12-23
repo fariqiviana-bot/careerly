@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { authenticateMcpBearer } from "@/lib/server/mcp-auth";
+import { authenticateMcpBearer, getPublicOrigin } from "@/lib/server/mcp-auth";
 import { MCP_TOOL_DEFINITIONS, dispatchMcpTool } from "@/lib/server/mcp-tools";
 import { logger } from "@/lib/server/logger";
 
@@ -9,20 +9,46 @@ export const runtime = "nodejs";
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 const NO_STORE = { "Cache-Control": "no-store" };
 
-function rpcOk(id: string | number | null, result: unknown) {
-  return NextResponse.json({ jsonrpc: "2.0", id, result }, { status: 200, headers: NO_STORE });
+function getMcpCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin")?.trim();
+  if (!origin) return {};
+  const isExt =
+    /^chrome-extension:\/\/[a-p]{32}$/i.test(origin) ||
+    /^moz-extension:\/\/[a-f0-9-]{36}$/i.test(origin);
+  const isSame = origin === getPublicOrigin(req);
+  if (!isExt && !isSame) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  };
 }
 
-function rpcErr(id: string | number | null, code: number, message: string, data?: unknown, status = 200) {
-  return NextResponse.json(
-    { jsonrpc: "2.0", id, error: { code, message, ...(data !== undefined ? { data } : {}) } },
-    { status, headers: NO_STORE }
-  );
+function withCors(res: NextResponse, cors: Record<string, string>): NextResponse {
+  for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+  return res;
+}
+
+export async function OPTIONS(req: NextRequest) {
+  const cors = getMcpCorsHeaders(req);
+  return new NextResponse(null, { status: 204, headers: { ...NO_STORE, ...cors } });
 }
 
 export async function POST(req: NextRequest) {
+  const cors = getMcpCorsHeaders(req);
+  const baseHeaders = { ...NO_STORE, ...cors };
+  const rpcOk = (id: string | number | null, result: unknown) =>
+    NextResponse.json({ jsonrpc: "2.0", id, result }, { status: 200, headers: baseHeaders });
+  const rpcErr = (id: string | number | null, code: number, message: string, data?: unknown, status = 200) =>
+    NextResponse.json(
+      { jsonrpc: "2.0", id, error: { code, message, ...(data !== undefined ? { data } : {}) } },
+      { status, headers: baseHeaders }
+    );
+
   const auth = await authenticateMcpBearer(req);
-  if (!auth.ok) return auth.response;
+  if (!auth.ok) return withCors(auth.response, cors);
 
   const rl = await enforceRateLimit(req, {
     scope: "mcp-rpc",
@@ -30,7 +56,7 @@ export async function POST(req: NextRequest) {
     windowMs: 60_000,
     keySuffix: auth.token.id,
   });
-  if (!rl.ok) return rl.response;
+  if (!rl.ok) return withCors(rl.response, cors);
 
   let body: any;
   try {
@@ -50,7 +76,7 @@ export async function POST(req: NextRequest) {
 
   try {
     if (method === "notifications/initialized") {
-      if (!hasId) return new NextResponse(null, { status: 202, headers: NO_STORE });
+      if (!hasId) return new NextResponse(null, { status: 202, headers: baseHeaders });
       return rpcOk(id, {});
     }
 

@@ -209,6 +209,13 @@ if (process.argv.includes("--live")) {
     });
     assert.equal(badPlain.status, 400, "plain PKCE method must be rejected");
 
+    const evilHttpsRedir = await fetch(`${baseUrl}/api/oauth/authorize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: userA.cookie },
+      body: JSON.stringify({ redirect_uri: "https://evil.example.com/steal", code_challenge: challenge }),
+    });
+    assert.equal(evilHttpsRedir.status, 400, "Arbitrary https redirect_uri must be rejected");
+
     const authRes = await fetch(`${baseUrl}/api/oauth/authorize`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: userA.cookie },
@@ -217,6 +224,7 @@ if (process.argv.includes("--live")) {
         redirect_uri: "https://claude.ai/api/mcp/auth_callback",
         code_challenge: challenge,
         code_challenge_method: "S256",
+        scope: "resume:read resume:write",
         state: "xyz123",
       }),
     });

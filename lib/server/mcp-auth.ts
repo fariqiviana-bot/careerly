@@ -27,6 +27,9 @@ export function getPublicOrigin(req: Request): string {
       // Fall back to request headers
     }
   }
+  if (process.env.NODE_ENV === "production") {
+    return "https://www.farnavi.com";
+  }
   const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const host = fwdHost || req.headers.get("host")?.trim();
   if (host) {
@@ -80,12 +83,12 @@ export function isSameOriginRequest(req: Request): boolean {
 }
 
 export function parseRequestedScopes(raw: string | string[] | undefined): McpScope[] | null {
-  if (raw === undefined || raw === null) return ["resume:read", "resume:write"];
+  if (raw === undefined || raw === null) return ["resume:read"];
   const parts = Array.isArray(raw)
     ? raw.flatMap((s) => String(s).trim().split(/\s+/))
     : String(raw).trim().split(/\s+/);
   const filtered = parts.map((s) => s.trim()).filter(Boolean);
-  if (filtered.length === 0) return ["resume:read", "resume:write"];
+  if (filtered.length === 0) return ["resume:read"];
   const out = new Set<McpScope>();
   for (const s of filtered) {
     if (!VALID_SCOPE_SET.has(s)) return null;
@@ -105,7 +108,23 @@ export function isAllowedOAuthRedirectUri(raw: string): boolean {
   try {
     const u = new URL(trimmed);
     if (u.hash || u.username || u.password) return false;
-    if (u.protocol === "https:") return Boolean(u.hostname);
+    if (u.protocol === "https:") {
+      const h = u.hostname.toLowerCase();
+      const extraHosts = (process.env.OAUTH_ALLOWED_REDIRECT_HOSTS || "")
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const allowed = new Set([
+        "farnavi.com",
+        "www.farnavi.com",
+        "claude.ai",
+        "cursor.sh",
+        "chatgpt.com",
+        "vscode.dev",
+        ...extraHosts,
+      ]);
+      return allowed.has(h);
+    }
     if (u.protocol === "http:") {
       const h = u.hostname.toLowerCase();
       return h === "localhost" || h === "127.0.0.1" || h === "[::1]";
