@@ -8,6 +8,8 @@ RUN npm ci
 
 COPY . .
 ARG DB_PROVIDER=postgresql
+ARG NEXT_PUBLIC_APP_URL=https://www.farnavi.com
+ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 ENV DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build"
 ENV DIRECT_URL="postgresql://build:build@127.0.0.1:5432/build"
 RUN npm run db:check:parity && node scripts/use-db-provider.js "$DB_PROVIDER" && npx prisma generate
@@ -31,13 +33,15 @@ COPY --from=builder --chown=pwuser:pwuser /app/.next ./.next
 COPY --from=builder --chown=pwuser:pwuser /app/public ./public
 COPY --from=builder --chown=pwuser:pwuser /app/prisma ./prisma
 COPY --from=builder --chown=pwuser:pwuser /app/next.config.ts ./next.config.ts
+COPY --from=builder --chown=pwuser:pwuser /app/scripts/check-prod-env.mjs ./scripts/check-prod-env.mjs
 
+ENV AUTO_MIGRATE=true
 USER pwuser
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-# Run Next.js directly via Node (PID 1) so SIGTERM triggers clean shutdown & honors dynamic PORT
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
+# Validate critical production env, run pending Prisma migrations if AUTO_MIGRATE=true, then exec Next.js as PID 1
+CMD ["sh", "-c", "node scripts/check-prod-env.mjs && if [ \"$AUTO_MIGRATE\" = \"true\" ]; then npx prisma migrate deploy; fi && exec node node_modules/next/dist/bin/next start -H 0.0.0.0"]

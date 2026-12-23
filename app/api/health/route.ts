@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import crypto from "crypto";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { logger } from "@/lib/server/logger";
 import { getPdfRendererStats } from "@/lib/server/pdf-renderer";
@@ -6,7 +7,19 @@ import { getPdfRendererStats } from "@/lib/server/pdf-renderer";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+function hasAdminHealthAccess(req: NextRequest): boolean {
+  if (process.env.NODE_ENV !== "production") return true;
+  const expected = (process.env.ADMIN_API_SECRET || "").trim();
+  if (!expected) return false;
+  const raw = (req.headers.get("authorization") || "").trim();
+  const token = raw.toLowerCase().startsWith("bearer ") ? raw.slice(7).trim() : "";
+  if (!token) return false;
+  const a = crypto.createHash("sha256").update(token).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   let dbOk = false;
   let dbLatencyMs = 0;
@@ -27,6 +40,13 @@ export async function GET() {
     (process.env.UPSTASH_REDIS_REST_URL || "").trim() &&
       (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim()
   );
+
+  if (!hasAdminHealthAccess(req)) {
+    return NextResponse.json(
+      { status, timestamp: new Date().toISOString() },
+      { status: httpStatus, headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
+  }
 
   return NextResponse.json(
     {
