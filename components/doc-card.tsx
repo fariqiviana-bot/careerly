@@ -212,6 +212,13 @@ export function DocCard({ doc }: { doc: Doc }) {
                     const copyId = await duplicateDoc(doc.id);
                     if (copyId) toast.success("Document duplicated");
                     else toast.error("Failed to duplicate document");
+                  } catch (err: any) {
+                    toast.error(err?.message || "Failed to duplicate document", {
+                      action: {
+                        label: "See Plans",
+                        onClick: () => router.push("/pricing"),
+                      },
+                    });
                   } finally {
                     setBusyAction(null);
                   }

@@ -2634,6 +2634,7 @@ export interface UnifiedAppStore {
   savedJobs: string[];
   toggleSaveJob: (id: string) => void;
   addDoc: (type: DocType, title: string, opts?: Partial<Doc>) => Doc;
+  createDocOnServer: (type: DocType, title: string, opts?: Partial<Doc>) => Promise<{ ok: true; doc: Doc } | { ok: false; error: string; paywall?: any }>;
   updateDoc: (id: string, patch: Partial<Doc>) => void;
   removeDoc: (id: string) => Promise<boolean>;
   renameDoc: (id: string, title: string) => Promise<boolean>;
@@ -2658,8 +2659,8 @@ const StoreContext = createContext<UnifiedAppStore | null>(null);
 const STORAGE_KEY = "farnavi_store_v36";
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
-  const [documents, setDocuments] = useState<ResumeDocument[]>(INITIAL_DOCUMENTS);
-  const [activeDocId, setActiveDocId] = useState<string>("d1");
+  const [documents, setDocuments] = useState<ResumeDocument[]>([]);
+  const [activeDocId, setActiveDocId] = useState<string>("");
   const [loadSampleOnTemplateSwitch, setLoadSampleOnTemplateSwitch] = useState<boolean>(false);
   const [historyPast, setHistoryPast] = useState<ResumeDocument[][]>([]);
   const [historyFuture, setHistoryFuture] = useState<ResumeDocument[][]>([]);
@@ -2684,7 +2685,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     resumeUploaded: true,
     matchChecked: true,
   });
-  const [tracker, setTracker] = useState<TrackItem[]>(SEED_TRACK);
+  const [tracker, setTracker] = useState<TrackItem[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([
     {
       id: "i1",
@@ -2699,7 +2700,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [autoConfigured, setAutoConfigured] = useState(false);
   const [savedJobs, setSavedJobs] = useState<string[]>(["j2"]);
 
-  useEffect(() => {
+  const hydrateGuestWorkspaceFromStorage = React.useCallback(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -2748,6 +2749,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(parsed.interviews)) {
           setInterviews(parsed.interviews);
         }
+      } else {
+        setDocuments(INITIAL_DOCUMENTS);
+        setActiveDocId("d1");
+        setTracker(SEED_TRACK);
       }
     } catch (err) { console.warn("[store]", err); }
   }, []);
@@ -3358,6 +3363,71 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const createDocOnServer = async (
+    type: DocType,
+    title: string,
+    opts: Partial<Doc> = {}
+  ): Promise<{ ok: true; doc: Doc } | { ok: false; error: string; paywall?: any }> => {
+    if (!authenticated) {
+      const localDoc = addDoc(type, title, opts);
+      return { ok: true, doc: localDoc };
+    }
+    const rawTpl = opts.template || opts.series || "11";
+    const matchedSeries =
+      SERIES_CATALOG.find((s) => s.id === String(rawTpl))?.id ||
+      SERIES_CATALOG.find((s) => s.id === String(rawTpl).replace(/[^0-9]/g, ""))?.id ||
+      "11";
+    const series = SERIES_CATALOG.find((s) => s.id === matchedSeries) || SERIES_CATALOG[0];
+    const candidateId = "doc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    const draftDoc: ResumeDocument = {
+      id: candidateId,
+      title: title || `${series.name} Resume`,
+      seriesId: series.id,
+      targetRole: opts.tailoredJobTitle || series.WritePersona,
+      language: opts.language || "English",
+      updatedAt: new Date().toISOString(),
+      atsScore: series.ats ? 98 : 94,
+      activeTab: type === "cover" ? "cover" : "resume",
+      style: cloneStyle(series.id),
+      sectionOrder: cloneSections(),
+      content: cloneContent(series.id),
+    };
+    const dbType = type === "cover" ? "cover" : "resume";
+    const payload = buildDbPayloadFromDoc(draftDoc, {
+      id: candidateId,
+      type: dbType,
+      title: title || `${series.name} Resume`,
+      seriesId: series.id,
+      ...(opts.content ? { content: opts.content } : {}),
+      ...(opts.label ? { label: opts.label } : {}),
+      ...(opts.tailoredJobTitle ? { targetJobTitle: opts.tailoredJobTitle } : {}),
+      ...(opts.tailoredCompany ? { targetCompany: opts.tailoredCompany } : {}),
+    });
+    try {
+      const saved = await apiUpsertDocument(payload);
+      if (!saved?.id) {
+        return { ok: false, error: "Server did not return a saved document. Please try again." };
+      }
+      upsertDocFromRemote(saved);
+      setActiveDocId(saved.id);
+      const createdResumeDoc: ResumeDocument = {
+        ...draftDoc,
+        id: saved.id,
+        title: saved.title || draftDoc.title,
+        seriesId: saved.seriesId || draftDoc.seriesId,
+        updatedAt: saved.updatedAt || draftDoc.updatedAt,
+      };
+      return { ok: true, doc: mapResumeDocToLegacyDoc(createdResumeDoc) };
+    } catch (err: any) {
+      const paywall = err?.name === "PaywallError" || err?.paywall ? (err.paywall || { reason: err.message }) : undefined;
+      return {
+        ok: false,
+        error: err?.message || "Could not create document. Please try again.",
+        ...(paywall ? { paywall } : {}),
+      };
+    }
+  };
+
   const duplicateDocument = async (id: string): Promise<string | null> => {
     const source = documents.find((d) => d.id === id) || activeDocument;
     if (!source) return null;
@@ -3377,8 +3447,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       upsertDocFromRemote(remoteCopy);
       setActiveDocId(remoteCopy.id);
       return remoteCopy.id;
-    } catch (err) {
+    } catch (err: any) {
       console.error("[store] duplicateDocument failed:", err);
+      if (err?.name === "PaywallError" || err?.status === 402 || err?.status === 403) {
+        throw err;
+      }
       return null;
     }
   };
@@ -3443,6 +3516,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (!me.authenticated || !me.user) {
           setAuthenticated(false);
+          hydrateGuestWorkspaceFromStorage();
           return;
         }
         setAuthenticated(true);
@@ -3476,7 +3550,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [upsertDocFromRemote]);
+  }, [upsertDocFromRemote, hydrateGuestWorkspaceFromStorage]);
 
   const signOut = React.useCallback(async () => {
     signingOutRef.current = true;
@@ -3562,6 +3636,7 @@ return (
         toggleSaveJob: (id) =>
           setSavedJobs((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])),
         addDoc,
+        createDocOnServer,
         upsertDocFromRemote,
         authenticated,
         signOut,
