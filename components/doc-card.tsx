@@ -64,7 +64,7 @@ export function DocCard({ doc }: { doc: Doc }) {
 
   const sId = doc.series || doc.template || "11";
   const tplMeta = TEMPLATE_CATALOG.find((t) => t.id === sId) || TEMPLATE_CATALOG[3];
-  const publicUrl = doc.type === "website" ? `/cv/${doc.slug || "viana-fariqi"}` : `/s/${doc.id}`;
+  const publicUrl = doc.type === "website" ? `/cv/${doc.slug || doc.id}` : `/s/${doc.id}`;
   const cleanTitle = doc.title.replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
   const scoreVal = Number.isFinite(Number(doc.score)) ? Math.round(Number(doc.score)) : 0;
 

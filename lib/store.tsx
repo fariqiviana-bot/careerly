@@ -254,31 +254,31 @@ export function calculateDocScore(content: Content): {
 }
 
 export const baseContent = (): Content => ({
-  name: "Viana Fariqi",
+  name: "Alex Rivera",
   role: "Product Designer",
-  email: "fariqiviana@gmail.com",
-  phone: "+98 912 000 0000",
-  location: "Tehran, Iran",
-  linkedin: "linkedin.com/in/viana-fariqi",
-  website: "farnavi.com",
+  email: "alex.rivera@example.com",
+  phone: "(555) 010-2400",
+  location: "Austin, TX",
+  linkedin: "linkedin.com/in/alex-rivera",
+  website: "alexrivera.example.com",
   summary: "Product designer with 4+ years shaping B2B SaaS. Shipped design systems used by 30+ engineers; lifted activation by 18%.",
   experience: [
-    { id: uid(), role: "Product Designer", company: "Rangin Agency", location: "Tehran", period: "Jan 2023 \u2013 Present", current: true, description: "Led redesign of onboarding; +18% activation. Built a 120-component design system." },
+    { id: uid(), role: "Product Designer", company: "Northstar Labs", location: "Austin, TX", period: "Jan 2023 \u2013 Present", current: true, description: "Led redesign of onboarding; +18% activation. Built a 120-component design system." },
   ],
   education: [
-    { id: uid(), degree: "BSc, Cellular & Molecular Biology", school: "University of Tehran", location: "Tehran", period: "Sep 2024 \u2013 Present", current: true },
+    { id: uid(), degree: "BSc, Human-Computer Interaction", school: "State University", location: "Austin, TX", period: "Sep 2018 \u2013 May 2022", current: false },
   ],
   skills: ["Figma", "Design Systems", "Prototyping", "User Research", "HTML/CSS", "Interaction Design"],
   extras: ["Projects", "Languages"],
   extraDetails: {
-    Projects: "Farnavi Career OS \u2013 Designed and built a full-stack career & resume platform.\nDesign System Kit \u2013 Created a 120-component token-driven UI library.",
-    Languages: "Persian (Native) \u00b7 English (Professional proficiency)",
+    Projects: "Design System Kit \u2013 Created a 120-component token-driven UI library.",
+    Languages: "English (Native)",
   },
   letter: {
     to: "Hiring Manager",
-    company: "Telgorithm",
-    subject: "Application for Marketing Manager",
-    body: "Dear Hiring Manager,\n\nI am writing to express my strong interest in the Marketing Manager position at Telgorithm. With over 4 years of experience shaping B2B SaaS products, building scalable design systems, and driving user activation up by 18%, I am confident in my ability to contribute immediately to your growth initiatives.\n\nThank you for your time and consideration.\n\nSincerely,\nViana Fariqi",
+    company: "Northstar Labs",
+    subject: "Application for Product Designer",
+    body: "Dear Hiring Manager,\n\nI am writing to express my strong interest in the Product Designer position. With over 4 years of experience shaping B2B SaaS products, building scalable design systems, and driving user activation up by 18%, I am confident in my ability to contribute immediately to your team.\n\nThank you for your time and consideration.\n\nSincerely,\nAlex Rivera",
   },
 });
 

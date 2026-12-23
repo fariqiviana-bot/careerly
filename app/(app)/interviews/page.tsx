@@ -20,6 +20,7 @@ export default function Interviews() {
   const [practice, setPractice] = useState<string | null>(null);
   const [idx, setIdx] = useState(0);
   const [answer, setAnswer] = useState("");
+  const [answeredCount, setAnsweredCount] = useState(0);
   const [done, setDone] = useState(false);
 
   const active = interviews.find((i) => i.id === practice);
@@ -38,6 +39,7 @@ export default function Interviews() {
               onClick={() => {
                 setPractice(null);
                 setIdx(0);
+                setAnsweredCount(0);
                 setDone(false);
               }}
             >
@@ -48,18 +50,21 @@ export default function Interviews() {
 
         {done ? (
           <div className="flex flex-col items-center gap-4 rounded-[16px] bg-[#F7F8F6] p-10 text-center ring-1 ring-[#EFEFEE]">
-            <ScoreRing value={76} size={120} label="prep score" ringColor="#22704C" />
+            <ScoreRing value={Math.round((answeredCount / QUESTIONS.length) * 100)} size={120} label="completed" ringColor="#22704C" />
             <h2 className="text-[20px] font-semibold tracking-[-0.015em] text-[#0E100F]">
-              Interview report ready
+              Practice session finished
             </h2>
             <p className="max-w-sm text-[13.5px] leading-relaxed text-[#4A4F4C]">
-              Strong STAR structure on 5/8 answers. Add quantified results to stories #2 and #6.
+              {answeredCount === 0
+                ? `You skipped all ${QUESTIONS.length} questions. Write detailed STAR answers to practice effectively.`
+                : `You answered ${answeredCount} of ${QUESTIONS.length} practice questions. Review each answer for a clear Situation, Task, Action, and measurable Result.`}
             </p>
             <Button
               className="mt-1 h-9 bg-[#17432F] text-white hover:bg-[#113525]"
               onClick={() => {
                 setPractice(null);
                 setDone(false);
+                setAnsweredCount(0);
                 setIdx(0);
               }}
             >
@@ -121,6 +126,7 @@ export default function Interviews() {
               <Button
                 className="h-9 bg-[#17432F] text-white hover:bg-[#113525]"
                 onClick={() => {
+                  if (answer.trim().length >= 15) setAnsweredCount((c) => c + 1);
                   setAnswer("");
                   if (idx === QUESTIONS.length - 1) setDone(true);
                   else setIdx(idx + 1);

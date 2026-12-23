@@ -76,7 +76,7 @@ export default function LinkedInCoach() {
               <div className="flex items-center justify-between gap-2 text-[12px]">
                 <span className="inline-flex items-center gap-1.5 font-medium text-[#22704C]">
                   <CheckCircle2 strokeWidth={1.5} className="h-3.5 w-3.5" />
-                  Audit active
+                  Self-audit checklist active
                 </span>
                 <button
                   type="button"

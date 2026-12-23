@@ -37,8 +37,7 @@ export default function PersonalWebsitePage() {
 
   const localDoc =
     docs.find((d) => d.type === "website" && (d.slug === slug || d.id === slug)) ??
-    docs.find((d) => d.id === slug) ??
-    (slug === "viana-fariqi" ? docs.find((d) => d.type === "website") ?? docs[0] : undefined);
+    docs.find((d) => d.id === slug);
 
   const doc = remoteDoc ?? localDoc;
 
