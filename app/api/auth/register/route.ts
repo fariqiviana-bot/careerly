@@ -18,7 +18,7 @@ export const runtime = "nodejs";
 const RegisterSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   email: z.string().trim().email("Please enter a valid email address").max(160),
-  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
   anonId: z.string().trim().max(120).optional(),
   fromXray: z.boolean().optional(),
 });
