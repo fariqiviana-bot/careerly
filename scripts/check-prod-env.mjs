@@ -64,7 +64,7 @@ if (hasStripe && strict && !reqVar("STRIPE_WEBHOOK_SECRET")) {
 if (!hasDodo && !hasStripe) {
   warnings.push("No payment provider key (DODO_PAYMENTS_API_KEY or STRIPE_SECRET_KEY) configured.");
 }
-if (!reqVar("OPENROUTER_API_KEY") && !reqVar("OPENAI_API_KEY") && !reqVar("GEMINI_API_KEY") && !reqVar("ANTHROPIC_API_KEY")) {
+if (!reqVar("AI_API_KEY") && !reqVar("DEEPSEEK_API_KEY") && !reqVar("OPENROUTER_API_KEY") && !reqVar("OPENAI_API_KEY") && !reqVar("GEMINI_API_KEY") && !reqVar("ANTHROPIC_API_KEY")) {
   warnings.push("No AI provider API key configured (AI features will be unavailable).");
 }
 if (!reqVar("RESEND_API_KEY")) {

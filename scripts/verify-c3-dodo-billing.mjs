@@ -178,6 +178,9 @@ try {
     timestamp: new Date(nowSec * 1000).toISOString(),
     data: {
       payment_id: `pay_${runTag}`,
+      total_amount: 1500,
+      currency: "USD",
+      status: "succeeded",
       product_cart: [{ product_id: "pdt_pass_30d_test", quantity: 1 }],
       customer: { customer_id: custId, email: userEmail, name: "C3 Dodo Verify" },
       metadata: { userId: user.id },

@@ -96,6 +96,9 @@ try {
     userId,
     customerId: `cus_${runId}`,
     sku: "pass_30d",
+    paymentStatus: "paid",
+    amountPaidCents: 1500,
+    currency: "usd",
     eventCreatedAt: t1,
   });
   assert.equal(res30.ok, true);
@@ -126,6 +129,9 @@ try {
     userId,
     customerId: `cus_${runId}`,
     sku: "pass_90d",
+    paymentStatus: "paid",
+    amountPaidCents: 3900,
+    currency: "usd",
     eventCreatedAt: t2,
   });
   assert.equal(res90.action, "activated-pass_90d");
@@ -193,6 +199,9 @@ try {
     userId,
     customerId: `cus_${runId}`,
     sku: "yearly_pro",
+    paymentStatus: "paid",
+    amountPaidCents: 7900,
+    currency: "usd",
     eventCreatedAt: tYearly,
   });
   assert.equal(yearlyRes.action, "upgraded-pro");

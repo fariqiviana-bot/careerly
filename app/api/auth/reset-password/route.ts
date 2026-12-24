@@ -7,7 +7,7 @@ import {
   hashPassword,
   revokeAllUserSessions,
 } from "@/lib/server/auth";
-import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { enforceRateLimit, resetRateLimit } from "@/lib/server/rate-limit";
 import { revokeAllUserMcpCredentials } from "@/lib/server/mcp-auth";
 
 export const runtime = "nodejs";
@@ -36,11 +36,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: consumed.reason }, { status: 400 });
     }
 
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: consumed.userId },
       data: { passwordHash: await hashPassword(parsed.data.password) },
+      select: { email: true },
     });
 
+    await resetRateLimit(`login:acct:${updatedUser.email.toLowerCase()}`).catch(() => {});
     const revokedSessions = await revokeAllUserSessions(consumed.userId);
     const mcpRevoked = await revokeAllUserMcpCredentials(consumed.userId);
     const res = NextResponse.json(

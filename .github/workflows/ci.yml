@@ -57,7 +57,7 @@ jobs:
         run: npm ci
 
       - name: Dependency Security Audit (Production Dependencies)
-        run: npm audit --omit=dev --audit-level=critical || true
+        run: npm audit --omit=dev --audit-level=critical
 
       - name: Validate PostgreSQL Prisma Schema & Migrations
         env:
@@ -75,8 +75,10 @@ jobs:
           npx prisma db push --skip-generate
           node -e 'const { PrismaClient } = require("@prisma/client"); (async () => { const p = new PrismaClient(); const res = await p.$queryRawUnsafe("PRAGMA journal_mode=WAL;"); console.log("SQLite journal_mode:", res); await p.$disconnect(); })();'
 
-      - name: TypeScript Strict Check
-        run: npm run typecheck
+      - name: TypeScript Strict Check & Tier-0 Freeze Gate
+        run: |
+          npm run typecheck
+          node scripts/check-tier0-freeze.mjs
 
       - name: Run Cycle 1-3 & Copy/Pricing Parity Verification Suite (Real Prisma & Security Gates)
         run: |
@@ -112,6 +114,16 @@ jobs:
 
       - name: Production Next.js Build
         run: npm run build
+
+      - name: Run Live Security Hardening Suite (SEC-1 through SEC-7)
+        run: |
+          node scripts/verify-sec-1-docx-and-cap.mjs
+          node scripts/verify-sec-2-billing-webhook.mjs
+          node scripts/verify-sec-3-ai-and-prompt-hardening.mjs
+          node scripts/verify-sec-4-oauth-and-revocation.mjs
+          node scripts/verify-sec-5-auth-and-middleware.mjs
+          node scripts/verify-sec-6-gdpr-and-hygiene.mjs
+          node scripts/verify-sec-7-final-hardening.mjs
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

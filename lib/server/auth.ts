@@ -80,7 +80,14 @@ export function toPublicUser(user: User) {
 
 export function shouldUseSecureCookie(_req?: NextRequest | Request): boolean {
   if (process.env.COOKIE_SECURE === "true") return true;
-  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.COOKIE_SECURE === "false") {
+    if (process.env.NODE_ENV !== "production") return false;
+    const origin = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "").trim().toLowerCase();
+    if (origin.startsWith("http://127.0.0.1") || origin.startsWith("http://localhost")) {
+      return false;
+    }
+    return true;
+  }
   return process.env.NODE_ENV === "production";
 }
 

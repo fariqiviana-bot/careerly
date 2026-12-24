@@ -106,10 +106,46 @@ try {
     },
   });
   assert.equal(passZero.status, 200);
-  assert.equal(passZero.json.action, "ignored-invalid-amount");
+  assert.equal(passZero.json.action, "ignored-unpaid-status");
   const afterPassZero = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   assert.equal(afterPassZero.plan, "free");
   console.log("[PASS] 1. H2a: One-time pass $0 + trialing rejected (user stays free)");
+
+  // 1b. Fail-closed: Stripe customer.subscription.created with status=incomplete and no amount MUST NOT grant Pro
+  const subIncomplete = await sendStripeWebhook({
+    id: "evt_sec7_sub_incomplete_1",
+    type: "customer.subscription.created",
+    created: Math.floor(Date.now() / 1000),
+    data: {
+      object: {
+        id: "sub_sec7_incomplete",
+        status: "incomplete",
+        metadata: { userId: user.id, sku: "monthly_pro" },
+      },
+    },
+  });
+  assert.equal(subIncomplete.status, 200);
+  assert.equal(subIncomplete.json.action, "ignored-unpaid-status");
+  const afterIncomplete = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(afterIncomplete.plan, "free");
+
+  // 1c. Fail-closed: checkout.session.completed with missing payment_status / amount MUST NOT grant Pro
+  const checkoutMissing = await sendStripeWebhook({
+    id: "evt_sec7_checkout_missing_1",
+    type: "checkout.session.completed",
+    created: Math.floor(Date.now() / 1000),
+    data: {
+      object: {
+        client_reference_id: user.id,
+        metadata: { userId: user.id, sku: "monthly_pro" },
+      },
+    },
+  });
+  assert.equal(checkoutMissing.status, 200);
+  assert.equal(checkoutMissing.json.action, "ignored-unpaid-status");
+  const afterMissing = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(afterMissing.plan, "free");
+  console.log("[PASS] 1b-c. Fail-closed: incomplete subscription & missing-payment checkout rejected");
 
   // 2. H2b: Subscription $0 with subscriptionStatus=trialing must be allowed
   const subTrial = await sendStripeWebhook({
