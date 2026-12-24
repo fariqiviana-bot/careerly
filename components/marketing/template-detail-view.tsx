@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -42,6 +42,19 @@ export function TemplateDetailView({ item, related }: TemplateDetailViewProps) {
   const [docKind, setDocKind] = useState<"resume" | "cover" | "references">("resume");
   const [size, setSize] = useState<"a4" | "letter">("a4");
   const [pages, setPages] = useState<number>(tpl.pages[0] || 1);
+  const consumedOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (!authenticated || consumedOpenRef.current || typeof window === "undefined") return;
+    const openParam = new URLSearchParams(window.location.search).get("open");
+    if (openParam !== "1") return;
+    consumedOpenRef.current = true;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("open");
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+    void handleOpenInStudio();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated]);
 
   const activePreview = previewOf(tpl.id, docKind, pages, size);
   const activeDocx = fileOf(tpl.id, docKind, size, "docx", pages);

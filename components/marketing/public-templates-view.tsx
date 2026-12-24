@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TEMPLATE_CATALOG, previewOf, fileOf, gdocOf, type Tpl } from "@/lib/template-catalog";
@@ -43,6 +43,20 @@ export function PublicTemplatesView() {
   const [docKind, setDocKind] = useState<"resume" | "cover" | "references">("resume");
   const [size, setSize] = useState<"a4" | "letter">("a4");
   const [pages, setPages] = useState(1);
+  const consumedTemplateRef = useRef(false);
+
+  useEffect(() => {
+    if (consumedTemplateRef.current || typeof window === "undefined") return;
+    const tplParam = new URLSearchParams(window.location.search).get("template");
+    if (!tplParam) return;
+    const matched = TEMPLATE_CATALOG.find((t) => t.id === tplParam);
+    if (!matched) return;
+    consumedTemplateRef.current = true;
+    setSel(matched);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("template");
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+  }, []);
 
   const list = useMemo(
     () => TEMPLATE_CATALOG.filter((t) => matchesFilter(t, filter)),

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -94,6 +94,25 @@ export function PricingView() {
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedPlanLabel, setSelectedPlanLabel] = useState<string | null>(null);
+  const consumedPlanRef = useRef(false);
+
+  useEffect(() => {
+    if (!authenticated || consumedPlanRef.current || typeof window === "undefined") return;
+    const planParam = new URLSearchParams(window.location.search).get("plan");
+    if (!planParam) return;
+    consumedPlanRef.current = true;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("plan");
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+    if (planParam === "monthly") {
+      void handleMonthlyCheckout();
+    } else if (planParam === "pass_30d") {
+      void handlePassSelect("pass_30d", `${PLAN_PRICING.pass30dDays}-Day Job Hunt Pass (${PLAN_PRICING.pass30dUsd})`);
+    } else if (planParam === "pass_90d") {
+      void handlePassSelect("pass_90d", `${PLAN_PRICING.pass90dDays}-Day Job Hunt Pass (${PLAN_PRICING.pass90dUsd})`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated]);
 
   const isPro = entitlements?.tier === "pro";
   const currentSku = entitlements?.sku || (isPro ? "pro" : "free");
