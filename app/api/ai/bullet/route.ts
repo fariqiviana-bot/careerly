@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, readBoundedJson } from "@/lib/server/ai-guard";
 import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJson } from "@/lib/server/ai-client";
 import { mergeFactCheckResults, verifyAndSanitizeAiText } from "@/lib/server/ai-fact-guard";
 
@@ -9,10 +9,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const BulletReqSchema = z.object({
-  role: z.string().optional().default("Professional"),
-  company: z.string().optional().default(""),
-  existingBullet: z.string().optional().default(""),
-  keyword: z.string().optional().default(""),
+  role: z.string().max(180).optional().default("Professional"),
+  company: z.string().max(180).optional().default(""),
+  existingBullet: z.string().max(2000).optional().default(""),
+  keyword: z.string().max(180).optional().default(""),
   tone: z.enum(["impact", "concise", "leadership"]).optional().default("impact"),
   count: z.number().int().min(1).max(4).optional().default(3),
 });
@@ -57,7 +57,9 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const raw = await req.json().catch(() => null);
+    const bodyRes = await readBoundedJson(req, 128 * 1024);
+    if (!bodyRes.ok) return bodyRes.response;
+    const raw = bodyRes.data;
     const parsed = BulletReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -105,9 +107,9 @@ export async function POST(req: NextRequest) {
       });
 
       if (req.signal.aborted || (!ai.ok && ai.aborted)) {
-        // Never refund Free credit when user manually aborts the request
-        actualWords = 0;
-        await guard.reconcile(0);
+        // Never refund Free credit or Pro/Trial reserved words when user manually aborts
+        actualWords = guard.reservedWords;
+        await guard.reconcile(guard.reservedWords);
         return NextResponse.json(
           { error: "Request aborted", code: "REQUEST_ABORTED" },
           { status: 499, headers: { "Cache-Control": "no-store" } }

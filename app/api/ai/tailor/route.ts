@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, readBoundedJson } from "@/lib/server/ai-guard";
 import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
 import { mergeFactCheckResults, verifyAndSanitizeAiText, type FactCheckResult } from "@/lib/server/ai-fact-guard";
 import {
@@ -19,10 +19,10 @@ export const dynamic = "force-dynamic";
 
 const TailorReqSchema = z.object({
   content: z.record(z.any()),
-  seriesId: z.string().optional().default("11"),
-  jobTitle: z.string().optional().default(""),
-  company: z.string().optional().default(""),
-  jobDescription: z.string().min(10, "Please provide a job description or role summary."),
+  seriesId: z.string().max(40).optional().default("11"),
+  jobTitle: z.string().max(180).optional().default(""),
+  company: z.string().max(180).optional().default(""),
+  jobDescription: z.string().min(10, "Please provide a job description or role summary.").max(30_000),
   level: z.enum(["conservative", "balanced", "turbo"]).optional().default("balanced"),
 });
 
@@ -262,7 +262,9 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const raw = await req.json().catch(() => null);
+    const bodyRes = await readBoundedJson(req, 256 * 1024);
+    if (!bodyRes.ok) return bodyRes.response;
+    const raw = bodyRes.data;
     const parsed = TailorReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -353,7 +355,7 @@ export async function POST(req: NextRequest) {
           });
 
           if (writer.aborted || (!ai.ok && ai.aborted)) {
-            actualWords = Math.max(1, countWords(streamedChars));
+            actualWords = Math.max(guard.reservedWords, countWords(streamedChars));
             return;
           }
 

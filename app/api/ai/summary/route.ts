@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, readBoundedJson } from "@/lib/server/ai-guard";
 import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJson } from "@/lib/server/ai-client";
 import { mergeFactCheckResults, verifyAndSanitizeAiText } from "@/lib/server/ai-fact-guard";
 
@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 
 const SummaryReqSchema = z.object({
   content: z.record(z.any()),
-  targetRole: z.string().optional().default(""),
-  highlightSkills: z.array(z.string()).optional().default([]),
+  targetRole: z.string().max(180).optional().default(""),
+  highlightSkills: z.array(z.string().max(80)).max(30).optional().default([]),
 });
 
 export interface SummaryVariant {
@@ -59,7 +59,9 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const raw = await req.json().catch(() => null);
+    const bodyRes = await readBoundedJson(req, 192 * 1024);
+    if (!bodyRes.ok) return bodyRes.response;
+    const raw = bodyRes.data;
     const parsed = SummaryReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -114,9 +116,9 @@ export async function POST(req: NextRequest) {
       });
 
       if (req.signal.aborted || (!ai.ok && ai.aborted)) {
-        // Never refund Free credit when user manually aborts the request
-        actualWords = 0;
-        await guard.reconcile(0);
+        // Never refund Free credit or Pro/Trial reserved words when user manually aborts
+        actualWords = guard.reservedWords;
+        await guard.reconcile(guard.reservedWords);
         return NextResponse.json(
           { error: "Request aborted", code: "REQUEST_ABORTED" },
           { status: 499, headers: { "Cache-Control": "no-store" } }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, readBoundedJson } from "@/lib/server/ai-guard";
 import { z } from "zod";
 import { callAiJson } from "@/lib/server/ai-client";
 
@@ -45,7 +45,9 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const raw = await req.json().catch(() => null);
+    const bodyRes = await readBoundedJson(req, 256 * 1024);
+    if (!bodyRes.ok) return bodyRes.response;
+    const raw = bodyRes.data;
     const parsed = TranslateReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -99,8 +101,8 @@ export async function POST(req: NextRequest) {
       });
 
       if (req.signal.aborted || (!ai.ok && ai.aborted)) {
-        actualWords = 0;
-        await guard.reconcile(0);
+        actualWords = guard.reservedWords;
+        await guard.reconcile(guard.reservedWords);
         return NextResponse.json(
           { error: "Request aborted", code: "REQUEST_ABORTED" },
           { status: 499, headers: { "Cache-Control": "no-store" } }
