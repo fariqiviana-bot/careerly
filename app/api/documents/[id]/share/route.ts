@@ -54,14 +54,6 @@ export async function POST(
       return NextResponse.json({ error: "Save document first before sharing." }, { status: 404 });
     }
 
-    const targetActive = typeof body.active === "boolean" ? body.active : true;
-    if (targetActive && isProSeries(doc.seriesId)) {
-      const tplCheck = assertFeature(auth.user, "premiumTemplate", {
-        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Ivy League, Single Column, or Minimal) or upgrade to Pro.",
-      });
-      if (!tplCheck.ok) return tplCheck.response;
-    }
-
     let parsedExpiresAt: Date | null | undefined = undefined;
     if (body.expiresInDays === null || body.expiresInDays === 0) {
       parsedExpiresAt = null;
@@ -75,11 +67,26 @@ export async function POST(
       orderBy: { createdAt: "desc" },
     });
 
+    const targetActive = typeof body.active === "boolean"
+      ? body.active
+      : existing
+        ? existing.active
+        : true;
+
+    if (targetActive && isProSeries(doc.seriesId)) {
+      const tplCheck = assertFeature(auth.user, "premiumTemplate", {
+        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Ivy League, Single Column, or Minimal) or upgrade to Pro.",
+      });
+      if (!tplCheck.ok) return tplCheck.response;
+    }
+
     if (existing) {
+      const reEnabling = !existing.active && targetActive === true;
       const updated = await prisma.shareLink.update({
         where: { id: existing.id },
         data: {
           active: targetActive,
+          ...(reEnabling ? { token: randomBytes(12).toString("base64url") } : {}),
           showContact: typeof body.showContact === "boolean" ? body.showContact : existing.showContact,
           ...(parsedExpiresAt !== undefined ? { expiresAt: parsedExpiresAt } : {}),
         },

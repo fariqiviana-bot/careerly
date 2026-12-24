@@ -47,6 +47,7 @@ export function CreateResumeModal({
   const { createDocOnServer } = useStore();
   const [creating, setCreating] = useState(false);
   const [limitError, setLimitError] = useState<string | null>(null);
+  const [limitIsPaywall, setLimitIsPaywall] = useState(false);
   const [mode, setMode] = useState<StepMode>("hub");
   const [selectedSeries, setSelectedSeries] = useState<string>(defaultSeries);
   const [docTitle, setDocTitle] = useState("");
@@ -138,6 +139,7 @@ export function CreateResumeModal({
       });
       if (!res.ok) {
         setLimitError(res.error);
+        setLimitIsPaywall(Boolean(res.paywall));
         toast.error(res.error);
         return;
       }
@@ -182,6 +184,7 @@ export function CreateResumeModal({
     );
     if (!res.ok) {
       setLimitError(res.error);
+      setLimitIsPaywall(Boolean(res.paywall));
       toast.error(res.error);
       return;
     }
@@ -224,20 +227,22 @@ export function CreateResumeModal({
           className="mb-4 flex flex-col gap-2.5 rounded-xl border border-[#d6b89c] bg-[#fdf6ee] p-3.5 text-xs text-[#4a3219] sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-2">
-            <Crown className="mt-0.5 h-4 w-4 shrink-0 text-[#9c5a18]" />
+            {limitIsPaywall && <Crown className="mt-0.5 h-4 w-4 shrink-0 text-[#9c5a18]" />}
             <span>{limitError}</span>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 shrink-0 rounded-full bg-[#2e4636] px-3.5 text-xs text-[#f7f4ee] hover:bg-[#23362a]"
-            onClick={() => {
-              resetAndClose();
-              router.push("/pricing");
-            }}
-          >
-            See Plans
-          </Button>
+          {limitIsPaywall && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 shrink-0 rounded-full bg-[#2e4636] px-3.5 text-xs text-[#f7f4ee] hover:bg-[#23362a]"
+              onClick={() => {
+                resetAndClose();
+                router.push("/pricing");
+              }}
+            >
+              See Plans
+            </Button>
+          )}
         </div>
       )}
       {mode === "hub" && (

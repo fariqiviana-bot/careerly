@@ -283,6 +283,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     docs,
     addDoc,
     authenticated,
+    createDocOnServer,
     updateDoc,
     translateDoc,
     resetDocToTemplateSample,
@@ -1748,7 +1749,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       if (existing) {
         setShareLink(existing);
       } else {
-        const created = await apiUpsertShareLink(doc.id, { active: true, showContact: true });
+        const created = await apiUpsertShareLink(doc.id, { active: true, showContact: false });
         setShareLink(created);
       }
     } catch (err: any) {
@@ -1871,7 +1872,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
     }
   };
 
-  const handleAcceptAndSaveTailoredCopy = () => {
+  const handleAcceptAndSaveTailoredCopy = async () => {
     if (!tailorPreview) return;
     const tailoredContent = buildTailoredPreviewContent(doc.content, tailorPreview.proposals);
     const cleanBase = (doc.title || "Resume").replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
@@ -1879,7 +1880,7 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       ? `${tailorPreview.company} · ${tailorPreview.jobTitle || cleanBase}`
       : `${cleanBase} (Tailored)`;
 
-    const created = addDoc("tailored", copyTitle, {
+    const res = await createDocOnServer("tailored", copyTitle, {
       series: sId,
       template: sId,
       content: tailoredContent,
@@ -1889,10 +1890,14 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
       tailoredCompany: tailorPreview.company,
       tailoredJd: tailorPreview.jobDescription,
     });
+    if (!res.ok) {
+      toast.error(res.error || "Could not save tailored copy.");
+      return;
+    }
     setTailorPreview(null);
     setTailorResetSignal((n) => n + 1);
     toast.success(`Saved tailored copy "${copyTitle}" (original untouched)`);
-    router.push(`/editor/${created.id}`);
+    router.push(`/editor/${res.doc.id}`);
   };
 
   const handleRejectAllTailorPreview = () => {
@@ -3311,14 +3316,18 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
           handlePatchContent(merged);
           toast.success("Imported sections applied (previous version auto-backed up)");
         }}
-        onCreateNewFromImport={(merged, title) => {
-          const created = addDoc("resume", title, {
+        onCreateNewFromImport={async (merged, title) => {
+          const res = await createDocOnServer("resume", title, {
             series: sId,
             template: sId,
             content: merged,
           });
+          if (!res.ok) {
+            toast.error(res.error || "Could not create resume from import.");
+            return;
+          }
           toast.success(`Created "${title}" from imported resume`);
-          router.push(`/editor/${created.id}`);
+          router.push(`/editor/${res.doc.id}`);
         }}
       />
 
@@ -3363,12 +3372,37 @@ function EditorStudioInner({ doc }: { doc: Doc }) {
                 <Switch
                   checked={shareLink.showContact}
                   onCheckedChange={async (v) => {
-                    const updated = await apiUpsertShareLink(doc.id, { showContact: v });
+                    const updated = await apiUpsertShareLink(doc.id, { showContact: v, active: shareLink.active });
                     setShareLink(updated);
                     toast.success(v ? "Contact details visible on link" : "Contact details hidden on link");
                   }}
                 />
               </div>
+
+              {shareLink.active && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-lg border-destructive/30 text-xs text-destructive hover:bg-destructive/10"
+                    onClick={async () => {
+                      try {
+                        const r = await fetch(`/api/documents/${encodeURIComponent(doc.id)}/share`, {
+                          method: "DELETE",
+                        });
+                        if (!r.ok) throw new Error("Failed to revoke link");
+                        setShareLink({ ...shareLink, active: false });
+                        toast.success("Share link permanently revoked");
+                      } catch (err: any) {
+                        toast.error(err?.message || "Could not revoke share link");
+                      }
+                    }}
+                  >
+                    Revoke Link
+                  </Button>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 <Input

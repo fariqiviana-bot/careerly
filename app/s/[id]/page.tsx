@@ -17,11 +17,19 @@ export default async function SharedResumeServerPage(props: {
     where: { token },
     select: {
       id: true,
+      active: true,
+      expiresAt: true,
       document: { select: { deletedAt: true } },
     },
   });
 
-  if (!share || !share.document || share.document.deletedAt) {
+  if (
+    !share ||
+    !share.active ||
+    (share.expiresAt && share.expiresAt.getTime() < Date.now()) ||
+    !share.document ||
+    share.document.deletedAt
+  ) {
     notFound();
   }
 

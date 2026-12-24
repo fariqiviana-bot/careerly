@@ -2755,12 +2755,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         setTracker(SEED_TRACK);
       }
     } catch (err) { console.warn("[store]", err); }
+    finally {
+      storageReadyRef.current = true;
+    }
   }, []);
 
   const signingOutRef = React.useRef(false);
+  const storageReadyRef = React.useRef(false);
+  const authReadyRef = React.useRef(false);
 
   useEffect(() => {
-    if (signingOutRef.current) return;
+    if (signingOutRef.current || !storageReadyRef.current) return;
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/login")) return;
     const stripAnyDataUri = (val: any) =>
       typeof val === "string" && val.startsWith("data:image/") ? "" : val;
@@ -3155,20 +3160,33 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     const matchedSeries =
       (SERIES_CATALOG.find((s) => s.id === String(rawTpl))?.id || SERIES_CATALOG.find((s) => s.id === String(rawTpl).replace(/[^0-9]/g, ""))?.id || "11");
     const newId = createDocumentFromSeries(matchedSeries, title);
-    const created = documents.find((d) => d.id === newId) || {
+    const baseDoc = documents.find((d) => d.id === newId) || {
       id: newId,
       title,
       seriesId: matchedSeries,
-      targetRole: "Professional",
-      language: "English",
+      targetRole: opts.tailoredJobTitle || "Professional",
+      language: opts.language || "English",
       updatedAt: new Date().toISOString(),
       atsScore: 95,
-      activeTab: "resume" as const,
+      activeTab: (_type === "cover" ? "cover" : "resume") as "resume" | "cover" | "references",
       style: cloneStyle(matchedSeries),
       sectionOrder: cloneSections(),
       content: cloneContent(matchedSeries),
     };
-    return mapResumeDocToLegacyDoc(created);
+    if (opts.content || opts.settings || opts.visibility) {
+      updateDoc(newId, {
+        ...(opts.content ? { content: opts.content } : {}),
+        ...(opts.settings ? { settings: opts.settings } : {}),
+        ...(opts.visibility ? { visibility: opts.visibility } : {}),
+      });
+    }
+    const mapped = mapResumeDocToLegacyDoc(baseDoc);
+    return {
+      ...mapped,
+      ...(opts.content ? { content: opts.content as any } : {}),
+      ...(opts.settings ? { settings: opts.settings } : {}),
+      ...(opts.visibility ? { visibility: opts.visibility } : {}),
+    };
   };
 
   const updateDoc = (id: string, patch: Partial<Doc>) => {
@@ -3368,7 +3386,18 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     title: string,
     opts: Partial<Doc> = {}
   ): Promise<{ ok: true; doc: Doc } | { ok: false; error: string; paywall?: any }> => {
-    if (!authenticated) {
+    let isAuth = authenticated;
+    if (!authReadyRef.current) {
+      try {
+        const me = await apiGetMe();
+        isAuth = Boolean(me.authenticated && me.user);
+        if (isAuth) setAuthenticated(true);
+        authReadyRef.current = true;
+      } catch {
+        return { ok: false, error: "Could not verify your session. Please refresh and try again." };
+      }
+    }
+    if (!isAuth) {
       const localDoc = addDoc(type, title, opts);
       return { ok: true, doc: localDoc };
     }
@@ -3399,6 +3428,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       title: title || `${series.name} Resume`,
       seriesId: series.id,
       ...(opts.content ? { content: opts.content } : {}),
+      ...(opts.settings ? { settings: opts.settings } : {}),
+      ...(opts.visibility ? { visibility: opts.visibility } : {}),
       ...(opts.label ? { label: opts.label } : {}),
       ...(opts.tailoredJobTitle ? { targetJobTitle: opts.tailoredJobTitle } : {}),
       ...(opts.tailoredCompany ? { targetCompany: opts.tailoredCompany } : {}),
@@ -3516,10 +3547,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (!me.authenticated || !me.user) {
           setAuthenticated(false);
+          authReadyRef.current = true;
           hydrateGuestWorkspaceFromStorage();
           return;
         }
         setAuthenticated(true);
+        authReadyRef.current = true;
         setUserState((prev) => ({
           ...prev,
           name: me.user!.name,
@@ -3545,6 +3578,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
             setDocuments([]);
           }
         }
+        storageReadyRef.current = true;
       } catch (err) {
         console.warn("[store] DB workspace hydration warning:", err);
       }
