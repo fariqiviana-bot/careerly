@@ -6,8 +6,12 @@ test.describe("Phase 5 Production Gate (Healthcheck, PII-Safe Logger, 22-Route A
   test.setTimeout(120_000);
 
   test("1. Healthcheck (/api/health), PII-Free Structured Logger & Branded 404", async ({ request }) => {
-    // 1a. Health endpoint reports healthy DB & runtime metrics with no-store
-    const hRes = await request.get("/api/health");
+    // 1a. Unauthenticated /api/health returns minimal ok payload; detailed metrics require ADMIN_API_SECRET in production
+    const hPub = await request.get("/api/health");
+    expect(hPub.status()).toBe(200);
+    expect(hPub.headers()["cache-control"]).toContain("no-store");
+    const adminSecret = process.env.ADMIN_API_SECRET || "";
+    const hRes = await request.get("/api/health", adminSecret ? { headers: { Authorization: `Bearer ${adminSecret}` } } : undefined);
     expect(hRes.status()).toBe(200);
     expect(hRes.headers()["cache-control"]).toContain("no-store");
     const h = await hRes.json();
