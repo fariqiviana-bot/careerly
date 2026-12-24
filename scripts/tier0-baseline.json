@@ -1,5 +1,5 @@
 {
-  "commit": "533ba779ddbd743e2d5979019a379930b9e91622",
+  "commit": "788941471a9982c3a7df82cea358e014e2df9d6c",
   "lineEndingNormalization": "LF",
   "fileCount": 17,
   "files": {
@@ -17,7 +17,7 @@
     "components/dashboard/job-matches-section.tsx": "05d4b9faac12adcb0325986803bbc20d60673b663fc3fc048dfc0393f06413f5",
     "components/dashboard/progress-section.tsx": "dfe6623e4dbe83ff8905641198aed6dc594c9fab2c78f0bd1268d6eb3cb6d7ff",
     "components/dashboard/recent-docs-section.tsx": "25bf053e6626d74a0dd0ca5ae2a48f9d08a7c7237efbaf9776630c0143a8eaf9",
-    "components/marketing/landing-page.tsx": "5ef6dccf90920aaf0b7360ed327a1d52562cc811db6f8adc9ae38d6fd20982b5",
+    "components/marketing/landing-page.tsx": "635322f9b957137013c20e1df8f5e0a3388939e0184e99c55f3b2f58b487301b",
     "components/marketing/silk-ribbon-webgl.tsx": "a386c707f3bcd024e30ee20a2349b238fbb2e4756f14e73ec8e1c708234025c1",
     "design/dashboard-kit/tokens/app-tokens.css": "443c7600b1305e200fa439520acfb069a2a28839aa0eb80f20d6056d5c12de51"
   }

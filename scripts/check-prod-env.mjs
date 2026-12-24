@@ -26,14 +26,20 @@ if (!appUrl) {
   errors.push(`APP_URL/NEXT_PUBLIC_APP_URL must be a public https:// origin in production (got: ${appUrl}).`);
 }
 
+const hasLowEntropy = (val) => {
+  if (!val) return true;
+  if (new Set(val).size < 8) return true;
+  return /(changeme|placeholder|replace_me|your_secret|test_secret|example)/i.test(val);
+};
+
 const adminSecret = reqVar("ADMIN_API_SECRET");
 const cronSecret = reqVar("CRON_SECRET");
 if (strict) {
-  if (adminSecret.length < 24) {
-    errors.push("ADMIN_API_SECRET must be at least 24 characters in production.");
+  if (adminSecret.length < 24 || hasLowEntropy(adminSecret)) {
+    errors.push("ADMIN_API_SECRET must be at least 24 high-entropy characters (>=8 distinct chars) in production.");
   }
-  if (cronSecret.length < 24) {
-    errors.push("CRON_SECRET must be at least 24 characters in production.");
+  if (cronSecret.length < 24 || hasLowEntropy(cronSecret)) {
+    errors.push("CRON_SECRET must be at least 24 high-entropy characters (>=8 distinct chars) in production.");
   }
   if (adminSecret && cronSecret && adminSecret === cronSecret) {
     errors.push("ADMIN_API_SECRET must be distinct from CRON_SECRET.");

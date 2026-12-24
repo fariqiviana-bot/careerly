@@ -213,12 +213,22 @@ export function DocCard({ doc }: { doc: Doc }) {
                     if (copyId) toast.success("Document duplicated");
                     else toast.error("Failed to duplicate document");
                   } catch (err: any) {
-                    toast.error(err?.message || "Failed to duplicate document", {
-                      action: {
-                        label: "See Plans",
-                        onClick: () => router.push("/pricing"),
-                      },
-                    });
+                    const isPaywall =
+                      err?.name === "PaywallError" ||
+                      err?.code === "PAYWALL_LIMIT_REACHED" ||
+                      err?.status === 402 ||
+                      err?.status === 403;
+                    toast.error(
+                      err?.message || "Failed to duplicate document",
+                      isPaywall
+                        ? {
+                            action: {
+                              label: "See Plans",
+                              onClick: () => router.push("/pricing"),
+                            },
+                          }
+                        : undefined
+                    );
                   } finally {
                     setBusyAction(null);
                   }
