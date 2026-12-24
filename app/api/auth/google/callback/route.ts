@@ -9,6 +9,7 @@ import {
   shouldUseSecureCookie,
 } from "@/lib/server/auth";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { sanitizeNextRedirect } from "@/lib/safe-redirect";
 import { logger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
@@ -103,9 +104,17 @@ export async function GET(req: NextRequest) {
     }
 
     const { token, expiresAt } = await createSessionForUser(user.id);
-    const res = NextResponse.redirect(new URL("/", baseUrl));
+    const safeNext = sanitizeNextRedirect(cookieStore.get("fnv_oauth_next")?.value, "/dashboard");
+    const res = NextResponse.redirect(new URL(safeNext, baseUrl));
     attachSessionCookie(res, token, expiresAt, req);
     res.cookies.set(GOOGLE_STATE_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: shouldUseSecureCookie(req),
+      path: "/",
+      maxAge: 0,
+    });
+    res.cookies.set("fnv_oauth_next", "", {
       httpOnly: true,
       sameSite: "lax",
       secure: shouldUseSecureCookie(req),

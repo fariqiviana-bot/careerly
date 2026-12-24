@@ -34,6 +34,8 @@ COPY --from=builder --chown=pwuser:pwuser /app/public ./public
 COPY --from=builder --chown=pwuser:pwuser /app/prisma ./prisma
 COPY --from=builder --chown=pwuser:pwuser /app/next.config.ts ./next.config.ts
 COPY --from=builder --chown=pwuser:pwuser /app/scripts/check-prod-env.mjs ./scripts/check-prod-env.mjs
+COPY --from=builder --chown=pwuser:pwuser /app/scripts/backup-postgres.sh ./scripts/backup-postgres.sh
+RUN chmod +x ./scripts/backup-postgres.sh
 
 ENV AUTO_MIGRATE=true
 USER pwuser

@@ -51,13 +51,13 @@ export function getClientIp(req: Request): string {
   const trustCloudflare = process.env.TRUST_CLOUDFLARE === "true";
   const isVercel = process.env.VERCEL === "1";
 
-  // Only trust proxy-injected IP headers when deployed behind that verified proxy
-  if (trustCloudflare || trustProxy) {
+  // Only trust provider-specific IP headers when deployed behind that exact verified provider
+  if (trustCloudflare) {
     const cfIp = req.headers.get("cf-connecting-ip")?.trim();
     if (cfIp) return cfIp;
   }
 
-  if (isVercel || trustProxy) {
+  if (isVercel) {
     const vercelIp = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
     if (vercelIp) return vercelIp;
   }

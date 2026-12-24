@@ -1,33 +1,60 @@
-# Farnavi Production Deployment & Recovery Runbook
+# Farnavi Production Deployment Guide
 
-## 1. Build Docker Image (PostgreSQL + Baked Production Origin)
-```bash
-docker build \
-  --build-arg DB_PROVIDER=postgresql \
-  --build-arg NEXT_PUBLIC_APP_URL=https://www.farnavi.com \
-  -t farnavi:prod .
-```
+## 1. Required Production Environment Variables
+Copy `.env.example` to `.env.production` and set:
+- `NODE_ENV=production`
+- `DATABASE_URL` (PostgreSQL connection URL) and `DIRECT_URL` (direct PostgreSQL URL for Prisma migrations)
+- `APP_URL` and `NEXT_PUBLIC_APP_URL` (exact public `https://` origin, e.g. `https://farnavi.com`)
+- `ADMIN_API_SECRET` (>= 24 random chars) and `CRON_SECRET` (>= 24 random chars, distinct from `ADMIN_API_SECRET`)
+- `ALLOW_DEMO_AUTH=false` and `COOKIE_SECURE=true`
+- `TRUST_CLOUDFLARE=true` (ONLY behind Cloudflare) OR `TRUST_PROXY=true` (ONLY behind nginx/Caddy that strips client-supplied proxy headers)
+- `DODO_PAYMENTS_API_KEY` + `DODO_PAYMENTS_WEBHOOK_KEY` (or `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`)
+- `RESEND_API_KEY` + verified `EMAIL_FROM` domain (SPF/DKIM/DMARC configured)
+- `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (recommended for multi-instance rate limiting)
 
-## 2. Required Production Environment Variables
-- `DATABASE_URL` & `DIRECT_URL` (managed PostgreSQL 16)
-- `APP_URL=https://www.farnavi.com` and `NEXT_PUBLIC_APP_URL=https://www.farnavi.com`
-- `ADMIN_API_SECRET` (>= 24 chars, distinct from `CRON_SECRET`)
-- `CRON_SECRET` (>= 24 chars)
-- `TRUST_CLOUDFLARE=true` (only behind Cloudflare) or `TRUST_PROXY=true` (only behind trusted reverse proxy)
-- `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` (shared rate limiting)
-- `RESEND_API_KEY` & `EMAIL_FROM` (verified domain with SPF/DKIM/DMARC)
-- Payment provider keys (`DODO_API_KEY` + webhook secret, or `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`)
-
-Validate before starting:
+Validate before deploying:
 ```bash
 NODE_ENV=production node scripts/check-prod-env.mjs
 ```
 
-## 3. Startup & Migrations
-Container entrypoint runs `check-prod-env.mjs`, applies pending Prisma migrations automatically when `AUTO_MIGRATE=true`, and starts Next.js as PID 1.
+## 2. Build & Run with Docker
+```bash
+docker build \
+  --build-arg NEXT_PUBLIC_APP_URL=https://farnavi.com \
+  -t farnavi:release-1 .
 
-## 4. Automated Backups & Verified Restore
-- Backup (daily via cron/host scheduler):
-  `DATABASE_URL="$DIRECT_URL" BACKUP_DIR=/var/backups/farnavi ./scripts/backup-postgres.sh`
-- Restore test into staging database:
-  `pg_restore --clean --if-exists --no-owner --dbname="$STAGING_DATABASE_URL" /var/backups/farnavi/farnavi_YYYYMMDDTHHMMSSZ.dump`
+docker run -d \
+  --name farnavi-web \
+  --restart unless-stopped \
+  --env-file .env.production \
+  -p 3000:3000 \
+  farnavi:release-1
+```
+
+On startup the container automatically runs:
+1. `node scripts/check-prod-env.mjs` (exits immediately if required secrets or unsafe flags are detected)
+2. `npx prisma migrate deploy` (when `AUTO_MIGRATE=true`, default)
+3. `next start -H 0.0.0.0`
+
+Verify health:
+```bash
+curl -fsS https://farnavi.com/api/health
+```
+
+## 3. Rollback Procedure
+Tag every release image (`farnavi:release-N`) and take a database backup before migrating:
+```bash
+docker stop farnavi-web && docker rm farnavi-web
+docker run -d --name farnavi-web --restart unless-stopped --env-file .env.production -p 3000:3000 farnavi:release-PREVIOUS
+```
+
+## 4. Automated Backups & Restore Drill
+Run daily via cron:
+```bash
+DATABASE_URL="$DIRECT_URL" bash scripts/backup-postgres.sh /var/backups/farnavi
+```
+
+Verify restore on a staging database:
+```bash
+pg_restore --clean --if-exists --no-owner --no-acl --dbname="$STAGING_DATABASE_URL" /var/backups/farnavi/farnavi_YYYYMMDDTHHMMSSZ_PID.dump
+```

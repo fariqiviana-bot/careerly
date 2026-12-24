@@ -78,17 +78,10 @@ export function toPublicUser(user: User) {
   };
 }
 
-export function shouldUseSecureCookie(req?: NextRequest | Request): boolean {
+export function shouldUseSecureCookie(_req?: NextRequest | Request): boolean {
   if (process.env.COOKIE_SECURE === "true") return true;
   if (process.env.COOKIE_SECURE === "false") return false;
-  if (process.env.NODE_ENV !== "production") return false;
-  if (req) {
-    const proto = (req.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
-    const host = (req.headers.get("host") || "").trim();
-    if (proto === "https") return true;
-    if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) return false;
-  }
-  return true;
+  return process.env.NODE_ENV === "production";
 }
 
 export async function createSessionForUser(userId: string) {
