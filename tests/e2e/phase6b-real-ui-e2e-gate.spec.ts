@@ -42,8 +42,8 @@ test.describe("Phase 6B Real-World Browser UI E2E Gate (Click-Only Journey, Live
       const titleInput = page.getByTestId("editor-title-input");
       await titleInput.fill("Aria Staff Engineer CV");
 
-      const firstNameInput = page.getByPlaceholder("e.g. Viana");
-      const lastNameInput = page.getByPlaceholder("e.g. Fariqi");
+      const firstNameInput = page.getByPlaceholder("e.g. Alex");
+      const lastNameInput = page.getByPlaceholder("e.g. Rivera");
       const roleInput = page.getByPlaceholder("e.g. Senior Product Designer, Registered Nurse");
 
       await firstNameInput.fill("Aria");

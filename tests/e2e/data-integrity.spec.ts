@@ -360,7 +360,7 @@ test.describe("Data Integrity, Persistence, Concurrency & Duplicate Isolation", 
     expect(copyUrl).not.toContain(origDocId);
 
     // Edit Name & Experience in the duplicated copy
-    await page.getByPlaceholder("e.g. Viana").fill("Marcus");
+    await page.getByPlaceholder("e.g. Alex").fill("Marcus");
     await page.locator("label", { hasText: /Last Name/i }).locator("..").locator('input:not([type="checkbox"])').fill("Vance");
 
     // Expand Experience section if collapsed and edit first Job Title
