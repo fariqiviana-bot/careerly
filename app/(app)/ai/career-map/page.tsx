@@ -61,8 +61,8 @@ export default function CareerMap() {
           })}
           <circle cx="400" cy="210" r="46" fill="#EDF4EF" />
           <circle cx="400" cy="210" r="46" fill="none" stroke="#22704C" strokeWidth="2" />
-          <text x="400" y="206" textAnchor="middle" fontSize="13" fontWeight="700" fill="#17432F">Viana</text>
-          <text x="400" y="222" textAnchor="middle" fontSize="10" fill="#17432F">You</text>
+          <text x="400" y="206" textAnchor="middle" fontSize="13" fontWeight="700" fill="#17432F">You</text>
+          <text x="400" y="222" textAnchor="middle" fontSize="10" fill="#17432F">Preview</text>
         </svg>
       </div>
       <p className="mt-3 text-center text-xs text-muted-foreground">Click a node for details · fits update when you change preferences.</p>

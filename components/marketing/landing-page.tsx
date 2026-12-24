@@ -9,6 +9,7 @@ import { useStore } from "@/lib/store";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { SilkRibbonWebGL } from "@/components/marketing/silk-ribbon-webgl";
 import { PromiseInteractiveDemo } from "@/components/marketing/promise-interactive-demo";
+import { LandingParserSection } from "@/components/marketing/landing-parser-section";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 import { MarketingFooter } from "@/components/marketing/footer";
@@ -1526,6 +1527,7 @@ export function LandingPage() {
           </BentoGrid>
         </div>
       </section>
+      <LandingParserSection />
 
       {/* =====================================================================
           SECTION 7: PRIVACY BAND (Exact v9 "Your story stays yours.")
@@ -1626,7 +1628,7 @@ export function LandingPage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
-                    <span>Clean watermark-free PDF on Series 11, 12, 14</span>
+                    <span>Clean watermark-free PDF on all Free templates</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-sage600)]" />
@@ -1721,7 +1723,7 @@ export function LandingPage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />
-                    <span>All {TOTAL_TEMPLATE_COUNT} locked series + 1:1 MS Word export</span>
+                    <span>All {TOTAL_TEMPLATE_COUNT} templates + 1:1 MS Word export</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--fnv-forest)]" />

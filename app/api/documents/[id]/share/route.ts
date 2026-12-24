@@ -54,12 +54,12 @@ export async function POST(
       return NextResponse.json({ error: "Save document first before sharing." }, { status: 404 });
     }
 
-    const targetActive = typeof body.active === "boolean" ? body.active : true;
-    if (targetActive && isProSeries(doc.seriesId)) {
-      const tplCheck = assertFeature(auth.user, "premiumTemplate", {
-        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Series 11, 12, or 14) or upgrade to Pro.",
-      });
-      if (!tplCheck.ok) return tplCheck.response;
+    let parsedExpiresAt: Date | null | undefined = undefined;
+    if (body.expiresInDays === null || body.expiresInDays === 0) {
+      parsedExpiresAt = null;
+    } else if (typeof body.expiresInDays === "number" && Number.isFinite(body.expiresInDays) && body.expiresInDays > 0) {
+      const clampedDays = Math.min(365, Math.max(1, Math.round(body.expiresInDays)));
+      parsedExpiresAt = new Date(Date.now() + clampedDays * 86_400_000);
     }
 
     const existing = await prisma.shareLink.findFirst({
@@ -67,12 +67,28 @@ export async function POST(
       orderBy: { createdAt: "desc" },
     });
 
+    const targetActive = typeof body.active === "boolean"
+      ? body.active
+      : existing
+        ? existing.active
+        : true;
+
+    if (targetActive && isProSeries(doc.seriesId)) {
+      const tplCheck = assertFeature(auth.user, "premiumTemplate", {
+        reason: "Public sharing of Pro design templates requires Pro. Switch to a free ATS template (Ivy League, Single Column, or Minimal) or upgrade to Pro.",
+      });
+      if (!tplCheck.ok) return tplCheck.response;
+    }
+
     if (existing) {
+      const reEnabling = !existing.active && targetActive === true;
       const updated = await prisma.shareLink.update({
         where: { id: existing.id },
         data: {
           active: targetActive,
+          ...(reEnabling ? { token: randomBytes(12).toString("base64url") } : {}),
           showContact: typeof body.showContact === "boolean" ? body.showContact : existing.showContact,
+          ...(parsedExpiresAt !== undefined ? { expiresAt: parsedExpiresAt } : {}),
         },
       });
       return NextResponse.json({ share: updated });
@@ -84,7 +100,8 @@ export async function POST(
         token,
         documentId: id,
         active: targetActive,
-        showContact: typeof body.showContact === "boolean" ? body.showContact : true,
+        showContact: typeof body.showContact === "boolean" ? body.showContact : false,
+        ...(parsedExpiresAt !== undefined ? { expiresAt: parsedExpiresAt } : {}),
       },
     });
 
@@ -92,5 +109,34 @@ export async function POST(
   } catch (err) {
     console.error("[POST /api/documents/[id]/share]", err);
     return NextResponse.json({ error: "Failed to update share link" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireSessionUser();
+    if (!auth.ok) return auth.response;
+
+    const { id } = await context.params;
+    const doc = await prisma.document.findFirst({
+      where: { id, userId: auth.user.id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!doc) {
+      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    }
+
+    const result = await prisma.shareLink.updateMany({
+      where: { documentId: id, active: true },
+      data: { active: false },
+    });
+
+    return NextResponse.json({ revoked: true, count: result.count });
+  } catch (err) {
+    console.error("[DELETE /api/documents/[id]/share]", err);
+    return NextResponse.json({ error: "Failed to revoke share link" }, { status: 500 });
   }
 }

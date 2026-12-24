@@ -380,7 +380,7 @@ export function DesignerPanel({
 
           {!isProTier && (
             <div className="rounded-xl border border-[#c9d7c2] bg-[#eef2ea]/75 px-3 py-2 text-[11px] leading-relaxed text-[#2e4636]">
-              All <strong>8 templates</strong> are open to edit &amp; preview. Ivy League, Single Column &amp; Minimal export clean watermark-free PDFs on Free; <strong>Pro Preview</strong> series unlock at Export &amp; Share.
+              All <strong>8 templates</strong> are open to edit &amp; preview. Ivy League, Single Column &amp; Minimal export clean watermark-free PDFs on Free; <strong>Pro Preview</strong> templates unlock at Export &amp; Share.
             </div>
           )}
           <div className="grid grid-cols-2 gap-2.5">

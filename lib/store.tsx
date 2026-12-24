@@ -254,31 +254,31 @@ export function calculateDocScore(content: Content): {
 }
 
 export const baseContent = (): Content => ({
-  name: "Viana Fariqi",
+  name: "Alex Rivera",
   role: "Product Designer",
-  email: "fariqiviana@gmail.com",
-  phone: "+98 912 000 0000",
-  location: "Tehran, Iran",
-  linkedin: "linkedin.com/in/viana-fariqi",
-  website: "farnavi.com",
+  email: "alex.rivera@example.com",
+  phone: "(555) 010-2400",
+  location: "Austin, TX",
+  linkedin: "linkedin.com/in/alex-rivera",
+  website: "alexrivera.example.com",
   summary: "Product designer with 4+ years shaping B2B SaaS. Shipped design systems used by 30+ engineers; lifted activation by 18%.",
   experience: [
-    { id: uid(), role: "Product Designer", company: "Rangin Agency", location: "Tehran", period: "Jan 2023 \u2013 Present", current: true, description: "Led redesign of onboarding; +18% activation. Built a 120-component design system." },
+    { id: uid(), role: "Product Designer", company: "Northstar Labs", location: "Austin, TX", period: "Jan 2023 \u2013 Present", current: true, description: "Led redesign of onboarding; +18% activation. Built a 120-component design system." },
   ],
   education: [
-    { id: uid(), degree: "BSc, Cellular & Molecular Biology", school: "University of Tehran", location: "Tehran", period: "Sep 2024 \u2013 Present", current: true },
+    { id: uid(), degree: "BSc, Human-Computer Interaction", school: "State University", location: "Austin, TX", period: "Sep 2018 \u2013 May 2022", current: false },
   ],
   skills: ["Figma", "Design Systems", "Prototyping", "User Research", "HTML/CSS", "Interaction Design"],
   extras: ["Projects", "Languages"],
   extraDetails: {
-    Projects: "Farnavi Career OS \u2013 Designed and built a full-stack career & resume platform.\nDesign System Kit \u2013 Created a 120-component token-driven UI library.",
-    Languages: "Persian (Native) \u00b7 English (Professional proficiency)",
+    Projects: "Design System Kit \u2013 Created a 120-component token-driven UI library.",
+    Languages: "English (Native)",
   },
   letter: {
     to: "Hiring Manager",
-    company: "Telgorithm",
-    subject: "Application for Marketing Manager",
-    body: "Dear Hiring Manager,\n\nI am writing to express my strong interest in the Marketing Manager position at Telgorithm. With over 4 years of experience shaping B2B SaaS products, building scalable design systems, and driving user activation up by 18%, I am confident in my ability to contribute immediately to your growth initiatives.\n\nThank you for your time and consideration.\n\nSincerely,\nViana Fariqi",
+    company: "Northstar Labs",
+    subject: "Application for Product Designer",
+    body: "Dear Hiring Manager,\n\nI am writing to express my strong interest in the Product Designer position. With over 4 years of experience shaping B2B SaaS products, building scalable design systems, and driving user activation up by 18%, I am confident in my ability to contribute immediately to your team.\n\nThank you for your time and consideration.\n\nSincerely,\nAlex Rivera",
   },
 });
 
@@ -2634,6 +2634,7 @@ export interface UnifiedAppStore {
   savedJobs: string[];
   toggleSaveJob: (id: string) => void;
   addDoc: (type: DocType, title: string, opts?: Partial<Doc>) => Doc;
+  createDocOnServer: (type: DocType, title: string, opts?: Partial<Doc>) => Promise<{ ok: true; doc: Doc } | { ok: false; error: string; paywall?: any }>;
   updateDoc: (id: string, patch: Partial<Doc>) => void;
   removeDoc: (id: string) => Promise<boolean>;
   renameDoc: (id: string, title: string) => Promise<boolean>;
@@ -2658,8 +2659,8 @@ const StoreContext = createContext<UnifiedAppStore | null>(null);
 const STORAGE_KEY = "farnavi_store_v36";
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
-  const [documents, setDocuments] = useState<ResumeDocument[]>(INITIAL_DOCUMENTS);
-  const [activeDocId, setActiveDocId] = useState<string>("d1");
+  const [documents, setDocuments] = useState<ResumeDocument[]>([]);
+  const [activeDocId, setActiveDocId] = useState<string>("");
   const [loadSampleOnTemplateSwitch, setLoadSampleOnTemplateSwitch] = useState<boolean>(false);
   const [historyPast, setHistoryPast] = useState<ResumeDocument[][]>([]);
   const [historyFuture, setHistoryFuture] = useState<ResumeDocument[][]>([]);
@@ -2684,7 +2685,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     resumeUploaded: true,
     matchChecked: true,
   });
-  const [tracker, setTracker] = useState<TrackItem[]>(SEED_TRACK);
+  const [tracker, setTracker] = useState<TrackItem[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([
     {
       id: "i1",
@@ -2699,7 +2700,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [autoConfigured, setAutoConfigured] = useState(false);
   const [savedJobs, setSavedJobs] = useState<string[]>(["j2"]);
 
-  useEffect(() => {
+  const hydrateGuestWorkspaceFromStorage = React.useCallback(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -2748,14 +2749,23 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(parsed.interviews)) {
           setInterviews(parsed.interviews);
         }
+      } else {
+        setDocuments(INITIAL_DOCUMENTS);
+        setActiveDocId("d1");
+        setTracker(SEED_TRACK);
       }
     } catch (err) { console.warn("[store]", err); }
+    finally {
+      storageReadyRef.current = true;
+    }
   }, []);
 
   const signingOutRef = React.useRef(false);
+  const storageReadyRef = React.useRef(false);
+  const authReadyRef = React.useRef(false);
 
   useEffect(() => {
-    if (signingOutRef.current) return;
+    if (signingOutRef.current || !storageReadyRef.current) return;
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/login")) return;
     const stripAnyDataUri = (val: any) =>
       typeof val === "string" && val.startsWith("data:image/") ? "" : val;
@@ -3150,20 +3160,33 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     const matchedSeries =
       (SERIES_CATALOG.find((s) => s.id === String(rawTpl))?.id || SERIES_CATALOG.find((s) => s.id === String(rawTpl).replace(/[^0-9]/g, ""))?.id || "11");
     const newId = createDocumentFromSeries(matchedSeries, title);
-    const created = documents.find((d) => d.id === newId) || {
+    const baseDoc = documents.find((d) => d.id === newId) || {
       id: newId,
       title,
       seriesId: matchedSeries,
-      targetRole: "Professional",
-      language: "English",
+      targetRole: opts.tailoredJobTitle || "Professional",
+      language: opts.language || "English",
       updatedAt: new Date().toISOString(),
       atsScore: 95,
-      activeTab: "resume" as const,
+      activeTab: (_type === "cover" ? "cover" : "resume") as "resume" | "cover" | "references",
       style: cloneStyle(matchedSeries),
       sectionOrder: cloneSections(),
       content: cloneContent(matchedSeries),
     };
-    return mapResumeDocToLegacyDoc(created);
+    if (opts.content || opts.settings || opts.visibility) {
+      updateDoc(newId, {
+        ...(opts.content ? { content: opts.content } : {}),
+        ...(opts.settings ? { settings: opts.settings } : {}),
+        ...(opts.visibility ? { visibility: opts.visibility } : {}),
+      });
+    }
+    const mapped = mapResumeDocToLegacyDoc(baseDoc);
+    return {
+      ...mapped,
+      ...(opts.content ? { content: opts.content as any } : {}),
+      ...(opts.settings ? { settings: opts.settings } : {}),
+      ...(opts.visibility ? { visibility: opts.visibility } : {}),
+    };
   };
 
   const updateDoc = (id: string, patch: Partial<Doc>) => {
@@ -3358,6 +3381,84 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const createDocOnServer = async (
+    type: DocType,
+    title: string,
+    opts: Partial<Doc> = {}
+  ): Promise<{ ok: true; doc: Doc } | { ok: false; error: string; paywall?: any }> => {
+    let isAuth = authenticated;
+    if (!authReadyRef.current) {
+      try {
+        const me = await apiGetMe();
+        isAuth = Boolean(me.authenticated && me.user);
+        if (isAuth) setAuthenticated(true);
+        authReadyRef.current = true;
+      } catch {
+        return { ok: false, error: "Could not verify your session. Please refresh and try again." };
+      }
+    }
+    if (!isAuth) {
+      const localDoc = addDoc(type, title, opts);
+      return { ok: true, doc: localDoc };
+    }
+    const rawTpl = opts.template || opts.series || "11";
+    const matchedSeries =
+      SERIES_CATALOG.find((s) => s.id === String(rawTpl))?.id ||
+      SERIES_CATALOG.find((s) => s.id === String(rawTpl).replace(/[^0-9]/g, ""))?.id ||
+      "11";
+    const series = SERIES_CATALOG.find((s) => s.id === matchedSeries) || SERIES_CATALOG[0];
+    const candidateId = "doc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    const draftDoc: ResumeDocument = {
+      id: candidateId,
+      title: title || `${series.name} Resume`,
+      seriesId: series.id,
+      targetRole: opts.tailoredJobTitle || series.WritePersona,
+      language: opts.language || "English",
+      updatedAt: new Date().toISOString(),
+      atsScore: series.ats ? 98 : 94,
+      activeTab: type === "cover" ? "cover" : "resume",
+      style: cloneStyle(series.id),
+      sectionOrder: cloneSections(),
+      content: cloneContent(series.id),
+    };
+    const dbType = type === "cover" ? "cover" : "resume";
+    const payload = buildDbPayloadFromDoc(draftDoc, {
+      id: candidateId,
+      type: dbType,
+      title: title || `${series.name} Resume`,
+      seriesId: series.id,
+      ...(opts.content ? { content: opts.content } : {}),
+      ...(opts.settings ? { settings: opts.settings } : {}),
+      ...(opts.visibility ? { visibility: opts.visibility } : {}),
+      ...(opts.label ? { label: opts.label } : {}),
+      ...(opts.tailoredJobTitle ? { targetJobTitle: opts.tailoredJobTitle } : {}),
+      ...(opts.tailoredCompany ? { targetCompany: opts.tailoredCompany } : {}),
+    });
+    try {
+      const saved = await apiUpsertDocument(payload);
+      if (!saved?.id) {
+        return { ok: false, error: "Server did not return a saved document. Please try again." };
+      }
+      upsertDocFromRemote(saved);
+      setActiveDocId(saved.id);
+      const createdResumeDoc: ResumeDocument = {
+        ...draftDoc,
+        id: saved.id,
+        title: saved.title || draftDoc.title,
+        seriesId: saved.seriesId || draftDoc.seriesId,
+        updatedAt: saved.updatedAt || draftDoc.updatedAt,
+      };
+      return { ok: true, doc: mapResumeDocToLegacyDoc(createdResumeDoc) };
+    } catch (err: any) {
+      const paywall = err?.name === "PaywallError" || err?.paywall ? (err.paywall || { reason: err.message }) : undefined;
+      return {
+        ok: false,
+        error: err?.message || "Could not create document. Please try again.",
+        ...(paywall ? { paywall } : {}),
+      };
+    }
+  };
+
   const duplicateDocument = async (id: string): Promise<string | null> => {
     const source = documents.find((d) => d.id === id) || activeDocument;
     if (!source) return null;
@@ -3377,8 +3478,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       upsertDocFromRemote(remoteCopy);
       setActiveDocId(remoteCopy.id);
       return remoteCopy.id;
-    } catch (err) {
+    } catch (err: any) {
       console.error("[store] duplicateDocument failed:", err);
+      if (err?.name === "PaywallError" || err?.status === 402 || err?.status === 403) {
+        throw err;
+      }
       return null;
     }
   };
@@ -3443,9 +3547,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (!me.authenticated || !me.user) {
           setAuthenticated(false);
+          authReadyRef.current = true;
+          hydrateGuestWorkspaceFromStorage();
           return;
         }
         setAuthenticated(true);
+        authReadyRef.current = true;
         setUserState((prev) => ({
           ...prev,
           name: me.user!.name,
@@ -3471,12 +3578,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
             setDocuments([]);
           }
         }
+        storageReadyRef.current = true;
       } catch (err) {
         console.warn("[store] DB workspace hydration warning:", err);
       }
     })();
     return () => { cancelled = true; };
-  }, [upsertDocFromRemote]);
+  }, [upsertDocFromRemote, hydrateGuestWorkspaceFromStorage]);
 
   const signOut = React.useCallback(async () => {
     signingOutRef.current = true;
@@ -3562,6 +3670,7 @@ return (
         toggleSaveJob: (id) =>
           setSavedJobs((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])),
         addDoc,
+        createDocOnServer,
         upsertDocFromRemote,
         authenticated,
         signOut,

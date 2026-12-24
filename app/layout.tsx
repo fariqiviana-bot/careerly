@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { StoreProvider } from "@/lib/store";
 import "./template-fonts.css";
 import "./globals.css";
+import "./farnavi-ui-tokens.css";
 
 import { getSiteUrlObject } from "@/lib/seo";
 

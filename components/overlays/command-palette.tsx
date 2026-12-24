@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Doc, Job, TrackItem } from "@/lib/store";
+import { FREE_MAX_RESUMES } from "@/lib/billing/plan-policy";
 
 export interface PaletteNavItem {
   href: string;
@@ -155,7 +156,7 @@ export function CommandPalette({
       {
         id: "act-new",
         group: "Actions",
-        title: atDocLimit ? "New document (3 of 3 used · See plans)" : "New document",
+        title: atDocLimit ? `New document (${FREE_MAX_RESUMES} of ${FREE_MAX_RESUMES} free resume used · See plans)` : "New document",
         sub: atDocLimit
           ? "Upgrade to create unlimited resumes and cover letters"
           : "Start from a template or import a PDF/DOCX",

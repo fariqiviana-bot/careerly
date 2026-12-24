@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,6 +26,7 @@ import {
   TOTAL_TEMPLATE_COUNT,
 } from "@/lib/billing/plan-policy";
 import { useStore, templateContentForSeries } from "@/lib/store";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 interface TemplateDetailViewProps {
@@ -36,11 +37,24 @@ interface TemplateDetailViewProps {
 export function TemplateDetailView({ item, related }: TemplateDetailViewProps) {
   const { seo, tpl } = item;
   const router = useRouter();
-  const { authenticated, addDoc } = useStore();
+  const { authenticated, createDocOnServer } = useStore();
 
   const [docKind, setDocKind] = useState<"resume" | "cover" | "references">("resume");
   const [size, setSize] = useState<"a4" | "letter">("a4");
   const [pages, setPages] = useState<number>(tpl.pages[0] || 1);
+  const consumedOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (!authenticated || consumedOpenRef.current || typeof window === "undefined") return;
+    const openParam = new URLSearchParams(window.location.search).get("open");
+    if (openParam !== "1") return;
+    consumedOpenRef.current = true;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("open");
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+    void handleOpenInStudio();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated]);
 
   const activePreview = previewOf(tpl.id, docKind, pages, size);
   const activeDocx = fileOf(tpl.id, docKind, size, "docx", pages);
@@ -49,18 +63,22 @@ export function TemplateDetailView({ item, related }: TemplateDetailViewProps) {
   const activePdf = fileOf(tpl.id, docKind, size, "pdf", pages);
   const activeGdoc = gdocOf(tpl.id, docKind, size, pages);
 
-  const handleOpenInStudio = () => {
+  const handleOpenInStudio = async () => {
     if (!authenticated) {
-      router.push("/login?next=%2Fdocuments");
+      router.push(`/login?mode=register&next=${encodeURIComponent(`/templates/${seo.slug}?open=1`)}`);
       return;
     }
     const sample = templateContentForSeries(tpl.id);
-    const created = addDoc("resume", `${tpl.name} Resume`, {
+    const res = await createDocOnServer("resume", `${tpl.name} Resume`, {
       template: tpl.id,
       series: tpl.id,
       content: sample,
     });
-    router.push(`/editor/${created.id}`);
+    if (!res.ok) {
+      toast.error(res.error || "Could not create resume right now.");
+      return;
+    }
+    router.push(`/editor/${res.doc.id}`);
   };
 
   return (

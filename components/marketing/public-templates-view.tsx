@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TEMPLATE_CATALOG, previewOf, fileOf, gdocOf, type Tpl } from "@/lib/template-catalog";
@@ -12,6 +12,7 @@ import { FarnaviTag } from "@/components/ds/primitives";
 import { Button } from "@/components/ui/button";
 import { ResponsiveModal } from "@/components/shared";
 import { Crown, Download, ExternalLink, ScanSearch, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const FILTERS = [
@@ -36,12 +37,26 @@ function matchesFilter(t: Tpl, filterId: string): boolean {
 
 export function PublicTemplatesView() {
   const router = useRouter();
-  const { addDoc, authenticated } = useStore();
+  const { createDocOnServer, authenticated } = useStore();
   const [filter, setFilter] = useState<string>("All");
   const [sel, setSel] = useState<Tpl | null>(null);
   const [docKind, setDocKind] = useState<"resume" | "cover" | "references">("resume");
   const [size, setSize] = useState<"a4" | "letter">("a4");
   const [pages, setPages] = useState(1);
+  const consumedTemplateRef = useRef(false);
+
+  useEffect(() => {
+    if (consumedTemplateRef.current || typeof window === "undefined") return;
+    const tplParam = new URLSearchParams(window.location.search).get("template");
+    if (!tplParam) return;
+    const matched = TEMPLATE_CATALOG.find((t) => t.id === tplParam);
+    if (!matched) return;
+    consumedTemplateRef.current = true;
+    setSel(matched);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("template");
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+  }, []);
 
   const list = useMemo(
     () => TEMPLATE_CATALOG.filter((t) => matchesFilter(t, filter)),
@@ -55,20 +70,24 @@ export function PublicTemplatesView() {
     setPages(1);
   };
 
-  const handleUseInStudio = (t: Tpl) => {
+  const handleUseInStudio = async (t: Tpl) => {
     if (!authenticated) {
       setSel(null);
-      router.push(`/login?next=${encodeURIComponent("/templates")}`);
+      router.push(`/login?mode=register&next=${encodeURIComponent(`/templates?template=${t.id}`)}`);
       return;
     }
     const sample = templateContentForSeries(t.id);
-    const d = addDoc("resume", `${t.name} Resume`, {
+    const res = await createDocOnServer("resume", `${t.name} Resume`, {
       template: t.id,
       series: t.id,
       content: sample,
     });
+    if (!res.ok) {
+      toast.error(res.error || "Could not create resume right now.");
+      return;
+    }
     setSel(null);
-    router.push(`/editor/${d.id}`);
+    router.push(`/editor/${res.doc.id}`);
   };
 
   return (

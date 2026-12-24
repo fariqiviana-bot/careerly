@@ -9,7 +9,7 @@ async function registerViaUi(page: Page, name: string, email: string, password: 
   await page.getByRole("button", { name: /Create Account/i }).first().click();
   await page.getByPlaceholder("Sara Mohammadi").fill(name);
   await page.getByPlaceholder("you@example.com").fill(email);
-  await page.getByPlaceholder("At least 6 characters").fill(password);
+  await page.getByPlaceholder("At least 8 characters").fill(password);
   await page.locator("form").getByRole("button", { name: /^Create Account$/i }).click();
   await page.waitForURL((u) => !u.pathname.includes("/login"), { timeout: 15_000 });
 }

@@ -4,6 +4,13 @@ import { LegalPageShell } from "@/components/marketing/legal-shell";
 export const metadata: Metadata = {
   title: "Privacy Policy — Farnavi",
   description: "How Farnavi collects, protects, exports, and deletes your personal and resume data.",
+  alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "Privacy Policy — Farnavi",
+    description: "How Farnavi collects, protects, exports, and deletes your personal and resume data.",
+    url: "/privacy",
+    type: "website",
+  },
 };
 
 export default function PrivacyPage() {

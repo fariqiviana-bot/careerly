@@ -5,7 +5,7 @@ async function registerViaUi(page: Page, name: string, email: string, password: 
   await page.getByRole("button", { name: /Create Account/i }).first().click();
   await page.getByPlaceholder("Sara Mohammadi").fill(name);
   await page.getByPlaceholder("you@example.com").fill(email);
-  await page.getByPlaceholder("At least 6 characters").fill(password);
+  await page.getByPlaceholder("At least 8 characters").fill(password);
   await page.locator("form").getByRole("button", { name: /^Create Account$/i }).click();
   await page.waitForURL((u) => !u.pathname.includes("/login"), { timeout: 15_000 });
 }
@@ -360,7 +360,7 @@ test.describe("Data Integrity, Persistence, Concurrency & Duplicate Isolation", 
     expect(copyUrl).not.toContain(origDocId);
 
     // Edit Name & Experience in the duplicated copy
-    await page.getByPlaceholder("e.g. Viana").fill("Marcus");
+    await page.getByPlaceholder("e.g. Alex").fill("Marcus");
     await page.locator("label", { hasText: /Last Name/i }).locator("..").locator('input:not([type="checkbox"])').fill("Vance");
 
     // Expand Experience section if collapsed and edit first Job Title

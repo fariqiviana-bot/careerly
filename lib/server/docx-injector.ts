@@ -1039,8 +1039,26 @@ export function buildPlainTextExport(content: Record<string, any>, opts?: Export
         }
       }
     } else if (sec === "skills") {
-      const skills = Array.isArray(c.skills) ? c.skills.filter(Boolean) : [];
-      const tech = Array.isArray(c.technicalSkills) ? c.technicalSkills.filter(Boolean) : [];
+      const toSkillText = (item: any): string =>
+        typeof item === "string"
+          ? item.trim()
+          : String(item?.name || item?.label || item?.title || "").trim();
+      const rawSkills = [
+        ...(Array.isArray(c.skills) ? c.skills : []),
+        ...(Array.isArray(c.areasOfExpertise) ? c.areasOfExpertise : []),
+      ]
+        .map(toSkillText)
+        .filter(Boolean);
+      const seenSkills = new Set<string>();
+      const skills = rawSkills.filter((s) => {
+        const key = s.toLowerCase();
+        if (seenSkills.has(key)) return false;
+        seenSkills.add(key);
+        return true;
+      });
+      const tech = (Array.isArray(c.technicalSkills) ? c.technicalSkills : [])
+        .map(toSkillText)
+        .filter(Boolean);
       if (skills.length > 0 || tech.length > 0) {
         heading("skills", "Skills");
         if (skills.length > 0) lines.push(`Professional: ${skills.join(", ")}`);

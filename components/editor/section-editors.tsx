@@ -236,7 +236,7 @@ export function ContactSectionEditor({ doc }: { doc: Doc }) {
               const full = [fn, lastNameVal].filter(Boolean).join(" ").trim();
               patchContent({ firstName: fn, lastName: lastNameVal, name: full });
             }}
-            placeholder="e.g. Viana"
+            placeholder="e.g. Alex"
             className="ed-ios-fld-in"
           />
         </div>
@@ -251,7 +251,7 @@ export function ContactSectionEditor({ doc }: { doc: Doc }) {
               const full = [firstNameVal, ln].filter(Boolean).join(" ").trim();
               patchContent({ firstName: firstNameVal, lastName: ln, name: full });
             }}
-            placeholder="e.g. Fariqi"
+            placeholder="e.g. Rivera"
             className="ed-ios-fld-in"
           />
         </div>

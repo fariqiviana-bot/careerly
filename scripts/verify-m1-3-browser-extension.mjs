@@ -153,6 +153,26 @@ for (const d of refusedDescriptors) {
   assert.equal(matchProfileField(d), null, `Sensitive/refused descriptor must return null: ${JSON.stringify(d)}`);
 }
 
+// Wrong-fill regression guards (P1-3)
+assert.equal(matchProfileField({ autocomplete: "organization-title", name: "title" }), "currentRole");
+const wrongFillRefused = [
+  { name: "urls[GitHub]", labelText: "GitHub URL" },
+  { name: "phone_extension", labelText: "Phone Extension" },
+  { name: "reference_email", labelText: "Reference Email" },
+  { name: "emergency_contact_phone", labelText: "Emergency Contact Phone" },
+  { name: "previous_company", labelText: "Previous Company" },
+  { name: "company_website", labelText: "Company Website" },
+  { name: "supervisor_name", labelText: "Supervisor Name" },
+  { name: "most_recent_employer", labelText: "Most Recent Employer" },
+  { name: "desired_job_title", labelText: "Desired Job Title" },
+  { name: "phone_prefix", labelText: "Phone Prefix / Country" },
+  { name: "company_location", labelText: "Company Location" },
+  { autocomplete: "street-address", labelText: "Street Address" },
+];
+for (const d of wrongFillRefused) {
+  assert.equal(matchProfileField(d), null, `Wrong-fill descriptor must return null: ${JSON.stringify(d)}`);
+}
+
 // Submit/apply detection
 assert.equal(isSubmitOrApplyControl({ tagName: "button", type: "submit", textContent: "Apply Now" }), true);
 assert.equal(isSubmitOrApplyControl({ tagName: "input", type: "submit", value: "Submit Application" }), true);

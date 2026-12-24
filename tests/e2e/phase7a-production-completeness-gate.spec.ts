@@ -274,7 +274,8 @@ test.describe("Phase 7A Production Completeness Gate (52-Route Auth Matrix, 65-D
     browser,
     request,
   }) => {
-    const hRes = await request.get("/api/health");
+    const adminSecret = process.env.ADMIN_API_SECRET || "";
+    const hRes = await request.get("/api/health", adminSecret ? { headers: { Authorization: `Bearer ${adminSecret}` } } : undefined);
     expect(hRes.status()).toBe(200);
     const hJson = await hRes.json();
     expect(hJson.checks?.pdfRenderer?.maxConcurrent).toBe(2);

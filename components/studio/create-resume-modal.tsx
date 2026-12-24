@@ -44,7 +44,10 @@ export function CreateResumeModal({
   onInitialFileConsumed?: () => void;
 }) {
   const router = useRouter();
-  const { addDoc } = useStore();
+  const { createDocOnServer } = useStore();
+  const [creating, setCreating] = useState(false);
+  const [limitError, setLimitError] = useState<string | null>(null);
+  const [limitIsPaywall, setLimitIsPaywall] = useState(false);
   const [mode, setMode] = useState<StepMode>("hub");
   const [selectedSeries, setSelectedSeries] = useState<string>(defaultSeries);
   const [docTitle, setDocTitle] = useState("");
@@ -59,6 +62,7 @@ export function CreateResumeModal({
 
   const resetAndClose = () => {
     setMode("hub");
+    setLimitError(null);
     onOpenChange(false);
   };
 
@@ -119,22 +123,38 @@ export function CreateResumeModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialMode, initialFile]);
 
-  const launchWithSeries = (seriesId: string, customTitle?: string, extraOpts?: any) => {
-    const tpl = TEMPLATE_CATALOG.find((t) => t.id === seriesId) || TEMPLATE_CATALOG[0];
-    const base = templateContentForSeries(seriesId);
-    const content = extraOpts?.content ? { ...base, ...extraOpts.content } : base;
-    const d = addDoc("resume", customTitle || docTitle.trim() || `${tpl.name}`, {
-      template: seriesId,
-      series: seriesId,
-      content,
-      ...(extraOpts || {}),
-    });
-    resetAndClose();
-    router.push(`/editor/${d.id}`);
+  const launchWithSeries = async (seriesId: string, customTitle?: string, extraOpts?: any) => {
+    if (creating) return;
+    setCreating(true);
+    setLimitError(null);
+    try {
+      const tpl = TEMPLATE_CATALOG.find((t) => t.id === seriesId) || TEMPLATE_CATALOG[0];
+      const base = templateContentForSeries(seriesId);
+      const content = extraOpts?.content ? { ...base, ...extraOpts.content } : base;
+      const res = await createDocOnServer("resume", customTitle || docTitle.trim() || `${tpl.name}`, {
+        template: seriesId,
+        series: seriesId,
+        content,
+        ...(extraOpts || {}),
+      });
+      if (!res.ok) {
+        setLimitError(res.error);
+        setLimitIsPaywall(Boolean(res.paywall));
+        toast.error(res.error);
+        return;
+      }
+      resetAndClose();
+      router.push(`/editor/${res.doc.id}`);
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const handleTailorFromJd = () => {
-    if (!jobTitle.trim() && !jdText.trim()) return;
+  const handleTailorFromJd = async () => {
+    if ((!jobTitle.trim() && !jdText.trim()) || creating) return;
+    setCreating(true);
+    setLimitError(null);
+    try {
     const base = templateContentForSeries(selectedSeries);
     const extractedSkills = ["Cross-Functional Leadership", "Strategic Execution", "Process Optimization"];
     if (/python|genom|bioinformatic/i.test(jdText + jobTitle)) {
@@ -145,7 +165,7 @@ export function CreateResumeModal({
       extractedSkills.push("Figma", "Design Systems", "User Research", "Prototyping");
     }
     const targetRole = jobTitle.trim() || base.role;
-    const d = addDoc(
+    const res = await createDocOnServer(
       "tailored",
       `${targetRole}${company.trim() ? " — " + company.trim() : ""} (Tailored)`,
       {
@@ -162,9 +182,18 @@ export function CreateResumeModal({
         },
       }
     );
+    if (!res.ok) {
+      setLimitError(res.error);
+      setLimitIsPaywall(Boolean(res.paywall));
+      toast.error(res.error);
+      return;
+    }
     toast.success("Resume tailored to job description");
     resetAndClose();
-    router.push(`/editor/${d.id}?tab=tailor`);
+    router.push(`/editor/${res.doc.id}?tab=tailor`);
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -191,6 +220,31 @@ export function CreateResumeModal({
           : undefined
       }
     >
+      {limitError && (
+        <div
+          role="alert"
+          data-testid="create-modal-limit-error"
+          className="mb-4 flex flex-col gap-2.5 rounded-xl border border-[#d6b89c] bg-[#fdf6ee] p-3.5 text-xs text-[#4a3219] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2">
+            {limitIsPaywall && <Crown className="mt-0.5 h-4 w-4 shrink-0 text-[#9c5a18]" />}
+            <span>{limitError}</span>
+          </div>
+          {limitIsPaywall && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 shrink-0 rounded-full bg-[#2e4636] px-3.5 text-xs text-[#f7f4ee] hover:bg-[#23362a]"
+              onClick={() => {
+                resetAndClose();
+                router.push("/pricing");
+              }}
+            >
+              See Plans
+            </Button>
+          )}
+        </div>
+      )}
       {mode === "hub" && (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 rounded-2xl border border-[#c3cfc4] bg-[#eef3ee]/70 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -227,7 +281,7 @@ export function CreateResumeModal({
                 </div>
                 <Badge className="rounded-full bg-sage-mist text-primary hover:bg-sage-mist">Recommended</Badge>
               </div>
-              <div className="text-sm font-semibold text-foreground">Start from Template (8 Series)</div>
+              <div className="text-sm font-semibold text-foreground">Start from Template (8 Templates)</div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 Pick from your 3 Free ATS or 5 Pro Studio templates with exact original typography and layout.
               </p>

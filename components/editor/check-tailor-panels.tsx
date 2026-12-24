@@ -53,7 +53,17 @@ function extractAtsParts(doc: Doc) {
   const exps = (c.experience || []).filter((e) => !e.hidden);
   const datedExps = exps.filter((e) => Boolean(e.period && /\d{4}/.test(e.period)));
   const edus = c.education || [];
-  const skills = [...(c.skills || []), ...(c.technicalSkills || [])].filter(Boolean);
+  const skills = Array.from(
+    new Set(
+      [
+        ...(c.skills || []),
+        ...(c.technicalSkills || []),
+        ...(((c as any).areasOfExpertise || []) as any[]),
+      ]
+        .map((s) => (typeof s === "string" ? s.trim() : String(s?.name || s?.label || "").trim()))
+        .filter(Boolean)
+    )
+  );
   const langs = (c.extraDetails?.Languages || "")
     .split("\n")
     .map((l) => l.trim())

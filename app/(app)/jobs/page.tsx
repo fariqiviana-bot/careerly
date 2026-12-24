@@ -209,7 +209,7 @@ export default function Jobs() {
       <PageHeader
         title="Find jobs"
         count={list.length}
-        sub="Fresh, real, open roles — with ghost-job risk on every card."
+        sub="Sample role directory (preview) — save roles to your Job Tracker or capture real live postings via /capture."
         actions={
           <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-[#4A4F4C]">
             <span>Email alerts</span>

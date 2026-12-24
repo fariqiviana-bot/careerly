@@ -282,7 +282,7 @@ export default function AutoApply() {
     { label: "In queue", value: queue.length, hint: "Awaiting your review" },
     { label: "Submitted", value: applied, hint: "Approved by you" },
     { label: "Credits left", value: credits, hint: "Available balance" },
-    { label: "Matched roles", value: 102, hint: "For your preferences" },
+    { label: "Tracked roles", value: tracker.length, hint: "Saved in your Job Tracker" },
   ];
 
   return (
@@ -372,10 +372,10 @@ export default function AutoApply() {
                   moveTrack(job.id, "applied");
                   setCredits(credits - 1);
                   setReview(false);
-                  toast.success(`Your ${job.company} application was sent`);
+                  toast.success(`Marked ${job.company} as applied in your tracker (submit directly on the employer portal)`);
                 }}
               >
-                Submit application
+                Mark as Applied in Tracker
               </Button>
             </>
           )
@@ -397,8 +397,8 @@ export default function AutoApply() {
                 {[
                   ["Full name", user.name],
                   ["Email", user.email],
-                  ["Phone", "+98 912 000 0000"],
-                  ["Location", "Tehran, Iran"],
+                  ["Phone", "From your active resume"],
+                  ["Location", "From your active resume"],
                   ["Sponsorship", "No"],
                 ].map(([k, v]) => (
                   <div key={k} className="flex items-center justify-between gap-3 py-3 text-[13px]">

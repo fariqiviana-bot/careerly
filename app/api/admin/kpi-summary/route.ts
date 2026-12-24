@@ -2,15 +2,21 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { computeMonth1Kpis } from "@/lib/telemetry/funnel";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_KPI_ROWS = 50_000;
 
 function verifyAdminBearer(req: NextRequest): boolean {
-  const expected = (process.env.ADMIN_API_SECRET || process.env.CRON_SECRET || "").trim();
+  const expected = (
+    process.env.NODE_ENV === "production"
+      ? process.env.ADMIN_API_SECRET || ""
+      : process.env.ADMIN_API_SECRET || process.env.CRON_SECRET || ""
+  ).trim();
   if (!expected) {
     return false;
   }
@@ -25,6 +31,13 @@ function verifyAdminBearer(req: NextRequest): boolean {
 }
 
 export async function GET(req: NextRequest) {
+  const rl = await enforceRateLimit(req, {
+    scope: "admin:kpi-summary",
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.ok) return rl.response;
+
   if (!verifyAdminBearer(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
   }
@@ -36,7 +49,7 @@ export async function GET(req: NextRequest) {
       : 30;
     const gte = new Date(Date.now() - windowDays * DAY_MS);
 
-    const rows = await prisma.funnelEvent.findMany({
+    const rawRows = await prisma.funnelEvent.findMany({
       where: { createdAt: { gte } },
       select: {
         event: true,
@@ -45,11 +58,14 @@ export async function GET(req: NextRequest) {
         metaJson: true,
         createdAt: true,
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: { createdAt: "desc" },
+      take: MAX_KPI_ROWS + 1,
     });
+    const truncated = rawRows.length > MAX_KPI_ROWS;
+    const rows = (truncated ? rawRows.slice(0, MAX_KPI_ROWS) : rawRows).reverse();
 
     return NextResponse.json(
-      { windowDays, ...computeMonth1Kpis(rows) },
+      { windowDays, truncated, rowCount: rows.length, ...computeMonth1Kpis(rows) },
       { status: 200, headers: NO_STORE }
     );
   } catch (err) {

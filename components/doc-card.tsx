@@ -64,7 +64,7 @@ export function DocCard({ doc }: { doc: Doc }) {
 
   const sId = doc.series || doc.template || "11";
   const tplMeta = TEMPLATE_CATALOG.find((t) => t.id === sId) || TEMPLATE_CATALOG[3];
-  const publicUrl = doc.type === "website" ? `/cv/${doc.slug || "viana-fariqi"}` : `/s/${doc.id}`;
+  const publicUrl = doc.type === "website" ? `/cv/${doc.slug || doc.id}` : `/s/${doc.id}`;
   const cleanTitle = doc.title.replace(/^Series\s+\d+\s*[—\-·]\s*/i, "");
   const scoreVal = Number.isFinite(Number(doc.score)) ? Math.round(Number(doc.score)) : 0;
 
@@ -158,7 +158,7 @@ export function DocCard({ doc }: { doc: Doc }) {
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#878C89]">
               <span className="truncate">
-                {tplMeta?.name || `Series ${sId}`} · Edited {formatEditedDate(doc.updatedAt)}
+                {tplMeta?.name || "Classic Template"} · Edited {formatEditedDate(doc.updatedAt)}
               </span>
               {scoreVal > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-[#4A4F4C]">
@@ -212,6 +212,23 @@ export function DocCard({ doc }: { doc: Doc }) {
                     const copyId = await duplicateDoc(doc.id);
                     if (copyId) toast.success("Document duplicated");
                     else toast.error("Failed to duplicate document");
+                  } catch (err: any) {
+                    const isPaywall =
+                      err?.name === "PaywallError" ||
+                      err?.code === "PAYWALL_LIMIT_REACHED" ||
+                      err?.status === 402 ||
+                      err?.status === 403;
+                    toast.error(
+                      err?.message || "Failed to duplicate document",
+                      isPaywall
+                        ? {
+                            action: {
+                              label: "See Plans",
+                              onClick: () => router.push("/pricing"),
+                            },
+                          }
+                        : undefined
+                    );
                   } finally {
                     setBusyAction(null);
                   }

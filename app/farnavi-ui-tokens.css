@@ -1,0 +1,175 @@
+/* Farnavi shared UI design tokens & utilities (UI-2)
+ * Harmonized with frozen .fnv-ds (marketing) and .app-v5 (dashboard) palettes.
+ * Prefixed with --ui- to avoid any collision with Tier 0 tokens.
+ */
+
+:root {
+  /* Spacing scale (4px base) */
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-space-4: 1rem;
+  --ui-space-5: 1.25rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-8: 2rem;
+  --ui-space-10: 2.5rem;
+  --ui-space-12: 3rem;
+
+  /* Radii */
+  --ui-radius-xs: 4px;
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 12px;
+  --ui-radius-lg: 16px;
+  --ui-radius-xl: 20px;
+  --ui-radius-2xl: 24px;
+  --ui-radius-pill: 9999px;
+
+  /* Surfaces & hairline borders */
+  --ui-stage-bg: #f4f3ee;
+  --ui-surface: #ffffff;
+  --ui-surface-subtle: #faf9f6;
+  --ui-hairline: rgba(29, 42, 34, 0.09);
+  --ui-hairline-strong: rgba(29, 42, 34, 0.16);
+
+  /* Layered soft elevation shadows */
+  --ui-shadow-paper:
+    0 1px 2px rgba(16, 24, 19, 0.04),
+    0 4px 12px rgba(16, 24, 19, 0.04);
+  --ui-shadow-stage:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 1px 3px rgba(16, 24, 19, 0.04);
+  --ui-shadow-workbench:
+    0 1px 1px rgba(16, 24, 19, 0.03),
+    0 8px 24px -6px rgba(16, 24, 19, 0.07),
+    0 24px 48px -16px rgba(16, 24, 19, 0.08);
+
+  /* Semantic diagnostic status colors (WCAG AA text + soft dot/tint) */
+  --ui-status-fail: #be123c;
+  --ui-status-fail-dot: #e11d48;
+  --ui-status-fail-soft: #fff1f2;
+
+  --ui-status-warn: #b45309;
+  --ui-status-warn-dot: #d97706;
+  --ui-status-warn-soft: #fffbeb;
+
+  --ui-status-pass: #15803d;
+  --ui-status-pass-dot: #16a34a;
+  --ui-status-pass-soft: #f0fdf4;
+
+  /* Motion */
+  --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-duration-fast: 160ms;
+  --ui-duration-reveal: 420ms;
+}
+
+/* Numeric & technical typography */
+.ui-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-mono-metric {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-micro-token {
+  display: inline-flex;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  background: rgba(29, 42, 34, 0.06);
+  border: none;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* Surfaces, single-border discipline & hairline dividers */
+.ui-stage {
+  background-color: var(--ui-stage-bg);
+  box-shadow: var(--ui-shadow-stage);
+}
+
+.ui-surface-card {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-hover-card {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-lg);
+  transition:
+    border-color var(--ui-duration-fast) var(--ui-ease-out),
+    box-shadow var(--ui-duration-fast) var(--ui-ease-out);
+}
+
+.ui-hover-card:hover {
+  border-color: var(--ui-hairline-strong);
+  box-shadow: var(--ui-shadow-paper);
+}
+
+.ui-hairline-y {
+  border-top: 1px solid var(--ui-hairline);
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.ui-hairline-x {
+  border-left: 1px solid var(--ui-hairline);
+  border-right: 1px solid var(--ui-hairline);
+}
+
+/* Once-only scroll reveal (SSR-safe: visible by default until client marks pending below fold) */
+.ui-reveal {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--ui-duration-reveal) var(--ui-ease-out),
+    transform var(--ui-duration-reveal) var(--ui-ease-out);
+}
+
+.ui-reveal-pending {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.ui-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Active tab indicator */
+.ui-tab-indicator {
+  display: block;
+  height: 2px;
+  border-radius: var(--ui-radius-pill);
+  background-color: currentColor;
+  transition:
+    transform var(--ui-duration-fast) var(--ui-ease-out),
+    opacity var(--ui-duration-fast) var(--ui-ease-out),
+    width var(--ui-duration-fast) var(--ui-ease-out);
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  .ui-reveal,
+  .ui-reveal-pending,
+  .ui-reveal-visible {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    transition-delay: 0ms !important;
+  }
+
+  .ui-hover-card,
+  .ui-tab-indicator {
+    transition: none !important;
+  }
+
+  .border-beam,
+  .animated-gradient-text {
+    animation: none !important;
+  }
+}

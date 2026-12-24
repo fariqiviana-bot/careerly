@@ -412,7 +412,7 @@ export function ContentEditorPanel({
                     const ln = c.lastName ?? c.name.split(" ").slice(1).join(" ");
                     patchContent({ firstName: fn, lastName: ln, name: `${fn} ${ln}`.trim() });
                   }}
-                  placeholder="e.g. Viana"
+                  placeholder="e.g. Alex"
                 />
               </div>
               <div>
@@ -426,7 +426,7 @@ export function ContentEditorPanel({
                     const fn = c.firstName ?? c.name.split(" ")[0] ?? "";
                     patchContent({ firstName: fn, lastName: ln, name: `${fn} ${ln}`.trim() });
                   }}
-                  placeholder="e.g. Fariqi"
+                  placeholder="e.g. Rivera"
                 />
               </div>
             </div>

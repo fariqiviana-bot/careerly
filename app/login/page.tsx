@@ -335,8 +335,8 @@ function LoginInner() {
                   id="login-password"
                   type="password"
                   required
-                  minLength={6}
-                  placeholder="At least 6 characters"
+                  minLength={mode === "register" ? 8 : 6}
+                  placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className={RECESSED_INPUT_CLASS}
@@ -436,7 +436,7 @@ function LoginInner() {
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  window.location.assign("/api/auth/google");
+                  window.location.assign(`/api/auth/google?next=${encodeURIComponent(safeNext)}`);
                 }}
                 className="inline-flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[9px] border border-[#1d2a22]/[0.08] bg-white/75 text-[13px] font-medium text-[#1d2a22] shadow-[0_1px_6px_-2px_rgba(34,53,42,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] transition-colors hover:bg-white/95 cursor-pointer disabled:opacity-60"
               >
