@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readBoundedJson } from "@/lib/server/ai-guard";
 import { recordFunnelEvent } from "@/lib/server/telemetry";
 import { FUNNEL_EVENTS } from "@/lib/telemetry/funnel";
 
@@ -25,7 +26,9 @@ export async function POST(req: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const rawBody = await req.json().catch(() => null);
+    const bodyRead = await readBoundedJson(req, 16 * 1024);
+    if (!bodyRead.ok) return bodyRead.response;
+    const rawBody = bodyRead.data;
     const parsed = TelemetryEventSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(

@@ -9,6 +9,7 @@ import {
   shouldUseSecureCookie,
 } from "@/lib/server/auth";
 import { getAppBaseUrl } from "@/lib/server/mailer";
+import { revokeAllUserMcpCredentials } from "@/lib/server/mcp-auth";
 import { sanitizeNextRedirect } from "@/lib/safe-redirect";
 import { logger } from "@/lib/server/logger";
 
@@ -90,6 +91,7 @@ export async function GET(req: NextRequest) {
       const hadUnverifiedPassword = Boolean(user.passwordHash && !user.emailVerifiedAt && !user.googleId);
       if (hadUnverifiedPassword) {
         await revokeAllUserSessions(user.id);
+        await revokeAllUserMcpCredentials(user.id);
       }
       if (!user.googleId || !user.emailVerifiedAt || hadUnverifiedPassword) {
         user = await prisma.user.update({

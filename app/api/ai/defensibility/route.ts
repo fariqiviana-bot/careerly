@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readBoundedJson } from "@/lib/server/ai-guard";
 import { buildInterviewDefensibilitySheet } from "@/lib/server/interview-defensibility";
 
 export const runtime = "nodejs";
@@ -73,7 +74,9 @@ export async function POST(req: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const raw = await req.json().catch(() => null);
+    const bodyRead = await readBoundedJson(req, 256 * 1024);
+    if (!bodyRead.ok) return bodyRead.response;
+    const raw = bodyRead.data;
     const parsed = DefensibilityReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
