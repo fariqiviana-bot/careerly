@@ -352,7 +352,7 @@ test.describe("Phase 3 Gate (Server Paywall, AI Guard/Quota, Media sharp/MagicBy
       const upgBody = JSON.stringify({
         id: evUpgradeId,
         type: "checkout.session.completed",
-        data: { object: { client_reference_id: user.id, customer_email: email } },
+        data: { object: { client_reference_id: user.id, customer_email: email, payment_status: "paid", amount_total: 1200, currency: "usd" } },
       });
       const upgSig = signStripe(upgBody, secret);
       const upgRes = await ctx.request.post("/api/billing/webhook", {
