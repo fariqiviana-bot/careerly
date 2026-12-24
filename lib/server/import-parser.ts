@@ -408,6 +408,7 @@ export async function extractLinesFromDocxBuffer(buffer: Buffer): Promise<Extrac
   }
   let totalDeclared = 0;
   for (const name of entryNames) {
+    if (name !== "word/document.xml" && !/^word\/header\d*\.xml$/i.test(name)) continue;
     const f = zip.files[name];
     if (f && !f.dir) {
       totalDeclared += Math.max(0, Number((f as any)?._data?.uncompressedSize || 0));

@@ -398,13 +398,22 @@ export async function processNormalizedBillingEvent(
         }
       } else if (isOneTimePassEvent && (normalizedSku === "pass_30d" || normalizedSku === "pass_90d")) {
         const unpaidStatuses = new Set(["unpaid", "failed", "requires_payment_method", "canceled", "cancelled", "expired", "open", "void", "draft", "pending", "processing"]);
-        const minCents = normalizedSku === "pass_90d" ? 3900 : 1500;
+        const allowedCurrencies = new Set(
+          (process.env.BILLING_ALLOWED_CURRENCIES || "usd")
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const ratioRaw = Number(process.env.BILLING_MIN_AMOUNT_RATIO || "1");
+        const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
+        const minCents = Math.floor((normalizedSku === "pass_90d" ? 3900 : 1500) * ratio);
         const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
+        const isZeroAllowed = payStatus === "trialing" || payStatus === "no_payment_required";
         if (payStatus && unpaidStatuses.has(payStatus)) {
           action = "ignored-unpaid-status";
-        } else if (ev.currency && ev.currency.trim().toLowerCase() !== "usd") {
+        } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
           action = "ignored-invalid-currency";
-        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents) {
+        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
           action = "ignored-invalid-amount";
         } else {
           const days = normalizedSku === "pass_90d" ? 90 : 30;
@@ -438,16 +447,25 @@ export async function processNormalizedBillingEvent(
             : existingSku === "yearly_pro" || existingSku === "monthly_pro"
             ? existingSku
             : "pro";
-        const minCents = resolvedPlan === "yearly_pro" ? 7900 : 1200;
+        const allowedCurrencies = new Set(
+          (process.env.BILLING_ALLOWED_CURRENCIES || "usd")
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const ratioRaw = Number(process.env.BILLING_MIN_AMOUNT_RATIO || "1");
+        const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
+        const minCents = Math.floor((resolvedPlan === "yearly_pro" ? 7900 : 1200) * ratio);
         const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
+        const isZeroAllowed = payStatus === "trialing" || payStatus === "no_payment_required";
         const isBrandNewSub = t === "checkout.session.completed" || t === "customer.subscription.created" || t === "subscription.activated" || t === "subscription.active";
         if (!isBrandNewSub && user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
           action = "ignored-mismatched-subscription";
         } else if (payStatus && unpaidStatuses.has(payStatus)) {
           action = "ignored-unpaid-status";
-        } else if (ev.currency && ev.currency.trim().toLowerCase() !== "usd") {
+        } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
           action = "ignored-invalid-currency";
-        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents) {
+        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
           action = "ignored-invalid-amount";
         } else {
           const fallbackDays = resolvedPlan === "yearly_pro" ? 366 : 31;
