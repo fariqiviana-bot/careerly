@@ -76,7 +76,7 @@ export async function PATCH(
 
     const existing = await prisma.document.findFirst({
       where: { id, userId: user.id, deletedAt: null },
-      select: { id: true, seriesId: true, updatedAt: true },
+      select: { id: true, seriesId: true, updatedAt: true, type: true },
     });
 
     const d = parsed.data;
@@ -200,10 +200,52 @@ export async function PATCH(
       if (!upsertOutcome.ok) return upsertOutcome.response;
       saved = upsertOutcome.saved;
     } else {
-      saved = await prisma.document.update({
-        where: { id },
-        data,
-      });
+      const bucketOf = (t: string | null | undefined) => {
+        const n = String(t || "resume").trim().toLowerCase();
+        if (n === "resume" || n === "tailored") return "resume";
+        if (n === "cover") return "cover";
+        return null;
+      };
+      const targetBucket = d.type !== undefined ? bucketOf(d.type) : null;
+      const existingBucket = bucketOf(existing.type);
+      if (d.type !== undefined && targetBucket !== null && targetBucket !== existingBucket) {
+        type MutateOutcome = { ok: true; saved: any } | { ok: false; response: NextResponse };
+        const mutateOutcome: MutateOutcome = await withKeyLock(`doc-cap:${user.id}`, async () => {
+          return prisma.$transaction(async (tx) => {
+            await tx.user.update({
+              where: { id: user.id },
+              data: { updatedAt: new Date() },
+              select: { id: true },
+            });
+            const current = await tx.document.findUnique({
+              where: { id },
+              select: { userId: true, deletedAt: true, type: true },
+            });
+            if (!current || current.userId !== user.id || current.deletedAt !== null) {
+              return {
+                ok: false,
+                response: NextResponse.json({ error: "Document not found" }, { status: 404 }),
+              };
+            }
+            if (targetBucket !== bucketOf(current.type)) {
+              const cap = await assertFreeDocumentCapInTx(tx, user, d.type!);
+              if (!cap.ok) return cap;
+            }
+            const row = await tx.document.update({
+              where: { id },
+              data,
+            });
+            return { ok: true, saved: row };
+          });
+        });
+        if (!mutateOutcome.ok) return mutateOutcome.response;
+        saved = mutateOutcome.saved;
+      } else {
+        saved = await prisma.document.update({
+          where: { id },
+          data,
+        });
+      }
     }
 
     return NextResponse.json({
