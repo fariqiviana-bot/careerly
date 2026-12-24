@@ -9,8 +9,10 @@ function getAllowedHosts(req: NextRequest): Set<string> {
   const hosts = new Set<string>();
   const host = req.headers.get("host")?.trim().toLowerCase();
   if (host) hosts.add(host);
-  const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim().toLowerCase();
-  if (fwdHost) hosts.add(fwdHost);
+  if (process.env.TRUST_PROXY === "true") {
+    const fwdHost = req.headers.get("x-forwarded-host")?.split(",").at(0)?.trim().toLowerCase();
+    if (fwdHost) hosts.add(fwdHost);
+  }
 
   const extra = (process.env.ALLOWED_ORIGINS || "")
     .split(",")

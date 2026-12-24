@@ -50,8 +50,8 @@ export async function POST(req: NextRequest) {
   if (!record || record.usedAt || record.expiresAt.getTime() <= now.getTime()) {
     return NextResponse.json({ error: "invalid_grant", error_description: "Authorization code is invalid or expired" }, { status: 400, headers: NO_STORE });
   }
-  if (redirectUri && record.redirectUri !== redirectUri) {
-    return NextResponse.json({ error: "invalid_grant", error_description: "redirect_uri mismatch" }, { status: 400, headers: NO_STORE });
+  if (!redirectUri || record.redirectUri !== redirectUri) {
+    return NextResponse.json({ error: "invalid_grant", error_description: "redirect_uri is required and must match authorization request" }, { status: 400, headers: NO_STORE });
   }
   if (clientId && record.clientId !== clientId) {
     return NextResponse.json({ error: "invalid_grant", error_description: "client_id mismatch" }, { status: 400, headers: NO_STORE });

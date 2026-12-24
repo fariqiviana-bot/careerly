@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSessionUser } from "@/lib/server/auth";
-import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE } from "@/lib/server/ai-guard";
+import { countWords, guardAiRequest, PROMPT_INJECTION_DEFENSE, readBoundedJson, sanitizeChatHistoryForPrompt } from "@/lib/server/ai-guard";
 import { ANTI_HALLUCINATION_RULE, BANNED_AI_CLICHES_RULE, callAiJsonStream, getAiStatus } from "@/lib/server/ai-client";
 import { mergeFactCheckResults, verifyAndSanitizeAiText, type FactCheckResult } from "@/lib/server/ai-fact-guard";
 import { analyzeResume } from "@/lib/server/resume-analyzer";
@@ -16,13 +16,14 @@ const ChatReqSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().max(4000),
+        content: z.string().max(2000),
       })
     )
+    .max(20)
     .optional()
     .default([]),
   content: z.record(z.any()),
-  seriesId: z.string().optional().default("11"),
+  seriesId: z.string().max(40).optional().default("11"),
 });
 
 export interface AiChatPatch {
@@ -137,7 +138,9 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (!auth.ok) return auth.response;
-    const raw = await req.json().catch(() => null);
+    const bodyRes = await readBoundedJson(req, 192 * 1024);
+    if (!bodyRes.ok) return bodyRes.response;
+    const raw = bodyRes.data;
     const parsed = ChatReqSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -152,7 +155,13 @@ export async function POST(req: NextRequest) {
       user: auth.user,
       feature: "aiWriting",
       estimatedWords: 120,
-      untrustedInputs: [message, ...history.slice(-6).map((h) => h.content), String(content?.summary || "")],
+      untrustedInputs: [
+        message,
+        ...history.map((h) => h.content),
+        String(content?.name || ""),
+        String(content?.role || ""),
+        String(content?.summary || ""),
+      ],
     });
     if (!guard.ok) return guard.response;
 
@@ -197,13 +206,15 @@ export async function POST(req: NextRequest) {
                   })),
                 })}`,
               },
-              ...history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
+              ...(history.length > 0
+                ? [{ role: "user" as const, content: sanitizeChatHistoryForPrompt(history, 6, 1200) }]
+                : []),
               { role: "user", content: message },
             ],
           });
 
           if (writer.aborted || (!ai.ok && ai.aborted)) {
-            actualWords = Math.max(1, countWords(streamedChars));
+            actualWords = Math.max(guard.reservedWords, countWords(streamedChars));
             return;
           }
 

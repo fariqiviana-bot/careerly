@@ -13,6 +13,8 @@ const LoginSchema = z.object({
 
 const LOGIN_MAX_FAILURES = 10;
 const LOGIN_WINDOW_MS = 60_000;
+const LOGIN_ACCOUNT_MAX_FAILURES = 20;
+const LOGIN_ACCOUNT_WINDOW_MS = 15 * 60_000;
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,25 +33,33 @@ export async function POST(req: NextRequest) {
     const email = parsed.data.email.toLowerCase();
     const ip = getClientIp(req);
     const rlKey = `login:${ip}:${email}`;
+    const acctRlKey = `login:acct:${email}`;
 
-    const rl = await checkRateLimit(rlKey, LOGIN_MAX_FAILURES, LOGIN_WINDOW_MS);
-    if (!rl.allowed) {
+    const [rl, acctRl] = await Promise.all([
+      checkRateLimit(rlKey, LOGIN_MAX_FAILURES, LOGIN_WINDOW_MS),
+      checkRateLimit(acctRlKey, LOGIN_ACCOUNT_MAX_FAILURES, LOGIN_ACCOUNT_WINDOW_MS),
+    ]);
+    if (!rl.allowed || !acctRl.allowed) {
+      const retryAfter = Math.max(rl.allowed ? 0 : rl.retryAfterSec, acctRl.allowed ? 0 : acctRl.retryAfterSec, 1);
       return NextResponse.json(
         { error: "Too many failed login attempts. Please try again shortly." },
         {
           status: 429,
-          headers: { "Retry-After": String(rl.retryAfterSec), "Cache-Control": "no-store" },
+          headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
         }
       );
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
-      await recordRateLimitHit(rlKey, LOGIN_WINDOW_MS);
+      await Promise.all([
+        recordRateLimitHit(rlKey, LOGIN_WINDOW_MS),
+        recordRateLimitHit(acctRlKey, LOGIN_ACCOUNT_WINDOW_MS),
+      ]);
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    await resetRateLimit(rlKey);
+    await Promise.all([resetRateLimit(rlKey), resetRateLimit(acctRlKey)]);
     const { token, expiresAt } = await createSessionForUser(user.id);
     const res = NextResponse.json({ authenticated: true, user: toPublicUser(user) }, { status: 200 });
     attachSessionCookie(res, token, expiresAt, req);

@@ -338,41 +338,126 @@ function extractParagraphsFromWordXml(xml: string): ExtractedLine[] {
 }
 
 const MAX_DOCX_ENTRIES = 200;
-const MAX_DOCX_XML_BYTES = 5 * 1024 * 1024; // 5 MB inflated XML cap (Zip Bomb guard)
+const MAX_DOCX_HEADER_FILES = 8;
+const MAX_DOCX_XML_BYTES = 2 * 1024 * 1024; // 2 MB per XML entry
+const MAX_DOCX_TOTAL_INFLATED_BYTES = 4 * 1024 * 1024; // 4 MB cumulative inflated XML cap (Zip Bomb guard)
+const MAX_DOCX_PARSE_MS = 4000; // Hard 4s budget to prevent event-loop DoS
+const MAX_DOCX_PARAGRAPHS = 5000;
+
+function readEntryWithLimits(
+  entry: JSZip.JSZipObject,
+  maxEntryBytes: number,
+  remainingTotalBytes: number,
+  deadlineMs: number
+): Promise<{ xml: string; bytes: number }> {
+  const declaredSize = Number((entry as any)?._data?.uncompressedSize || 0);
+  if (declaredSize > maxEntryBytes || declaredSize > remainingTotalBytes) {
+    return Promise.reject(new Error("DOCX content exceeds maximum allowed uncompressed size."));
+  }
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let entryBytes = 0;
+    let settled = false;
+    const stream = entry.nodeStream("nodebuffer");
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      try {
+        (stream as any).destroy?.();
+      } catch {}
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      fail(new Error("DOCX content exceeds maximum allowed parse time."));
+    }, Math.max(50, deadlineMs - Date.now()));
+    stream.on("data", (chunk: Buffer | Uint8Array) => {
+      if (settled) return;
+      if (Date.now() > deadlineMs) {
+        clearTimeout(timer);
+        fail(new Error("DOCX content exceeds maximum allowed parse time."));
+        return;
+      }
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      entryBytes += buf.length;
+      if (entryBytes > maxEntryBytes || entryBytes > remainingTotalBytes) {
+        clearTimeout(timer);
+        fail(new Error("DOCX content exceeds maximum allowed uncompressed size."));
+        return;
+      }
+      chunks.push(buf);
+    });
+    stream.on("error", (err: Error) => {
+      clearTimeout(timer);
+      fail(err instanceof Error ? err : new Error("Failed to read DOCX entry."));
+    });
+    stream.on("end", () => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      resolve({ xml: Buffer.concat(chunks, entryBytes).toString("utf8"), bytes: entryBytes });
+    });
+  });
+}
 
 export async function extractLinesFromDocxBuffer(buffer: Buffer): Promise<ExtractedLine[]> {
+  const deadlineMs = Date.now() + MAX_DOCX_PARSE_MS;
   const zip = await JSZip.loadAsync(buffer);
   const entryNames = Object.keys(zip.files);
   if (entryNames.length > MAX_DOCX_ENTRIES) {
     throw new Error("DOCX archive contains too many entries.");
   }
+  let totalDeclared = 0;
+  for (const name of entryNames) {
+    if (name !== "word/document.xml" && !/^word\/header\d*\.xml$/i.test(name)) continue;
+    const f = zip.files[name];
+    if (f && !f.dir) {
+      totalDeclared += Math.max(0, Number((f as any)?._data?.uncompressedSize || 0));
+      if (totalDeclared > MAX_DOCX_TOTAL_INFLATED_BYTES * 2) {
+        throw new Error("DOCX content exceeds maximum allowed uncompressed size.");
+      }
+    }
+  }
+  let totalInflatedBytes = 0;
   const readSafeXml = async (entry: JSZip.JSZipObject): Promise<string> => {
-    const declaredSize = Number((entry as any)?._data?.uncompressedSize || 0);
-    if (declaredSize > MAX_DOCX_XML_BYTES) {
+    const remaining = MAX_DOCX_TOTAL_INFLATED_BYTES - totalInflatedBytes;
+    if (remaining <= 0) {
       throw new Error("DOCX content exceeds maximum allowed uncompressed size.");
     }
-    const xml = await entry.async("string");
-    if (Buffer.byteLength(xml, "utf8") > MAX_DOCX_XML_BYTES) {
-      throw new Error("DOCX content exceeds maximum allowed uncompressed size.");
-    }
+    const { xml, bytes } = await readEntryWithLimits(entry, MAX_DOCX_XML_BYTES, remaining, deadlineMs);
+    totalInflatedBytes += bytes;
     return xml;
   };
   const parts: ExtractedLine[] = [];
 
   const headerNames = entryNames
-    .filter((n) => /^word\/header\d*\.xml$/i.test(n))
+    .filter((n) => /^word\/header\d*\.xml$/i.test(n) && !zip.files[n]?.dir)
     .sort();
+  if (headerNames.length > MAX_DOCX_HEADER_FILES) {
+    throw new Error("DOCX archive contains too many entries.");
+  }
   for (const h of headerNames) {
+    if (Date.now() > deadlineMs) {
+      throw new Error("DOCX content exceeds maximum allowed parse time.");
+    }
     const xml = await readSafeXml(zip.files[h]);
     parts.push(...extractParagraphsFromWordXml(xml));
+    if (parts.length > MAX_DOCX_PARAGRAPHS) {
+      throw new Error("DOCX content exceeds maximum allowed size.");
+    }
   }
 
   const docFile = zip.files["word/document.xml"];
-  if (!docFile) {
+  if (!docFile || docFile.dir) {
     throw new Error("Invalid .docx file: word/document.xml not found");
+  }
+  if (Date.now() > deadlineMs) {
+    throw new Error("DOCX content exceeds maximum allowed parse time.");
   }
   const docXml = await readSafeXml(docFile);
   parts.push(...extractParagraphsFromWordXml(docXml));
+  if (parts.length > MAX_DOCX_PARAGRAPHS) {
+    throw new Error("DOCX content exceeds maximum allowed size.");
+  }
 
   return parts.map((p, idx) => ({
     ...p,

@@ -180,6 +180,8 @@ export interface NormalizedWebhookEvent {
   sku?: string;
   eventCreatedAt?: string | number | Date;
   amountDueCents?: number;
+  amountPaidCents?: number;
+  paymentStatus?: string;
   currency?: string;
   nextPaymentAtIso?: string;
 }
@@ -343,62 +345,101 @@ export async function processNormalizedBillingEvent(
         });
         action = isDispute ? "revoked-dispute" : "revoked-refund";
       } else if (isCancelEvent) {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            ...linkFields,
-            plan: "free",
-            proUntil: null,
-            entitlementExpiresAt: null,
-            billingStatus: "canceled",
-            lastBillingEventAt: nextLastBillingEventAt,
-          },
-        });
-        action = "downgraded-free";
+        if (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
+          action = "ignored-mismatched-subscription";
+        } else {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              ...linkFields,
+              plan: "free",
+              proUntil: null,
+              entitlementExpiresAt: null,
+              billingStatus: "canceled",
+              lastBillingEventAt: nextLastBillingEventAt,
+            },
+          });
+          action = "downgraded-free";
+        }
       } else if (isGraceEvent) {
-        const graceEnd = new Date(
-          Math.max(
-            user.entitlementExpiresAt?.getTime() ?? 0,
-            user.proUntil?.getTime() ?? 0,
-            now + PAYMENT_GRACE_PERIOD_MS
-          )
-        );
-        const existingSku = normalizeBillingSku(user.plan);
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            ...linkFields,
-            plan: normalizedSku || existingSku || "pro",
-            proUntil: graceEnd,
-            entitlementExpiresAt: graceEnd,
-            billingStatus: subStatus || "past_due",
-            lastBillingEventAt: nextLastBillingEventAt,
-          },
-        });
-        action = "grace-period-applied";
+        const currentExpiryMs = Math.max(user.entitlementExpiresAt?.getTime() ?? 0, user.proUntil?.getTime() ?? 0);
+        const currentStatus = String(user.billingStatus || "").trim().toLowerCase();
+        const isAlreadyInGrace = ["past_due", "on_hold", "unpaid", "paused"].includes(currentStatus);
+        const hasActivePaid = user.plan !== "free" && (currentExpiryMs > now || currentStatus === "active");
+        if (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
+          action = "ignored-mismatched-subscription";
+        } else if (!hasActivePaid) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              billingProvider: ev.provider,
+              billingStatus: subStatus || "payment_failed",
+              lastBillingEventAt: nextLastBillingEventAt,
+            },
+          });
+          action = "ignored-unpaid-grace";
+        } else {
+          const graceEnd = isAlreadyInGrace
+            ? new Date(currentExpiryMs || now)
+            : new Date(Math.max(currentExpiryMs, now + PAYMENT_GRACE_PERIOD_MS));
+          const existingSku = normalizeBillingSku(user.plan);
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              ...linkFields,
+              plan: normalizedSku || existingSku || user.plan,
+              proUntil: graceEnd,
+              entitlementExpiresAt: graceEnd,
+              billingStatus: subStatus || "past_due",
+              lastBillingEventAt: nextLastBillingEventAt,
+            },
+          });
+          action = "grace-period-applied";
+        }
       } else if (isOneTimePassEvent && (normalizedSku === "pass_30d" || normalizedSku === "pass_90d")) {
-        const days = normalizedSku === "pass_90d" ? 90 : 30;
-        const baseMs = Math.max(
-          now,
-          user.entitlementExpiresAt?.getTime() ?? 0,
-          user.proUntil?.getTime() ?? 0
+        const unpaidStatuses = new Set(["unpaid", "failed", "requires_payment_method", "canceled", "cancelled", "expired", "open", "void", "draft", "pending", "processing"]);
+        const allowedCurrencies = new Set(
+          (process.env.BILLING_ALLOWED_CURRENCIES || "usd")
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
         );
-        const passEnd = new Date(baseMs + days * ONE_DAY_MS);
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            ...linkFields,
-            plan: normalizedSku,
-            proUntil: passEnd,
-            entitlementExpiresAt: passEnd,
-            billingStatus: "paid_pass",
-            aiWordsUsed: 0,
-            aiQuotaResetAt: passEnd,
-            lastBillingEventAt: nextLastBillingEventAt,
-          },
-        });
-        action = `activated-${normalizedSku}`;
+        const ratioRaw = Number(process.env.BILLING_MIN_AMOUNT_RATIO || "1");
+        const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
+        const minCents = Math.floor((normalizedSku === "pass_90d" ? 3900 : 1500) * ratio);
+        const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
+        const isZeroAllowed = payStatus === "trialing" || payStatus === "no_payment_required";
+        if (payStatus && unpaidStatuses.has(payStatus)) {
+          action = "ignored-unpaid-status";
+        } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
+          action = "ignored-invalid-currency";
+        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
+          action = "ignored-invalid-amount";
+        } else {
+          const days = normalizedSku === "pass_90d" ? 90 : 30;
+          const baseMs = Math.max(
+            now,
+            user.entitlementExpiresAt?.getTime() ?? 0,
+            user.proUntil?.getTime() ?? 0
+          );
+          const passEnd = new Date(baseMs + days * ONE_DAY_MS);
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              ...linkFields,
+              plan: normalizedSku,
+              proUntil: passEnd,
+              entitlementExpiresAt: passEnd,
+              billingStatus: "paid_pass",
+              aiWordsUsed: 0,
+              aiQuotaResetAt: passEnd,
+              lastBillingEventAt: nextLastBillingEventAt,
+            },
+          });
+          action = `activated-${normalizedSku}`;
+        }
       } else if (isNewCycleEvent || isActiveUpdateEvent) {
+        const unpaidStatuses = new Set(["unpaid", "failed", "requires_payment_method", "canceled", "cancelled", "expired", "open", "void", "draft", "pending", "processing"]);
         const existingSku = normalizeBillingSku(user.plan);
         const resolvedPlan =
           normalizedSku === "yearly_pro" || normalizedSku === "monthly_pro"
@@ -406,31 +447,52 @@ export async function processNormalizedBillingEvent(
             : existingSku === "yearly_pro" || existingSku === "monthly_pro"
             ? existingSku
             : "pro";
+        const allowedCurrencies = new Set(
+          (process.env.BILLING_ALLOWED_CURRENCIES || "usd")
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const ratioRaw = Number(process.env.BILLING_MIN_AMOUNT_RATIO || "1");
+        const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
+        const minCents = Math.floor((resolvedPlan === "yearly_pro" ? 7900 : 1200) * ratio);
+        const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
+        const isZeroAllowed = payStatus === "trialing" || payStatus === "no_payment_required";
+        const isBrandNewSub = t === "checkout.session.completed" || t === "customer.subscription.created" || t === "subscription.activated" || t === "subscription.active";
+        if (!isBrandNewSub && user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
+          action = "ignored-mismatched-subscription";
+        } else if (payStatus && unpaidStatuses.has(payStatus)) {
+          action = "ignored-unpaid-status";
+        } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
+          action = "ignored-invalid-currency";
+        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
+          action = "ignored-invalid-amount";
+        } else {
+          const fallbackDays = resolvedPlan === "yearly_pro" ? 366 : 31;
+          const defaultPeriodEnd = new Date(now + fallbackDays * ONE_DAY_MS);
+          const parsedEnd =
+            ev.periodEndIso && !Number.isNaN(Date.parse(ev.periodEndIso))
+              ? new Date(ev.periodEndIso)
+              : defaultPeriodEnd;
 
-        const fallbackDays = resolvedPlan === "yearly_pro" ? 366 : 31;
-        const defaultPeriodEnd = new Date(now + fallbackDays * ONE_DAY_MS);
-        const parsedEnd =
-          ev.periodEndIso && !Number.isNaN(Date.parse(ev.periodEndIso))
-            ? new Date(ev.periodEndIso)
-            : defaultPeriodEnd;
+          const periodAdvanced =
+            !user.aiQuotaResetAt || parsedEnd.getTime() > user.aiQuotaResetAt.getTime() + ONE_DAY_MS;
+          const shouldResetQuota = isNewCycleEvent || periodAdvanced;
 
-        const periodAdvanced =
-          !user.aiQuotaResetAt || parsedEnd.getTime() > user.aiQuotaResetAt.getTime() + ONE_DAY_MS;
-        const shouldResetQuota = isNewCycleEvent || periodAdvanced;
-
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            ...linkFields,
-            plan: resolvedPlan,
-            proUntil: parsedEnd,
-            entitlementExpiresAt: parsedEnd,
-            billingStatus: subStatus || "active",
-            lastBillingEventAt: nextLastBillingEventAt,
-            ...(shouldResetQuota ? { aiWordsUsed: 0, aiQuotaResetAt: parsedEnd } : {}),
-          },
-        });
-        action = shouldResetQuota ? "upgraded-pro" : "synced-pro";
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              ...linkFields,
+              plan: resolvedPlan,
+              proUntil: parsedEnd,
+              entitlementExpiresAt: parsedEnd,
+              billingStatus: subStatus || "active",
+              lastBillingEventAt: nextLastBillingEventAt,
+              ...(shouldResetQuota ? { aiWordsUsed: 0, aiQuotaResetAt: parsedEnd } : {}),
+            },
+          });
+          action = shouldResetQuota ? "upgraded-pro" : "synced-pro";
+        }
       }
 
       await prisma.billingWebhookEvent.update({

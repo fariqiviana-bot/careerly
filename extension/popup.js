@@ -45,10 +45,16 @@ function normalizeAppOrigin(raw) {
   const candidate = String(raw || "").trim() || DEFAULT_APP_ORIGIN;
   try {
     const u = new URL(candidate);
-    if (u.protocol !== "https:" && !(u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1"))) {
-      return DEFAULT_APP_ORIGIN;
+    const host = u.hostname.toLowerCase();
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+    const isFarnavi = host === "farnavi.com" || host === "www.farnavi.com" || host.endsWith(".farnavi.com");
+    if (u.protocol === "https:" && (isFarnavi || isLocal)) {
+      return u.origin;
     }
-    return u.origin;
+    if (u.protocol === "http:" && isLocal) {
+      return u.origin;
+    }
+    return DEFAULT_APP_ORIGIN;
   } catch {
     return DEFAULT_APP_ORIGIN;
   }
@@ -201,10 +207,12 @@ fillFormBtn.addEventListener("click", async () => {
           } catch {
             // ignore
           }
+          const inputType = String(el.getAttribute("type") || el.type || "").toLowerCase();
+          const isSensitive = inputType === "password" || inputType === "hidden";
           return {
             index,
             tagName: el.tagName,
-            type: el.getAttribute("type") || el.type || "",
+            type: inputType,
             id: el.id || "",
             name: el.getAttribute("name") || el.name || "",
             autocomplete: el.getAttribute("autocomplete") || "",
@@ -213,7 +221,7 @@ fillFormBtn.addEventListener("click", async () => {
             dataAutomationId: el.getAttribute("data-automation-id") || "",
             role: el.getAttribute("role") || "",
             labelText,
-            value: el.value || "",
+            value: isSensitive ? "" : (el.value || ""),
             disabled: Boolean(el.disabled),
             readOnly: Boolean(el.readOnly),
           };

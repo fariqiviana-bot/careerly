@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
 
         const existingOwner = await tx.document.findUnique({
           where: { id },
-          select: { userId: true, deletedAt: true },
+          select: { userId: true, deletedAt: true, type: true },
         });
         if (existingOwner && existingOwner.userId !== user.id) {
           return {
@@ -168,7 +168,16 @@ export async function POST(req: NextRequest) {
           };
         }
 
-        if (!existingOwner || existingOwner.deletedAt !== null) {
+        const bucketOf = (t: string | null | undefined) => {
+          const n = String(t || "resume").trim().toLowerCase();
+          if (n === "resume" || n === "tailored") return "resume";
+          if (n === "cover") return "cover";
+          return null;
+        };
+        const targetBucket = bucketOf(d.type);
+        const existingBucket = existingOwner ? bucketOf(existingOwner.type) : null;
+        const entersCappedBucket = targetBucket !== null && targetBucket !== existingBucket;
+        if (!existingOwner || existingOwner.deletedAt !== null || entersCappedBucket) {
           const cap = await assertFreeDocumentCapInTx(tx, user, d.type);
           if (!cap.ok) return cap;
         }

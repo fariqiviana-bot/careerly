@@ -76,6 +76,7 @@ export async function DELETE(req: NextRequest) {
     await cleanupUserMediaAssets(auth.user.id).catch((err) => {
       logger.warn("account.delete.media_cleanup_warning", { userId: auth.user.id, error: err });
     });
+    await prisma.funnelEvent.deleteMany({ where: { userId: auth.user.id } });
     await prisma.user.delete({ where: { id: auth.user.id } });
 
     const res = NextResponse.json(

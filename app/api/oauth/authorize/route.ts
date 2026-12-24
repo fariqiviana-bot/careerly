@@ -6,7 +6,9 @@ import { enforceRateLimit } from "@/lib/server/rate-limit";
 import {
   MCP_CODE_TTL_SEC,
   generateMcpAuthCode,
+  isAllowedOAuthClientId,
   isAllowedOAuthRedirectUri,
+  isSameOriginRequest,
   parseRequestedScopes,
 } from "@/lib/server/mcp-auth";
 
@@ -22,6 +24,12 @@ const AuthorizeSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "access_denied", error_description: "Cross-site authorization request rejected" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   const auth = await requireSessionUser();
   if (!auth.ok) return auth.response;
 
@@ -43,6 +51,12 @@ export async function POST(req: NextRequest) {
   }
 
   const d = parsed.data;
+  if (!isAllowedOAuthClientId(d.client_id)) {
+    return NextResponse.json(
+      { error: "unauthorized_client", error_description: "Unregistered or disallowed OAuth client_id" },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   if (!isAllowedOAuthRedirectUri(d.redirect_uri)) {
     return NextResponse.json(
       { error: "invalid_request", error_description: "redirect_uri must use https:// or http://localhost loopback without fragments" },

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const [masterProfile, documents, applications, interviews, shareLinks, mediaAssets] = await Promise.all([
+    const [masterProfile, documents, applications, interviews, shareLinks, mediaAssets, funnelEvents, mcpAccessTokens, sessions] = await Promise.all([
       prisma.masterProfile.findUnique({ where: { userId: auth.user.id } }),
       prisma.document.findMany({
         where: { userId: auth.user.id },
@@ -32,6 +32,22 @@ export async function GET(req: NextRequest) {
       prisma.mediaAsset.findMany({
         where: { userId: auth.user.id },
         select: { id: true, kind: true, url: true, mimeType: true, sizeBytes: true, createdAt: true },
+      }),
+      prisma.funnelEvent.findMany({
+        where: { userId: auth.user.id },
+        select: { id: true, event: true, metaJson: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 1000,
+      }),
+      prisma.mcpAccessToken.findMany({
+        where: { userId: auth.user.id },
+        select: { id: true, name: true, scopes: true, expiresAt: true, revokedAt: true, lastUsedAt: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.session.findMany({
+        where: { userId: auth.user.id },
+        select: { id: true, expiresAt: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
       }),
     ]);
 
@@ -53,6 +69,9 @@ export async function GET(req: NextRequest) {
       jobApplications: applications,
       interviewSessions: interviews,
       mediaAssets,
+      funnelEvents,
+      mcpAccessTokens,
+      sessions,
     };
 
     return new NextResponse(JSON.stringify(bundle, null, 2), {
