@@ -213,7 +213,12 @@ try {
       headers: { Origin: "https://evil.example.com" },
     });
     assert.equal(rEvil.headers.get("access-control-allow-origin"), null);
-    const extOrigin = "chrome-extension://abcdefghijklmnop";
+    const rShortExt = await fetch(BASE + "/api/mcp", {
+      method: "OPTIONS",
+      headers: { Origin: "chrome-extension://abcdefghijklmnop" },
+    });
+    assert.equal(rShortExt.headers.get("access-control-allow-origin"), null);
+    const extOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
     const rExt = await fetch(BASE + "/api/mcp", {
       method: "OPTIONS",
       headers: { Origin: extOrigin },
