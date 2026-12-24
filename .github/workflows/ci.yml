@@ -117,9 +117,9 @@ jobs:
 
       - name: Run Live Security Hardening Suite (SEC-1 through SEC-7)
         run: |
-          node scripts/verify-sec-1-docx-and-cap.mjs
+          node scripts/verify-sec-1-dos-and-cap.mjs
           node scripts/verify-sec-2-billing-webhook.mjs
-          node scripts/verify-sec-3-ai-and-prompt-hardening.mjs
+          node scripts/verify-sec-3-ai-hardening.mjs
           node scripts/verify-sec-4-oauth-and-revocation.mjs
           node scripts/verify-sec-5-auth-and-middleware.mjs
           node scripts/verify-sec-6-gdpr-and-hygiene.mjs
