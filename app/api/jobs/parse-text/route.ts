@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { detectPromptInjection } from "@/lib/server/ai-guard";
+import { countWords, detectPromptInjection, guardAiRequest, readBoundedJson } from "@/lib/server/ai-guard";
 import { getUserEntitlements } from "@/lib/server/entitlements";
 import { JobParseInputSchema, parseJobPostingStructured } from "@/lib/server/job-parser";
 
@@ -21,7 +21,9 @@ export async function POST(req: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const raw = await req.json().catch(() => null);
+    const bodyRead = await readBoundedJson(req, 256 * 1024);
+    if (!bodyRead.ok) return bodyRead.response;
+    const raw = bodyRead.data;
     const parsed = JobParseInputSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -42,13 +44,39 @@ export async function POST(req: NextRequest) {
     }
 
     const ent = getUserEntitlements(auth.user);
-    const result = await parseJobPostingStructured({
-      text: d.text,
-      jobTitle: d.jobTitle,
-      company: d.company,
-      allowAi: ent.tier === "pro",
-      signal: req.signal,
-    });
+    let aiGuard: Awaited<ReturnType<typeof guardAiRequest>> | null = null;
+    if (ent.tier === "pro") {
+      aiGuard = await guardAiRequest({
+        req,
+        user: auth.user,
+        feature: "jdTargeting",
+        estimatedWords: 450,
+        untrustedInputs: Array.of(d.text, d.jobTitle, d.company),
+      });
+    }
+    const allowAi = Boolean(aiGuard && aiGuard.ok);
+    let result: Awaited<ReturnType<typeof parseJobPostingStructured>>;
+    try {
+      result = await parseJobPostingStructured({
+        text: d.text,
+        jobTitle: d.jobTitle,
+        company: d.company,
+        allowAi,
+        signal: req.signal,
+      });
+    } catch (parseErr) {
+      if (aiGuard && aiGuard.ok && !req.signal.aborted) {
+        await aiGuard.reconcile(0).catch(() => {});
+      }
+      throw parseErr;
+    }
+    if (aiGuard && aiGuard.ok) {
+      if (result.mode === "ai") {
+        await aiGuard.reconcile(Math.max(80, countWords(JSON.stringify(result.job)))).catch(() => {});
+      } else if (!req.signal.aborted) {
+        await aiGuard.reconcile(0).catch(() => {});
+      }
+    }
 
     return NextResponse.json(
       {

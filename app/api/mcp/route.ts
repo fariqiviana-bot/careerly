@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readBoundedJson } from "@/lib/server/ai-guard";
 import { authenticateMcpBearer, getPublicOrigin } from "@/lib/server/mcp-auth";
 import { MCP_TOOL_DEFINITIONS, dispatchMcpTool } from "@/lib/server/mcp-tools";
 import { logger } from "@/lib/server/logger";
@@ -58,12 +59,14 @@ export async function POST(req: NextRequest) {
   });
   if (!rl.ok) return withCors(rl.response, cors);
 
-  let body: any;
-  try {
-    body = await req.json();
-  } catch {
+  const bodyRead = await readBoundedJson(req, 256 * 1024);
+  if (!bodyRead.ok) {
+    if (bodyRead.response.status === 413) {
+      return withCors(bodyRead.response, cors);
+    }
     return rpcErr(null, -32700, "Parse error: invalid JSON", undefined, 400);
   }
+  const body: any = bodyRead.data;
 
   if (!body || typeof body !== "object" || Array.isArray(body) || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
     return rpcErr(null, -32600, "Invalid Request: expected JSON-RPC 2.0 object", undefined, 400);

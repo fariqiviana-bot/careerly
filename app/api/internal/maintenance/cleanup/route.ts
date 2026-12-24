@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
     const trashCutoff = new Date(now - TRASH_RETENTION_DAYS * DAY_MS);
     const webhookCutoff = new Date(now - WEBHOOK_RETENTION_DAYS * DAY_MS);
     const orphanCutoff = new Date(now - ORPHAN_MEDIA_GRACE_HOURS * 60 * 60 * 1000);
+    const mcpRevokedCutoff = new Date(now - 30 * DAY_MS);
 
     // 1. Expired sessions
     const expiredSessionsWhere = { expiresAt: { lt: nowDate } };
@@ -125,6 +126,22 @@ export async function POST(req: NextRequest) {
       prunedOrphanMedia = delMed.count;
     }
 
+    // 6. Expired or old used MCP OAuth codes
+    const expiredMcpCodesWhere = {
+      OR: Array.of({ expiresAt: { lt: nowDate } }, { usedAt: { lt: usedTokenCutoff } }),
+    };
+    const prunedMcpOAuthCodes = dryRun
+      ? await prisma.mcpOAuthCode.count({ where: expiredMcpCodesWhere })
+      : (await prisma.mcpOAuthCode.deleteMany({ where: expiredMcpCodesWhere })).count;
+
+    // 7. Expired or old revoked (>30d) MCP access tokens
+    const expiredMcpTokensWhere = {
+      OR: Array.of({ expiresAt: { lt: nowDate } }, { revokedAt: { lt: mcpRevokedCutoff } }),
+    };
+    const prunedMcpAccessTokens = dryRun
+      ? await prisma.mcpAccessToken.count({ where: expiredMcpTokensWhere })
+      : (await prisma.mcpAccessToken.deleteMany({ where: expiredMcpTokensWhere })).count;
+
     const summary = {
       ok: true,
       dryRun,
@@ -135,6 +152,8 @@ export async function POST(req: NextRequest) {
         purgedTrashDocuments,
         prunedWebhookEvents,
         prunedOrphanMedia,
+        prunedMcpOAuthCodes,
+        prunedMcpAccessTokens,
       },
     };
     logger.info("maintenance.cleanup.completed", summary);

@@ -32,7 +32,7 @@ export async function GET(
         "Content-Length": String(buf.length),
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "private, max-age=3600, must-revalidate",
       },
     });
   } catch (err) {

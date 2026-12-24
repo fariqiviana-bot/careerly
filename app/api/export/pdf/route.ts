@@ -6,8 +6,10 @@ import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { shouldShowFreePdfBranding } from "@/lib/server/entitlements";
 import {
   checkPdfPayloadSize,
+  MAX_PDF_EXPORT_BYTES,
   validatePdfExportEntitlements,
 } from "@/lib/server/pdf-export-guard";
+import { readBoundedJson } from "@/lib/server/ai-guard";
 import { createPdfRenderToken, deletePdfRenderToken } from "@/lib/server/pdf-render-store";
 import { renderVectorPdfFromLoopback } from "@/lib/server/pdf-renderer";
 import { serializeDocument } from "@/lib/server/workspace";
@@ -60,19 +62,9 @@ export async function POST(req: NextRequest) {
     });
     if (!headerSizeCheck.ok) return headerSizeCheck.response;
 
-    const rawText = await req.text();
-    const bodySizeCheck = checkPdfPayloadSize({ rawText });
-    if (!bodySizeCheck.ok) return bodySizeCheck.response;
-
-    let raw: unknown;
-    try {
-      raw = JSON.parse(rawText);
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid JSON payload" },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
+    const bodyRead = await readBoundedJson(req, MAX_PDF_EXPORT_BYTES);
+    if (!bodyRead.ok) return bodyRead.response;
+    const raw = bodyRead.data;
 
     const parsed = PdfExportSchema.safeParse(raw);
     if (!parsed.success) {

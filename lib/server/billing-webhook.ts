@@ -331,19 +331,23 @@ export async function processNormalizedBillingEvent(
         });
         action = mail.delivered ? "renewal-reminder-sent" : "renewal-reminder-logged";
       } else if (isRefundOrDisputeEvent) {
-        const isDispute = t.includes("dispute");
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            ...linkFields,
-            plan: "free",
-            proUntil: null,
-            entitlementExpiresAt: null,
-            billingStatus: isDispute ? "disputed" : "refunded",
-            lastBillingEventAt: nextLastBillingEventAt,
-          },
-        });
-        action = isDispute ? "revoked-dispute" : "revoked-refund";
+        if (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
+          action = "ignored-mismatched-subscription";
+        } else {
+          const isDispute = t.includes("dispute");
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              ...linkFields,
+              plan: "free",
+              proUntil: null,
+              entitlementExpiresAt: null,
+              billingStatus: isDispute ? "disputed" : "refunded",
+              lastBillingEventAt: nextLastBillingEventAt,
+            },
+          });
+          action = isDispute ? "revoked-dispute" : "revoked-refund";
+        }
       } else if (isCancelEvent) {
         if (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
           action = "ignored-mismatched-subscription";
@@ -408,7 +412,7 @@ export async function processNormalizedBillingEvent(
         const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
         const minCents = Math.floor((normalizedSku === "pass_90d" ? 3900 : 1500) * ratio);
         const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
-        const isZeroAllowed = payStatus === "trialing" || payStatus === "no_payment_required";
+        const isZeroAllowed = payStatus === "no_payment_required";
         if (payStatus && unpaidStatuses.has(payStatus)) {
           action = "ignored-unpaid-status";
         } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
@@ -457,7 +461,10 @@ export async function processNormalizedBillingEvent(
         const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
         const minCents = Math.floor((resolvedPlan === "yearly_pro" ? 7900 : 1200) * ratio);
         const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
-        const isZeroAllowed = payStatus === "trialing" || payStatus === "no_payment_required";
+        const isZeroAllowed =
+          payStatus === "trialing" ||
+          payStatus === "no_payment_required" ||
+          subStatus === "trialing";
         const isBrandNewSub = t === "checkout.session.completed" || t === "customer.subscription.created" || t === "subscription.activated" || t === "subscription.active";
         if (!isBrandNewSub && user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
           action = "ignored-mismatched-subscription";
