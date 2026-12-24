@@ -162,6 +162,24 @@ export async function POST(req: NextRequest) {
         ? Math.floor(rawAmountDue)
         : undefined;
 
+    const rawAmountPaid =
+      obj?.amount_paid ?? obj?.amount_total ?? obj?.total_amount ?? obj?.amount ?? payload?.amountPaidCents;
+    const amountPaidCents =
+      typeof rawAmountPaid === "number" && Number.isFinite(rawAmountPaid) && rawAmountPaid >= 0
+        ? Math.floor(rawAmountPaid)
+        : undefined;
+
+    const paymentStatus =
+      String(
+        obj?.payment_status ??
+          obj?.paymentStatus ??
+          payload?.paymentStatus ??
+          (eventType.startsWith("payment.") ? obj?.status : "") ??
+          ""
+      )
+        .trim()
+        .toLowerCase() || undefined;
+
     const rawCurrency = String(obj?.currency ?? payload?.currency ?? "").trim().toLowerCase();
     const currency = rawCurrency || undefined;
 
@@ -200,6 +218,8 @@ export async function POST(req: NextRequest) {
       sku,
       eventCreatedAt,
       amountDueCents,
+      amountPaidCents,
+      paymentStatus,
       currency,
       nextPaymentAtIso,
     });
