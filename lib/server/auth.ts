@@ -84,6 +84,8 @@ export function shouldUseSecureCookie(_req?: NextRequest | Request): boolean {
   return process.env.NODE_ENV === "production";
 }
 
+const MAX_ACTIVE_SESSIONS_PER_USER = 10;
+
 export async function createSessionForUser(userId: string) {
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
@@ -96,6 +98,22 @@ export async function createSessionForUser(userId: string) {
   await prisma.session.create({
     data: { tokenHash, userId, expiresAt },
   });
+
+  // Evict oldest active sessions beyond MAX_ACTIVE_SESSIONS_PER_USER
+  const excess = await prisma.session
+    .findMany({
+      where: { userId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: MAX_ACTIVE_SESSIONS_PER_USER,
+      select: { id: true },
+    })
+    .catch(() => []);
+  if (excess.length > 0) {
+    await prisma.session
+      .deleteMany({ where: { id: { in: excess.map((s) => s.id) } } })
+      .catch(() => {});
+  }
+
   return { token, expiresAt };
 }
 
