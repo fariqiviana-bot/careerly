@@ -52,8 +52,10 @@ export function isSameOriginRequest(req: Request): boolean {
   const allowedHosts = new Set<string>();
   const host = req.headers.get("host")?.trim().toLowerCase();
   if (host) allowedHosts.add(host);
-  const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim().toLowerCase();
-  if (fwdHost) allowedHosts.add(fwdHost);
+  if (process.env.TRUST_PROXY === "true") {
+    const fwdHost = req.headers.get("x-forwarded-host")?.split(",").at(0)?.trim().toLowerCase();
+    if (fwdHost) allowedHosts.add(fwdHost);
+  }
   for (const origin of (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean)) {
     try {
       allowedHosts.add(new URL(origin).host.toLowerCase());
@@ -101,6 +103,42 @@ export function parseRequestedScopes(raw: string | string[] | undefined): McpSco
  * Allows https:// redirect URIs or RFC 8252 loopback http://localhost / 127.0.0.1 / [::1].
  * Rejects fragments, credentials, control chars, plain http:// non-loopback, and unsafe schemes.
  */
+const DEFAULT_ALLOWED_OAUTH_CLIENTS = new Set([
+  "claude-desktop",
+  "claude-code",
+  "cursor",
+  "chatgpt",
+  "vscode",
+  "farnavi-web",
+  "mcp-client",
+]);
+
+export function isAllowedOAuthClientId(raw: string): boolean {
+  if (typeof raw !== "string") return false;
+  const id = raw.trim().toLowerCase();
+  if (!id || id.length > 160) return false;
+  if (DEFAULT_ALLOWED_OAUTH_CLIENTS.has(id)) return true;
+  const extra = (process.env.OAUTH_ALLOWED_CLIENTS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(id);
+}
+
+export async function revokeAllUserMcpCredentials(userId: string): Promise<{ revokedTokens: number; deletedCodes: number }> {
+  const now = new Date();
+  const [tokRes, codeRes] = await Promise.all([
+    prisma.mcpAccessToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+    prisma.mcpOAuthCode.deleteMany({
+      where: { userId },
+    }),
+  ]);
+  return { revokedTokens: tokRes.count, deletedCodes: codeRes.count };
+}
+
 export function isAllowedOAuthRedirectUri(raw: string): boolean {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();

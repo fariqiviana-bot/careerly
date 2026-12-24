@@ -8,6 +8,7 @@ import {
   revokeAllUserSessions,
 } from "@/lib/server/auth";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { revokeAllUserMcpCredentials } from "@/lib/server/mcp-auth";
 
 export const runtime = "nodejs";
 
@@ -41,8 +42,14 @@ export async function POST(req: NextRequest) {
     });
 
     const revokedSessions = await revokeAllUserSessions(consumed.userId);
+    const mcpRevoked = await revokeAllUserMcpCredentials(consumed.userId);
     const res = NextResponse.json(
-      { ok: true, revokedSessions, message: "Password updated. Please sign in with your new password." },
+      {
+        ok: true,
+        revokedSessions,
+        revokedMcpTokens: mcpRevoked.revokedTokens,
+        message: "Password updated. Please sign in with your new password.",
+      },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
     clearSessionCookie(res, req);
