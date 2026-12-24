@@ -174,7 +174,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().then(() => process.exit(0)).catch((err) => {
   console.error("SEC-5 VERIFIER FAILED:", err);
   process.exit(1);
 });

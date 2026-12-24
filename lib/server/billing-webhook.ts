@@ -331,7 +331,15 @@ export async function processNormalizedBillingEvent(
         });
         action = mail.delivered ? "renewal-reminder-sent" : "renewal-reminder-logged";
       } else if (isRefundOrDisputeEvent) {
-        if (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
+        const isStaleUnscopedRefund =
+          Boolean(user.billingSubscriptionId) &&
+          !ev.subscriptionId &&
+          Boolean(user.lastBillingEventAt) &&
+          eventCreatedAtMs < user.lastBillingEventAt!.getTime();
+        if (
+          (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) ||
+          isStaleUnscopedRefund
+        ) {
           action = "ignored-mismatched-subscription";
         } else {
           const isDispute = t.includes("dispute");
@@ -349,7 +357,7 @@ export async function processNormalizedBillingEvent(
           action = isDispute ? "revoked-dispute" : "revoked-refund";
         }
       } else if (isCancelEvent) {
-        if (user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
+        if (user.billingSubscriptionId && (!ev.subscriptionId || ev.subscriptionId !== user.billingSubscriptionId)) {
           action = "ignored-mismatched-subscription";
         } else {
           await prisma.user.update({
@@ -411,13 +419,19 @@ export async function processNormalizedBillingEvent(
         const ratioRaw = Number(process.env.BILLING_MIN_AMOUNT_RATIO || "1");
         const ratio = Number.isFinite(ratioRaw) && ratioRaw >= 0 && ratioRaw <= 1 ? ratioRaw : 1;
         const minCents = Math.floor((normalizedSku === "pass_90d" ? 3900 : 1500) * ratio);
+        const paidPassStatuses = new Set(Array.of("paid", "succeeded", "complete", "completed", "no_payment_required"));
         const payStatus = (ev.paymentStatus || "").trim().toLowerCase();
         const isZeroAllowed = payStatus === "no_payment_required";
-        if (payStatus && unpaidStatuses.has(payStatus)) {
+        if (
+          (payStatus && unpaidStatuses.has(payStatus)) ||
+          (t === "checkout.session.completed" && !paidPassStatuses.has(payStatus))
+        ) {
           action = "ignored-unpaid-status";
         } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
           action = "ignored-invalid-currency";
-        } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
+        } else if (typeof ev.amountPaidCents !== "number") {
+          action = "ignored-missing-amount";
+        } else if (ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
           action = "ignored-invalid-amount";
         } else {
           const days = normalizedSku === "pass_90d" ? 90 : 30;
@@ -465,13 +479,32 @@ export async function processNormalizedBillingEvent(
           payStatus === "trialing" ||
           payStatus === "no_payment_required" ||
           subStatus === "trialing";
+        const paidSubStatuses = new Set(Array.of("paid", "succeeded", "complete", "completed", "no_payment_required", "trialing"));
+        const requiresActiveSubStatus =
+          t === "customer.subscription.created" ||
+          t === "customer.subscription.updated" ||
+          t === "subscription.updated" ||
+          t === "subscription.plan_changed";
+        const requiresPaymentProof =
+          t === "checkout.session.completed" ||
+          t === "invoice.paid";
         const isBrandNewSub = t === "checkout.session.completed" || t === "customer.subscription.created" || t === "subscription.activated" || t === "subscription.active";
         if (!isBrandNewSub && user.billingSubscriptionId && ev.subscriptionId && ev.subscriptionId !== user.billingSubscriptionId) {
           action = "ignored-mismatched-subscription";
-        } else if (payStatus && unpaidStatuses.has(payStatus)) {
+        } else if (
+          (requiresActiveSubStatus && subStatus !== "active" && subStatus !== "trialing") ||
+          (subStatus && subStatus !== "active" && subStatus !== "trialing")
+        ) {
+          action = "ignored-unpaid-status";
+        } else if (
+          (payStatus && unpaidStatuses.has(payStatus)) ||
+          (t === "checkout.session.completed" && !paidSubStatuses.has(payStatus))
+        ) {
           action = "ignored-unpaid-status";
         } else if (ev.currency && !allowedCurrencies.has(ev.currency.trim().toLowerCase())) {
           action = "ignored-invalid-currency";
+        } else if (requiresPaymentProof && typeof ev.amountPaidCents !== "number") {
+          action = "ignored-missing-amount";
         } else if (typeof ev.amountPaidCents === "number" && ev.amountPaidCents < minCents && !(isZeroAllowed && ev.amountPaidCents === 0)) {
           action = "ignored-invalid-amount";
         } else {

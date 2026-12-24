@@ -99,6 +99,9 @@ test.describe("Phase 6A Destructive Chaos & Concurrency Gate (TOCTOU, Herd, Quot
           object: {
             client_reference_id: userId,
             customer_email: email,
+            payment_status: "paid",
+            amount_total: 1200,
+            currency: "usd",
             current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400,
           },
         },

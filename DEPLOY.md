@@ -14,7 +14,7 @@ Copy `.env.example` to `.env.production` and set:
 
 Validate before deploying:
 ```bash
-NODE_ENV=production node scripts/check-prod-env.mjs
+set -a && source .env.production && set +a && NODE_ENV=production node scripts/check-prod-env.mjs
 ```
 
 ## 2. Build & Run with Docker
@@ -27,6 +27,7 @@ docker run -d \
   --name farnavi-web \
   --restart unless-stopped \
   --env-file .env.production \
+  -v farnavi_storage:/app/.farnavi-storage \
   -p 3000:3000 \
   farnavi:release-1
 ```
@@ -45,7 +46,7 @@ curl -fsS https://farnavi.com/api/health
 Tag every release image (`farnavi:release-N`) and take a database backup before migrating:
 ```bash
 docker stop farnavi-web && docker rm farnavi-web
-docker run -d --name farnavi-web --restart unless-stopped --env-file .env.production -p 3000:3000 farnavi:release-PREVIOUS
+docker run -d --name farnavi-web --restart unless-stopped --env-file .env.production -v farnavi_storage:/app/.farnavi-storage -p 3000:3000 farnavi:release-PREVIOUS
 ```
 
 ## 4. Automated Backups & Restore Drill
