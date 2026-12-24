@@ -71,6 +71,18 @@ export default function PrivacyPage() {
           passwords, session tokens, billing records, and unrelated documents are never sent.
         </li>
         <li>
+          <strong>Payment processing:</strong> Checkout, invoicing, tax handling, and subscription
+          management are processed by our Merchant of Record / payment providers ({" "}
+          <strong>Dodo Payments</strong> and/or <strong>Stripe</strong>). Farnavi never stores raw
+          credit card numbers.
+        </li>
+        <li>
+          <strong>First-party product analytics:</strong> We record minimal first-party funnel
+          events (such as feature usage counts) to maintain reliability and prevent abuse; all
+          user-linked analytics records are included in your data export and permanently erased when
+          you delete your account.
+        </li>
+        <li>
           <strong>No selling or marketing use:</strong> We do not sell your content, share it with
           recruiters, or permit unauthorized third-party marketing access.
         </li>
