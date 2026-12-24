@@ -5,6 +5,13 @@ import { LegalPageShell } from "@/components/marketing/legal-shell";
 export const metadata: Metadata = {
   title: "Refund Policy — Farnavi",
   description: "Farnavi's transparent 14-day refund policy for Monthly Pro and Job Hunt Passes.",
+  alternates: { canonical: "/refund" },
+  openGraph: {
+    title: "Refund Policy — Farnavi",
+    description: "Farnavi's transparent 14-day refund policy for Monthly Pro and Job Hunt Passes.",
+    url: "/refund",
+    type: "website",
+  },
 };
 
 export default function RefundPage() {

@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
+import { getSiteUrl, serializeJsonLd } from "@/lib/seo";
 
 export function LegalPageShell({
   eyebrow,
@@ -22,8 +23,18 @@ export function LegalPageShell({
     { slug: "refund", href: "/refund", label: "Refund Policy" },
   ];
 
+  const siteUrl = getSiteUrl();
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: `${title} — Farnavi`,
+    url: `${siteUrl}/${activeSlug}`,
+    isPartOf: { "@type": "WebSite", name: "Farnavi", url: siteUrl },
+  };
+
   return (
     <div className="min-h-screen">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <MarketingNavbar variant="page" />
 
       <main className="mx-auto max-w-[900px] px-5 pt-12 pb-6 sm:pt-16">

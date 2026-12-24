@@ -5,6 +5,13 @@ import { LegalPageShell } from "@/components/marketing/legal-shell";
 export const metadata: Metadata = {
   title: "Terms of Service — Farnavi",
   description: "Terms of Service governing use of the Farnavi resume and career SaaS platform.",
+  alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "Terms of Service — Farnavi",
+    description: "Terms of Service governing use of the Farnavi resume and career SaaS platform.",
+    url: "/terms",
+    type: "website",
+  },
 };
 
 export default function TermsPage() {
