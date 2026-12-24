@@ -23,7 +23,7 @@ test.describe("Phase 6B Real-World Browser UI E2E Gate (Click-Only Journey, Live
       await page.getByRole("button", { name: "Create Account" }).first().click();
       await page.getByPlaceholder("Sara Mohammadi").fill("Aria Rostami");
       await page.getByPlaceholder("you@example.com").fill(email);
-      await page.getByPlaceholder("At least 6 characters").fill("StrongPassword123!");
+      await page.getByPlaceholder("At least 8 characters").fill("StrongPassword123!");
       await page.locator('button[type="submit"]').click();
 
       // Wait until authenticated redirect completes (away from /login)

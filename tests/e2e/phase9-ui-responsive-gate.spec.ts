@@ -89,7 +89,7 @@ test.describe("Phase 9 UI, Entitlements, Calm Fallbacks & 390px Mobile Responsiv
       await page.getByRole("button", { name: /Create Account/i }).first().click();
       await page.getByPlaceholder("Sara Mohammadi").fill("Phase9 Mobile User");
       await page.getByPlaceholder("you@example.com").fill(email);
-      await page.getByPlaceholder("At least 6 characters").fill(pass);
+      await page.getByPlaceholder("At least 8 characters").fill(pass);
       await page.locator("form").getByRole("button", { name: /^Create Account$/i }).click();
       await page.waitForURL((u) => !u.pathname.includes("/login"), { timeout: 15_000 });
 

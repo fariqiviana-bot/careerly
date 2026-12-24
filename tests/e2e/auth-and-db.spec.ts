@@ -17,7 +17,7 @@ test.describe("Multi-User Auth & DB Persistence (Tracker, Interviews, /cv/[slug]
     await pageA.getByRole("button", { name: /Create Account/i }).first().click();
     await pageA.getByPlaceholder("Sara Mohammadi").fill("Alice Tester");
     await pageA.getByPlaceholder("you@example.com").fill(emailA);
-    await pageA.getByPlaceholder("At least 6 characters").fill(pass);
+    await pageA.getByPlaceholder("At least 8 characters").fill(pass);
     await pageA.locator("form").getByRole("button", { name: /^Create Account$/i }).click();
     await pageA.waitForURL((u) => !u.pathname.includes("/login"), { timeout: 15_000 });
 
@@ -80,7 +80,7 @@ test.describe("Multi-User Auth & DB Persistence (Tracker, Interviews, /cv/[slug]
     // --- User A signs back in via /login UI -> sees their exact persisted data ---
     await pageA.goto("/login", { waitUntil: "domcontentloaded" });
     await pageA.getByPlaceholder("you@example.com").fill(emailA);
-    await pageA.getByPlaceholder("At least 6 characters").fill(pass);
+    await pageA.getByPlaceholder("At least 8 characters").fill(pass);
     await pageA.locator("form").getByRole("button", { name: /^Sign In$/i }).click();
     await pageA.waitForURL((u) => !u.pathname.includes("/login"), { timeout: 15_000 });
 
