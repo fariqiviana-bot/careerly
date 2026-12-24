@@ -308,3 +308,4 @@ try {
   await new Promise((r) => setTimeout(r, 400));
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
 }
+process.exit(0);
