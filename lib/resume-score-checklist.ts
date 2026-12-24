@@ -52,8 +52,9 @@ const ATS_SINGLE_COLUMN_SERIES = new Set(["11", "12", "14"]);
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 const PHONE_DIGIT_RE = /\d/g;
 const PLACEHOLDER_EMAIL_RE = /^(?:your\.?email|name|email|hello|contact|user|jane\.?doe|john\.?doe|alex\.?rivera)@(?:example\.com|domain\.com|email\.com|mail\.com|company\.com)$/i;
-const PLACEHOLDER_PHONE_RE = /^(?:1?5551234567|1?0000000000|1?1234567890|5550000000|0000000000)$/;
-const PLACEHOLDER_LOCATION_RE = /^(?:city,\s*(?:state|country|region)|your\s+city|location|city\s*\/\s*country)$/i;
+const PLACEHOLDER_PHONE_RE = /^(?:1?5551234567|1?5555555555|1?0000000000|1?1234567890|5550000000|0000000000)$/;
+const PLACEHOLDER_LOCATION_RE = /^(?:city,\s*(?:state(?:\s*\/\s*province)?|country|region)|your\s+city|location|city\s*\/\s*country)$/i;
+const PLACEHOLDER_LINK_RE = /(?:linkedin\.com\/(?:in\/)?(?:name|your-?name|username|jane-?doe|john-?doe|example)|^(?:https?:\/\/)?(?:www\.)?example\.com\/?)$/i;
 const CLEAN_URL_RE = /^(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s]*)?$/i;
 const WORD_RE = /[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g;
 const LEADING_BULLET_RE = /^[•▪▫◦‣⁃\-*+]+\s*/;
@@ -491,6 +492,7 @@ export function evaluateResumeScoreChecklist(input: {
   // 1.4 LinkedIn / portfolio URL clean
   const links = [d.linkedin, d.website].filter(Boolean);
   const invalidLinks = links.filter((l) => !CLEAN_URL_RE.test(l));
+  const placeholderLinks = links.filter((l) => PLACEHOLDER_LINK_RE.test(l.trim()));
   const messyLinks = links.filter((l) => /\?/.test(l) || l.length > 90);
   push({
     id: "ats-links",
@@ -501,7 +503,7 @@ export function evaluateResumeScoreChecklist(input: {
         ? "warning"
         : invalidLinks.length > 0
         ? "fail"
-        : messyLinks.length > 0
+        : placeholderLinks.length > 0 || messyLinks.length > 0
         ? "warning"
         : "pass",
     detail:
@@ -509,10 +511,12 @@ export function evaluateResumeScoreChecklist(input: {
         ? "Add a clean LinkedIn profile or portfolio URL (e.g. linkedin.com/in/your-name)."
         : invalidLinks.length > 0
         ? "One or more links contain spaces or an invalid format."
+        : placeholderLinks.length > 0
+        ? "Replace the starter placeholder profile link with your real LinkedIn or portfolio URL."
         : messyLinks.length > 0
         ? "Remove tracking query parameters (?...) so your URL reads cleanly on paper."
         : "Clean, recruiter-ready profile link detected.",
-    matches: [...invalidLinks, ...messyLinks].slice(0, 4),
+    matches: [...invalidLinks, ...placeholderLinks, ...messyLinks].slice(0, 4),
     weight: 3,
   });
 

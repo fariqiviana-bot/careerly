@@ -163,6 +163,11 @@ const wrongFillRefused = [
   { name: "previous_company", labelText: "Previous Company" },
   { name: "company_website", labelText: "Company Website" },
   { name: "supervisor_name", labelText: "Supervisor Name" },
+  { name: "most_recent_employer", labelText: "Most Recent Employer" },
+  { name: "desired_job_title", labelText: "Desired Job Title" },
+  { name: "phone_prefix", labelText: "Phone Prefix / Country" },
+  { name: "company_location", labelText: "Company Location" },
+  { autocomplete: "street-address", labelText: "Street Address" },
 ];
 for (const d of wrongFillRefused) {
   assert.equal(matchProfileField(d), null, `Wrong-fill descriptor must return null: ${JSON.stringify(d)}`);

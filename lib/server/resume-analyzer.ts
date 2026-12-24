@@ -354,7 +354,18 @@ export function analyzeResume(params: {
   const techSkills: string[] = Array.isArray(c.technicalSkills)
     ? c.technicalSkills.filter(Boolean)
     : [];
-  const allSkills = Array.from(new Set([...proSkills, ...techSkills]));
+  const expertiseSkills: string[] = Array.isArray(c.areasOfExpertise)
+    ? c.areasOfExpertise
+        .map((s: any) => (typeof s === "string" ? s.trim() : String(s?.name || s?.label || "").trim()))
+        .filter(Boolean)
+    : [];
+  const allSkills = Array.from(
+    new Set(
+      [...proSkills, ...techSkills, ...expertiseSkills]
+        .map((s: any) => (typeof s === "string" ? s.trim() : String(s?.name || s?.label || "").trim()))
+        .filter(Boolean)
+    )
+  );
   const certifications: any[] = Array.isArray(c.certifications) ? c.certifications : [];
 
   const allBullets: Array<{ expId: string; expRole: string; idx: number; text: string }> = [];

@@ -36,7 +36,10 @@ const NON_APPLICANT_FIELD_RE =
   /\b(reference|referee|emergency|supervisor|manager|recruiter|referrer|referred\s*by|spouse|guardian|next\s*of\s*kin|beneficiary|co\s*signer|contact\s*person)\b/i;
 
 const PAST_EMPLOYMENT_RE =
-  /\b(previous|former|past|prior|last)\s*(company|employer|organization|org|job|role|position|title)\b/i;
+  /\b(previous|former|past|prior|last|most\s*recent|recent)\s*(company|employer|organization|org|job|role|position|title)\b/i;
+
+const DESIRED_ROLE_RE =
+  /\b(desired|target|preferred|ideal|applying\s*for|applied\s*for)\b/i;
 
 function tokenizeText(raw) {
   if (typeof raw !== "string" || !raw) return "";
@@ -182,9 +185,9 @@ export function matchProfileField(descriptor) {
     return "email";
   }
 
-  // 3. Phone (exclude phone extension / country code / area code / fax)
+  // 3. Phone (exclude phone extension / prefix / country / dial code / area code / fax)
   if (
-    !/\b(ext|extension|country\s*code|area\s*code|fax)\b/i.test(haystack) &&
+    !/\b(ext|extension|prefix|country|dial\s*code|calling\s*code|area\s*code|fax)\b/i.test(haystack) &&
     (
       type === "tel" ||
       auto === "tel" ||
@@ -209,19 +212,24 @@ export function matchProfileField(descriptor) {
     return "website";
   }
 
-  // 6. Location / City (Workday addressSection_city, Greenhouse location)
+  // 6. Location / City (Workday addressSection_city, Greenhouse location; exclude company/office location & street address)
   if (
-    auto === "address-level2" ||
-    auto === "street-address" ||
-    automation.includes("address section city") ||
-    /\b(location|city|current\s*location|city\s*state)\b/i.test(haystack)
+    auto !== "street-address" &&
+    !/\b(company|employer|office|work|business|corporate)\s*(location|city|address)\b/i.test(haystack) &&
+    !/\bstreet\s*address\b/i.test(haystack) &&
+    (
+      auto === "address-level2" ||
+      automation.includes("address section city") ||
+      /\b(location|city|current\s*location|city\s*state)\b/i.test(haystack)
+    )
   ) {
     return "location";
   }
 
-  // 7. Current Role / Title (MUST run before Current Company so organization-title maps to currentRole)
+  // 7. Current Role / Title (MUST run before Current Company; exclude past or desired/target roles)
   if (
     !PAST_EMPLOYMENT_RE.test(haystack) &&
+    !DESIRED_ROLE_RE.test(haystack) &&
     (
       auto === "organization-title" ||
       /\b(current\s*role|current\s*title|job\s*title|headline|current\s*position|position\s*title|organization\s*title)\b/i.test(haystack)
@@ -230,10 +238,10 @@ export function matchProfileField(descriptor) {
     return "currentRole";
   }
 
-  // 8. Current Company (Lever uses name="org"; exclude past/previous employers and company websites)
+  // 8. Current Company (Lever uses name="org"; exclude past employers and company location/website/attributes)
   if (
     !PAST_EMPLOYMENT_RE.test(haystack) &&
-    !/\b(web\s*site|site|url)\b/i.test(haystack) &&
+    !/\b(web\s*site|site|url|location|city|address|size|industry|description)\b/i.test(haystack) &&
     (
       auto === "organization" ||
       rawName === "org" ||
